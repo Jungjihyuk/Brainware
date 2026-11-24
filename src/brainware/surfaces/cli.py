@@ -110,11 +110,19 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 def _cmd_today(args: argparse.Namespace) -> int:
     from brainware.gaps import Mark, Signals, find_gaps, summary, today_list
+    from brainware.graph.project import project_signals, registered_projects
     from brainware.graph.show import load_graph
     from brainware.review import signals_reviews
+    from brainware.sources.lanternspec import read_project
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    gaps = find_gaps(load_graph(cfg.home), Signals(reviews=signals_reviews(cfg.home)))
+    sig = Signals(reviews=signals_reviews(cfg.home))
+    for root in registered_projects(cfg.home):
+        if root.is_dir():
+            asked, uses = project_signals(read_project(root))
+            sig.asked += asked
+            sig.uses += uses
+    gaps = find_gaps(load_graph(cfg.home), sig)
     if args.command == "today":
         print(summary(gaps, today_list(gaps)))
         return 0
@@ -180,6 +188,28 @@ def _cmd_log(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_project(args: argparse.Namespace) -> int:
+    from brainware.graph.project import classify, registered_projects, render
+    from brainware.graph.show import load_graph
+    from brainware.review import signals_reviews
+    from brainware.sources.lanternspec import read_project
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    roots = [Path(args.path)] if args.path else registered_projects(cfg.home)
+    if not roots:
+        print("프로젝트가 없다: brainware project <폴더> 또는 config.toml 의 [projects] paths")
+        return 4
+    graph = load_graph(cfg.home)
+    reviews = signals_reviews(cfg.home)
+    for root in roots:
+        if not (root / "lantern.yaml").is_file():
+            print(f"LanternSpec 프로젝트가 아니다 (lantern.yaml 없음): {root}")
+            return 4
+        proj = read_project(root)
+        print(render(proj, classify(proj, graph, reviews)))
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.surfaces.web.server import BrainwareServer
 
@@ -229,6 +259,9 @@ def main(argv: list[str] | None = None) -> int:
     p_log.add_argument("concept", nargs="*")
     p_log.add_argument("--pending", action="store_true", help="AI 채점 대기만")
     p_log.set_defaults(func=_cmd_log)
+    p_project = sub.add_parser("project", help="프로젝트 보기: 아는 것 / 자라는 중 / 모르는 것")
+    p_project.add_argument("path", nargs="?", help="LanternSpec 프로젝트 폴더 (기본: config.toml)")
+    p_project.set_defaults(func=_cmd_project)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)

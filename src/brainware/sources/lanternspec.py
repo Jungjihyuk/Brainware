@@ -1,0 +1,220 @@
+"""LanternSpec 프로젝트 읽기 (읽기만, AC-B8).
+
+`lanternspec` 패키지를 import하지 않고 문서 형식으로 읽는다 (ADR-001).
+
+읽는 것 (LanternSpec 0.2.x 문서 형식):
+- `lantern.yaml`의 `docs.root` (없으면 `docs/`)
+- 부채 카드: `<docs>/📒 부채/카드/D-NNN 이름.md`
+  frontmatter `id · status · kind · aliases · work · ask_count`,
+  본문 `## 지금 이해한 것` (내 말로 쓴 설명이 있나)
+- 할 일: `<docs>/2. 작업/W-NNN …/할 일.md` (보관 폴더 포함)
+  `- [x] W-012-T02 무엇 [한 사람:: 이름, claude-…]`
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from brainware.sources.obsidian import WIKILINK, nfc, parse_frontmatter
+
+CARD_DIRS = ("📒 부채/카드", "📒 Debt/Cards")
+WORK_DIRS = ("2. 작업", "2. Work")
+TASK_FILES = ("할 일.md", "Tasks.md")
+WORKER_KEYS = ("한 사람", "by")
+EXPLAIN_HEADINGS = ("지금 이해한 것", "What I understand now")
+
+TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] (W-\d{3,}-T\d{2,})\b\s*(.*)$")
+ATTR = re.compile(r"\[([^\[\]:]+?)::\s*([^\[\]]*?)\s*\]")
+WORK_ID = re.compile(r"W-\d{3,}")
+MODEL = re.compile(
+    r"^(claude|gpt|o\d|chatgpt|codex|gemini|llama|mistral|qwen|deepseek|grok|copilot|cursor)\b",
+    re.IGNORECASE,
+)
+STATUS_ROLE = {
+    "처음": "new",
+    "new": "new",
+    "되물음": "asked_again",
+    "asked again": "asked_again",
+    "연습 중": "practicing",
+    "practicing": "practicing",
+    "해결": "resolved",
+    "resolved": "resolved",
+}
+
+
+def is_ai(worker: str) -> bool:
+    return bool(MODEL.match(worker.strip()))
+
+
+@dataclass
+class DebtCard:
+    id: str
+    name: str
+    status: str  # new · asked_again · practicing · resolved (모르면 적힌 그대로)
+    kind: str
+    aliases: list[str]
+    works: list[str]  # W-NNN
+    ask_count: int
+    explained: bool  # '지금 이해한 것'에 내 말이 있나
+    path: str
+
+
+@dataclass
+class Task:
+    id: str
+    work: str
+    title: str
+    done: bool
+    workers: list[str] = field(default_factory=list[str])
+
+    @property
+    def by_human(self) -> bool:
+        return any(not is_ai(w) for w in self.workers)
+
+    @property
+    def by_ai(self) -> bool:
+        return any(is_ai(w) for w in self.workers)
+
+    @property
+    def who(self) -> str:
+        if not self.workers:
+            return "기록 없음"
+        if self.by_human and self.by_ai:
+            return "함께"
+        return "사람" if self.by_human else "AI만"
+
+
+@dataclass
+class Project:
+    root: Path
+    name: str
+    cards: list[DebtCard]
+    tasks: list[Task]
+
+
+def docs_root(root: Path) -> Path:
+    """lantern.yaml 의 docs.root (간단한 YAML 줄 읽기)."""
+    cfg = root / "lantern.yaml"
+    rel = "docs/"
+    if cfg.is_file():
+        in_docs = False
+        for line in cfg.read_text(encoding="utf-8").splitlines():
+            if re.match(r"^docs:\s*(#.*)?$", line):
+                in_docs = True
+                continue
+            if in_docs:
+                if line and not line.startswith((" ", "\t")):
+                    break
+                m = re.match(r"^\s+root:\s*['\"]?([^'\"#]+?)['\"]?\s*(#.*)?$", line)
+                if m:
+                    rel = m.group(1).strip()
+                    break
+    return root / rel
+
+
+def _section(body: str, titles: tuple[str, ...]) -> str:
+    lines = body.splitlines()
+    out: list[str] = []
+    inside = False
+    for line in lines:
+        h = re.match(r"^##\s+(.+?)\s*$", line)
+        if h:
+            if inside:
+                break
+            inside = h.group(1).strip() in titles
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _explained(body: str) -> bool:
+    text = _section(body, EXPLAIN_HEADINGS)
+    kept = [
+        ln
+        for ln in text.splitlines()
+        if ln.strip() and not ln.lstrip().startswith(">") and "{{" not in ln
+    ]
+    return bool(kept)
+
+
+def _list(v: str | list[str] | None) -> list[str]:
+    if v is None:
+        return []
+    return [v] if isinstance(v, str) else v
+
+
+def read_card(path: Path) -> DebtCard:
+    text = nfc(path.read_text(encoding="utf-8"))
+    fm, body = parse_frontmatter(text)
+    stem = nfc(path.stem)
+    cid = str(fm.get("id") or stem.split(" ", 1)[0])
+    name = stem.split(" ", 1)[1] if " " in stem else stem
+    h1 = re.search(r"^#\s+(?:📒\s*)?(D-\d+)\s+(.+?)\s*$", body, re.MULTILINE)
+    if h1:
+        name = h1.group(2)
+    works: list[str] = []
+    for w in _list(fm.get("work")) + _list(fm.get("links")):
+        for target in WIKILINK.findall(w) or [w]:
+            works += WORK_ID.findall(target)
+    status_raw = str(fm.get("status") or "")
+    try:
+        asks = int(str(fm.get("ask_count") or "1"))
+    except ValueError:
+        asks = 1
+    return DebtCard(
+        id=cid,
+        name=name,
+        status=STATUS_ROLE.get(status_raw.casefold(), STATUS_ROLE.get(status_raw, status_raw)),
+        kind=str(fm.get("kind") or ""),
+        aliases=[a for a in _list(fm.get("aliases")) if a],
+        works=list(dict.fromkeys(works)),
+        ask_count=asks,
+        explained=_explained(body),
+        path=str(path),
+    )
+
+
+def parse_tasks(text: str) -> list[Task]:
+    out: list[Task] = []
+    in_code = False
+    for line in nfc(text).splitlines():
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        m = TASK_LINE.match(line)
+        if not m:
+            continue
+        done, tid, rest = m.group(1).lower() == "x", m.group(2), m.group(3)
+        attrs = {k.strip(): v.strip() for k, v in ATTR.findall(rest)}
+        workers: list[str] = []
+        for key in WORKER_KEYS:
+            workers += [x.strip() for x in attrs.get(key, "").split(",") if x.strip()]
+        title = ATTR.sub("", rest).strip()
+        out.append(
+            Task(id=tid, work=tid.rsplit("-T", 1)[0], title=title, done=done, workers=workers)
+        )
+    return out
+
+
+def read_project(root: Path) -> Project:
+    root = root.expanduser().resolve()
+    docs = docs_root(root)
+    cards: list[DebtCard] = []
+    for d in CARD_DIRS:
+        folder = docs / d
+        if folder.is_dir():
+            cards += [read_card(p) for p in sorted(folder.glob("D-*.md"))]
+    tasks: list[Task] = []
+    for d in WORK_DIRS:
+        folder = docs / d
+        if not folder.is_dir():
+            continue
+        for name in TASK_FILES:
+            for p in sorted(folder.glob(f"*/{name}")) + sorted(folder.glob(f"*/*/{name}")):
+                tasks += parse_tasks(p.read_text(encoding="utf-8"))
+    return Project(root=root, name=root.name, cards=cards, tasks=tasks)

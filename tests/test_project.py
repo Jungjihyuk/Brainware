@@ -1,0 +1,146 @@
+"""AC-B8: 시험 프로젝트를 고르면 쓰인 개념이 아는 것 / 자라는 중 / 모르는 것으로 나뉘고,
+"AI만 함"이 할 일의 작업자에서 계산된다. (가짜 LanternSpec 프로젝트)
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from brainware.gaps import Mark, Review, Signals, find_gaps
+from brainware.graph.concepts import build_concepts
+from brainware.graph.edges import Graph, build_graph
+from brainware.graph.project import classify, project_signals, registered_projects, render
+from brainware.sources.lanternspec import docs_root, is_ai, read_project
+from brainware.sources.obsidian import Note
+from brainware.surfaces.cli import main
+from fake_lantern import make_project
+
+
+@pytest.fixture
+def proj_root(tmp_path: Path) -> Path:
+    return make_project(tmp_path / "stock-journal")
+
+
+def vault_graph() -> Graph:
+    notes = {
+        "a.md": Note(path="a.md", title="체크포인터"),  # 카드 D-001의 별칭과 같다
+        "b.md": Note(path="b.md", title="Prompt Template"),
+    }
+    return build_graph(build_concepts(notes), notes)
+
+
+def test_read_cards_and_tasks(proj_root: Path) -> None:
+    p = read_project(proj_root)
+    assert [c.id for c in p.cards] == ["D-001", "D-002", "D-003", "D-004", "D-005"]
+    d1 = p.cards[0]
+    assert (d1.name, d1.status, d1.aliases, d1.works, d1.ask_count) == (
+        "Checkpoint", "new", ["체크포인터"], ["W-001"], 1,
+    )  # fmt: skip
+    assert not d1.explained  # 안내 글 · {{…}}만 있으면 설명 없음
+    assert p.cards[2].explained
+    assert p.cards[1].status == "asked_again" and p.cards[3].status == "practicing"
+    ids = [t.id for t in p.tasks]
+    assert "W-001-T99" not in ids and len(ids) == 6
+    t2 = next(t for t in p.tasks if t.id == "W-001-T02")
+    assert t2.done and t2.workers == ["지혁"] and t2.who == "사람"
+
+
+def test_worker_kinds() -> None:
+    for w in ("claude-opus-5-5", "gpt-5", "codex", "gemini-3-pro", "o3"):
+        assert is_ai(w)
+    for w in ("지혁", "Jihyeok Jeong", "openclaw-user"):
+        assert not is_ai(w)
+
+
+def test_classify_groups(proj_root: Path) -> None:
+    views = {v.card.id: v for v in classify(read_project(proj_root), vault_graph(), [])}
+    assert (views["D-001"].group, views["D-001"].stage) == ("아는 것", "🚀 씀")  # 지혁이 T02
+    assert "W-001-T02(지혁)" in views["D-001"].why
+    # W-002: T01 · T02는 AI만, T03은 지혁 + claude(함께) → 🚀 아님, AI만 함도 아님
+    assert (views["D-002"].group, views["D-002"].stage) == ("모르는 것", "🌱 물음")
+    assert not views["D-002"].ai_only
+    assert (views["D-003"].group, views["D-003"].stage) == ("자라는 중", "📝 앎")  # 카드 설명
+    assert (views["D-004"].group, views["D-004"].stage) == ("자라는 중", "🛠 만듦")
+    assert (views["D-005"].group, views["D-005"].stage) == ("자라는 중", "📝 앎")  # 노트
+    assert views["D-005"].note == "Prompt Template"
+
+
+def test_remembered_from_review(proj_root: Path) -> None:
+    reviews = [Review("Structured Output", date(2026, 11, 24), correct=True)]
+    views = {v.card.id: v for v in classify(read_project(proj_root), vault_graph(), reviews)}
+    assert (views["D-002"].group, views["D-002"].stage) == ("아는 것", "🔁 기억함")
+
+
+def test_ai_only_from_workers(tmp_path: Path) -> None:
+    root = make_project(tmp_path / "p")
+    tf = root / "docs" / "2. 작업" / "W-002 AI 돌아보기" / "할 일.md"
+    tf.write_text(
+        tf.read_text(encoding="utf-8").replace("지혁, claude-opus-5-5", "claude-opus-5-5"),
+        encoding="utf-8",
+    )
+    views = {v.card.id: v for v in classify(read_project(root), vault_graph(), [])}
+    assert views["D-002"].ai_only and views["D-005"].ai_only
+    assert not views["D-001"].ai_only  # W-001에는 사람이 한 할 일이 있다
+
+
+def test_together_is_not_direct(tmp_path: Path) -> None:
+    """함께 한 할 일만 있으면 🚀 씀이 아니다. 사람이 혼자 하면 🚀."""
+    root = make_project(tmp_path / "p")
+    tf = root / "docs" / "2. 작업" / "W-002 AI 돌아보기" / "할 일.md"
+    tf.write_text(
+        tf.read_text(encoding="utf-8").replace("지혁, claude-opus-5-5", "지혁"), encoding="utf-8"
+    )
+    views = {v.card.id: v for v in classify(read_project(root), vault_graph(), [])}
+    assert views["D-002"].stage == "🚀 씀"
+
+
+def test_signals_feed_gaps(proj_root: Path) -> None:
+    root = proj_root
+    tf = root / "docs" / "2. 작업" / "W-002 AI 돌아보기" / "할 일.md"
+    tf.write_text(
+        tf.read_text(encoding="utf-8").replace("지혁, claude-opus-5-5", "claude-opus-5-5"),
+        encoding="utf-8",
+    )
+    asked, uses = project_signals(read_project(root), date(2026, 11, 25))
+    gaps = find_gaps(vault_graph(), Signals(asked=asked, uses=uses), date(2026, 11, 25))
+    asked_names = sorted(g.concept for g in gaps if g.mark == Mark.ASKED_NO_NOTE)
+    # 노트가 있는 것(Prompt Template, 별칭 '체크포인터'로 노트가 있는 Checkpoint)은 빠짐
+    assert asked_names == ["Interrupt", "Reducer", "Structured Output"]
+    ai_only = sorted(g.concept for g in gaps if g.mark == Mark.AI_ONLY)
+    assert ai_only == ["Prompt Template", "Structured Output"]
+    assert any("stock-journal D-002" in g.reason for g in gaps)
+
+
+def test_render_text(proj_root: Path) -> None:
+    proj = read_project(proj_root)
+    out = render(proj, classify(proj, vault_graph(), []))
+    assert "아는 것 1" in out and "자라는 중 3" in out and "모르는 것 1" in out
+    assert "[x] W-001-T01 상태 스키마 정하기 — AI만 (claude-opus-5-5)" in out
+    assert "[x] W-002-T03 리듀서 — 함께 (지혁, claude-opus-5-5)" in out
+    assert "[ ] W-001-T03 재개 흐름 — 기록 없음 (-)" in out
+
+
+def test_docs_root_from_yaml(tmp_path: Path) -> None:
+    (tmp_path / "lantern.yaml").write_text("docs:\n  root: 'my docs/'  # 주석\n", encoding="utf-8")
+    assert docs_root(tmp_path) == tmp_path / "my docs/"
+    assert docs_root(tmp_path / "none") == tmp_path / "none" / "docs/"
+
+
+def test_cli_project_and_registered(
+    proj_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    assert main(["--home", str(home), "project", str(proj_root)]) == 0
+    assert "🏗 stock-journal" in capsys.readouterr().out
+    assert main(["--home", str(home), "project"]) == 4
+    (home / "config.toml").write_text(f'[projects]\npaths = ["{proj_root}"]\n', encoding="utf-8")
+    assert registered_projects(home) == [proj_root]
+    assert main(["--home", str(home), "project"]) == 0
+    assert main(["--home", str(home), "today"]) == 0
+    out = capsys.readouterr().out
+    assert "🌱 물었지만 노트 없음" in out
+    assert main(["--home", str(home), "project", str(tmp_path)]) == 4  # lantern.yaml 없음

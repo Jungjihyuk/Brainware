@@ -71,6 +71,7 @@ class Asked:
     concept: str
     on: date
     where: str  # 예: "LanternSpec 부채 D-003"
+    aliases: list[str] = field(default_factory=list[str])
 
 
 @dataclass
@@ -147,7 +148,9 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
     seen_asked: set[str] = set()
     for a in s.asked:
         k = _k(a.concept)
-        if k not in has_doc and k not in seen_asked:
+        if any(_k(n) in has_doc for n in [a.concept, *a.aliases]):
+            continue
+        if k not in seen_asked:
             seen_asked.add(k)
             gaps.append(
                 Gap(Mark.ASKED_NO_NOTE, a.concept, f"{a.where}에서 물었지만 노트가 없다", on=a.on)

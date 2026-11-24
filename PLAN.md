@@ -79,9 +79,9 @@ Brainware/
     config.py             기록 폴더 · 볼트 범위 설정. `start()`가 모든 화면의 시작점이며, 기록 폴더가 지식 저장소 안이거나 그것을 품으면 거부 (AC-S3)
     audit.py              원천 지문 (audit snapshot · compare, AC-S1)
     store/                ~/.brainware 기록. 코드에서 파일을 쓰는 곳은 여기뿐 (AC-S2). 덧붙이기는 파일 잠금 안에서
-    sources/              읽기 전용 원천: readonly.py(`Scope`: 볼트를 읽는 유일한 관문, 닫힌 범위 · 링크 우회 거부) · obsidian.py(노트 해석, NFC) · notion.py(검색 · 블록 읽기, 바뀐 쪽만) · notion_http.py(Notion 읽기 전용 관문) · obsidian.py · notion.py · lanternspec.py · review_log.py
+    sources/              읽기 전용 원천: readonly.py(`Scope`: 볼트를 읽는 유일한 관문, 닫힌 범위 · 링크 우회 거부) · obsidian.py(노트 해석, NFC) · notion.py(검색 · 블록 읽기, 바뀐 쪽만) · lanternspec.py(부채 카드 · 할 일 · 작업자, 문서 형식으로) · notion_http.py(Notion 읽기 전용 관문) · obsidian.py · notion.py · lanternspec.py · review_log.py
     index/                색인 (크기 · 시각이 같으면 읽지 않음, ~/.brainware/index/obsidian.json · notion.json)
-    graph/                concepts.py(똑같은 이름 · 별칭만 한 점, 비슷하면 후보) · edges.py(근거 · 세기 · 추정) · show.py(`brainware show`)
+    graph/                project.py(프로젝트 보기: 아는 것 / 자라는 중 / 모르는 것, `brainware project`) · concepts.py(똑같은 이름 · 별칭만 한 점, 비슷하면 후보) · edges.py(근거 · 세기 · 추정) · show.py(`brainware show`)
     gaps/                 부족한 곳 일곱 가지와 오늘 할 것 (`brainware today` · `brainware gaps`). 복습 · 작업 기록은 `Signals`로 받음
     review/               질문 고정 · 답 · 힌트 · 판정 · 간격 (`brainware review` · `brainware log`, ~/.brainware/reviews.jsonl)
     surfaces/
@@ -277,7 +277,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-B5 | ✅ | 일곱 가지 표시 · 이유 한 줄 · 오늘 최대 3개, 가짜 데이터로 일곱 가지 발생, 실제 🏝 80 · 🕳 34. 마크다운 링크 인코딩 문제 고침 (`trial/증거/AC-B5.md`) |
 | AC-B6 | 🧑 | 질문 고정 → 답 → 힌트 → 판정 → 1·7·30일, 잠금 안 덧붙이기 기록. 테스트 11개 + 실제 색인 시연. 사람이 `brainware review "01-LangGraph 개요 및 아키텍처"`로 실제 1회 하면 ✅ (`trial/증거/AC-B6.md`) |
 | AC-B7 | ✅ | 로컬 화면 복습 카드 → 내 판정 + ⏳ 채점 대기, AI 채점은 따로 한 줄(같음/다름 표시). 테스트 10개 + 실제 색인 HTTP 시연 (`trial/증거/AC-B7.md`) |
-| AC-B8 | ⬜ | |
+| AC-B8 | 🔄 | 프로젝트 보기(세 무리 · 다섯 단계 · 🤖 AI만 함) 끝, 실제 lantern CLI로 만든 카드 · 할 일 읽기 확인. 실제 시험 프로젝트 출력은 P7 (`trial/증거/AC-B8.md`). 설치된 lantern 0.2.2에 `task --by` 없음 → 🧑 |
 | AC-B9 | ⬜ | |
 | AC-C1 | ⬜ | |
 | AC-C2 | ⬜ | |
@@ -292,7 +292,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T5 | ⬜ | |
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
-| AC-Q1 | ✅ | 2026-11-25 바퀴 12 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
+| AC-Q1 | ✅ | 2026-11-25 바퀴 13 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ⬜ | |
 | AC-Q3 | ⬜ | |
 | AC-Q4 | ⬜ | |
@@ -316,3 +316,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P3) | AC-B4 판정표(LangGraph 주변 강한 연결 30개) 준비. 부족한 곳 일곱 가지 · 오늘 할 것 · `brainware today/gaps`. 실제 출력에서 마크다운 링크 인코딩 문제를 찾아 고침(🕳 70→34). 136 passed | AC-B4 ⬜→🧑(표 준비), AC-B5 ⬜→✅ |
 | 2026-11-25 | 구현 (P4) | 복습: 질문 고정(해시) → 답 · 힌트 · 판정 → 1·7·30일, 잠금 안 덧붙이기 기록, `brainware review` · `log`, 판정이 `today`의 ⚠ ⏰ 🛠로. 실제 색인 시연(임시 폴더). 147 passed | AC-B6 ⬜→🧑 (사람이 실제 1회) |
 | 2026-11-25 | 구현 (P4) | 로컬 화면 복습 카드와 API, AI 없는 판정 = 내 판정 + 채점 대기, `grade_pending`으로 AI 채점을 따로 붙임, `log --pending`. 157 passed | AC-B7 ⬜→✅ |
+| 2026-11-25 | 구현 (P6) | LanternSpec 읽기(카드 · 할 일 · 작업자, import 없이), 프로젝트 보기 세 무리 · 다섯 단계 · AI만 함, `brainware project`, 등록 프로젝트가 `today`의 🌱 🤖로. 실제 lantern CLI로 만든 문서 읽기 확인. 설치된 lantern 0.2.2에 `task --by` 없음을 발견. 167 passed | AC-B8 ⬜→🔄 (P7 대기) |
