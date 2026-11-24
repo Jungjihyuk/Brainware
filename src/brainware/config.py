@@ -38,18 +38,40 @@ def default_home() -> Path:
     return Path(env).expanduser() if env else Path.home() / ".brainware"
 
 
+def _ident(p: Path) -> tuple[int, int] | None:
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino)
+
+
 def _is_within(child: Path, parent: Path) -> bool:
+    """child 가 parent 자체이거나 그 안인가.
+
+    심볼릭 링크를 풀고, 대소문자를 가리지 않는 파일 시스템(macOS)과 하드 링크도 잡도록
+    글자 비교(casefold)와 inode 비교를 함께 쓴다.
+    """
     child_r = child.expanduser().resolve()
     parent_r = parent.expanduser().resolve()
-    return child_r == parent_r or parent_r in child_r.parents
+    chain = [child_r, *child_r.parents]
+    p_key = str(parent_r).casefold()
+    if any(str(c).casefold() == p_key for c in chain):
+        return True
+    p_id = _ident(parent_r)
+    return p_id is not None and any(_ident(c) == p_id for c in chain)
 
 
 def check_home_safe(home: Path, knowledge_roots: tuple[Path, ...]) -> None:
-    """기록 폴더가 어떤 지식 저장소 안(또는 그 자체)이면 거부한다."""
+    """기록 폴더가 지식 저장소 안(또는 그 자체)이거나, 지식 저장소를 품고 있으면 거부한다."""
     for root in knowledge_roots:
         if _is_within(home, root):
             raise UnsafeHomeError(
                 f"기록 폴더 {home} 가 지식 저장소 {root} 안에 있어 시작하지 않는다"
+            )
+        if _is_within(root, home):
+            raise UnsafeHomeError(
+                f"기록 폴더 {home} 가 지식 저장소 {root} 를 품고 있어 시작하지 않는다"
             )
 
 
@@ -63,6 +85,7 @@ def _str_tuple(value: object, default: tuple[str, ...]) -> tuple[str, ...]:
 def load_config(home: Path | None = None) -> Config:
     home = home or default_home()
     vault: VaultConfig | None = None
+    extra: tuple[Path, ...] = ()
     cfg_file = home / "config.toml"
     if cfg_file.is_file():
         with cfg_file.open("rb") as f:
@@ -75,6 +98,25 @@ def load_config(home: Path | None = None) -> Config:
                 allow=_str_tuple(vd.get("allow"), DEFAULT_ALLOW),
                 deny=_str_tuple(vd.get("deny"), DEFAULT_DENY),
             )
-    roots = (vault.path,) if vault else ()
+        k = data.get("knowledge")
+        if isinstance(k, dict):
+            kd: dict[str, object] = k  # pyright: ignore[reportUnknownVariableType]
+            extra = tuple(Path(r).expanduser() for r in _str_tuple(kd.get("roots"), ()))
+    roots = ((vault.path,) if vault else ()) + extra
     check_home_safe(home, roots)
     return Config(home=home, vault=vault, knowledge_roots=roots)
+
+
+def start(home: Path | None = None, vault_override: Path | None = None) -> Config:
+    """모든 화면(CLI · MCP · 로컬 화면)의 시작점. 위험하면 아무 일도 하기 전에 거부한다."""
+    cfg = load_config(home)
+    if vault_override is None:
+        return cfg
+    vault = VaultConfig(
+        path=vault_override.expanduser(),
+        allow=cfg.vault.allow if cfg.vault else DEFAULT_ALLOW,
+        deny=cfg.vault.deny if cfg.vault else DEFAULT_DENY,
+    )
+    roots = (vault.path, *cfg.knowledge_roots)
+    check_home_safe(cfg.home, roots)
+    return Config(home=cfg.home, vault=vault, knowledge_roots=roots)

@@ -106,7 +106,7 @@ def test_no_vault_writes_during_operations(tmp_path: Path, spy: WriteSpy) -> Non
     for rel in iter_scope_files(vault.path, vault.allow, vault.deny):
         read_bytes(vault.path / rel)
     snap = audit.take_snapshot(vault)
-    audit.save_snapshot(home, snap, vault.path)
+    audit.save_snapshot(home, snap, (vault.path,))
     audit.compare(audit.load_snapshot(home), audit.take_snapshot(vault))
     assert main(["--home", str(home), "audit", "snapshot", "--vault", str(vault.path)]) == 0
     assert main(["--home", str(home), "audit", "compare", "--vault", str(vault.path)]) == 0

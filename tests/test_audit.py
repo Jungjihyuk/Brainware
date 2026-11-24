@@ -92,7 +92,7 @@ def test_snapshot_does_not_write_into_vault(tmp_path: Path) -> None:
     vault = make_vault(tmp_path / "vault")
     before = sorted(p for p in vault.path.rglob("*"))
     home = tmp_path / "home"
-    audit.save_snapshot(home, audit.take_snapshot(vault), vault.path)
+    audit.save_snapshot(home, audit.take_snapshot(vault), (vault.path,))
     assert sorted(p for p in vault.path.rglob("*")) == before
     assert (home / "audit" / "snapshot.json").is_file()
 

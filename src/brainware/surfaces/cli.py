@@ -7,26 +7,21 @@ import sys
 from pathlib import Path
 
 from brainware import audit
-from brainware.config import UnsafeHomeError, VaultConfig, load_config
-
-
-def _vault_from(args: argparse.Namespace, cfg_vault: VaultConfig | None) -> VaultConfig:
-    if args.vault:
-        return VaultConfig(path=Path(args.vault).expanduser())
-    if cfg_vault is None:
-        raise SystemExit(
-            "볼트 경로가 없다: --vault 를 주거나 config.toml 에 [vault] path 를 적는다"
-        )
-    return cfg_vault
+from brainware.config import UnsafeHomeError, start
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
-    home = Path(args.home).expanduser() if args.home else None
-    cfg = load_config(home)
-    vault = _vault_from(args, cfg.vault)
+    cfg = start(
+        Path(args.home).expanduser() if args.home else None,
+        Path(args.vault) if args.vault else None,
+    )
+    vault = cfg.vault
+    if vault is None:
+        print("볼트 경로가 없다: --vault 를 주거나 config.toml 에 [vault] path 를 적는다")
+        return 4
     if args.action == "snapshot":
         snap = audit.take_snapshot(vault)
-        out = audit.save_snapshot(cfg.home, snap, vault.path)
+        out = audit.save_snapshot(cfg.home, snap, cfg.knowledge_roots)
         print(f"사전 지문 저장: {out}")
         print(f"볼트 커밋 {snap['vault']['commit']} · 파일 {len(snap['vault']['files'])}")
         return 0

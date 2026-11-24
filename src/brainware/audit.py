@@ -69,9 +69,9 @@ def take_snapshot(vault: VaultConfig, notion_pages: dict[str, str] | None = None
     }
 
 
-def save_snapshot(home: Path, snap: dict[str, Any], vault_root: Path) -> Path:
+def save_snapshot(home: Path, snap: dict[str, Any], knowledge_roots: tuple[Path, ...]) -> Path:
     text = json.dumps(snap, ensure_ascii=False, indent=1)
-    return store.save_record(home, f"audit/{SNAPSHOT_NAME}", text, (vault_root,))
+    return store.save_record(home, f"audit/{SNAPSHOT_NAME}", text, knowledge_roots)
 
 
 def load_snapshot(home: Path) -> dict[str, Any]:
