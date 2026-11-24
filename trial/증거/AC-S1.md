@@ -40,6 +40,6 @@ exit=0
 심볼릭 링크를 따라가지 않게 바뀌어(AC-S4) 지문 파일 수가 14,614가 됐다. 다시 떠도 "변경 0".
 
 ## 4. 남은 것
-- [ ] P5 뒤: Notion 페이지 `last_edited_time`을 지문에 넣기
+- [x] Notion 페이지 `last_edited_time`을 지문에 넣기 (바퀴 8: Notion 색인이 있으면 snapshot · compare가 지금 값을 떠서 비교, 가짜 API 테스트로 바뀜 감지 확인)
 - [ ] P7 시작: `brainware audit snapshot` (실제 `~/.brainware`)
 - [ ] P7 끝: `brainware audit compare` → "변경 0" 이면 ✅

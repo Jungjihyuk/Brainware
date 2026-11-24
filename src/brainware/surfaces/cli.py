@@ -5,11 +5,32 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from brainware import audit
 from brainware.config import UnsafeHomeError, start
 from brainware.secret import install_log_filter, redact
+
+if TYPE_CHECKING:
+    from brainware.sources.notion import NotionClient
 from brainware.sources.readonly import ScopeError
+
+
+def _notion_now(home: Path) -> dict[str, str] | None:
+    """색인한 Notion 페이지가 있고 토큰이 있으면 지금의 last_edited_time.
+
+    아니면 None(확인 안 함).
+    """
+    from brainware.index import notion as notion_index
+
+    pages = notion_index.load(home)
+    if not pages:
+        return None
+    client = _notion_client()
+    if client is None:
+        print(NO_TOKEN)
+        return None
+    return notion_index.live_last_edited(client, set(pages))
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
@@ -21,14 +42,15 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     if vault is None:
         print("볼트 경로가 없다: --vault 를 주거나 config.toml 에 [vault] path 를 적는다")
         return 4
+    notion_now = _notion_now(cfg.home)
     if args.action == "snapshot":
-        snap = audit.take_snapshot(vault)
+        snap = audit.take_snapshot(vault, notion_now)
         out = audit.save_snapshot(cfg.home, snap, cfg.knowledge_roots)
         print(f"사전 지문 저장: {out}")
         print(f"볼트 커밋 {snap['vault']['commit']} · 파일 {len(snap['vault']['files'])}")
         return 0
     before = audit.load_snapshot(cfg.home)
-    after = audit.take_snapshot(vault)
+    after = audit.take_snapshot(vault, notion_now)
     res = audit.compare(before, after)
     print(audit.format_result(res, before, after))
     if not res.commit_same:
@@ -48,6 +70,33 @@ def _cmd_index(args: argparse.Namespace) -> int:
         return 4
     _, stats = index.build(cfg.home, cfg.vault, cfg.knowledge_roots)
     print(f"Obsidian 색인: {stats.line()}")
+    return 0
+
+
+def _notion_client() -> NotionClient | None:
+    from brainware.secret import notion_token_from_keychain
+    from brainware.sources.notion import NotionClient
+
+    token = notion_token_from_keychain()
+    return NotionClient(token) if token else None
+
+
+NO_TOKEN = (
+    "🧑 키체인에 Notion 토큰이 없다 (서비스 이름 brainware-notion). "
+    "읽기 전용 통합을 만들고 사람이 직접 넣는다."
+)
+
+
+def _cmd_notion(args: argparse.Namespace) -> int:
+    from brainware.index import notion as notion_index
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    client = _notion_client()
+    if client is None:
+        print(NO_TOKEN)
+        return 5
+    _, stats = notion_index.build(cfg.home, client, cfg.knowledge_roots)
+    print(f"Notion 색인: {stats.line()}")
     return 0
 
 
@@ -78,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
     p_index = sub.add_parser("index", help="볼트 색인 (바뀐 것만 다시 읽기)")
     p_index.add_argument("--vault", help="볼트 경로 (기본: config.toml)")
     p_index.set_defaults(func=_cmd_index)
+    p_notion = sub.add_parser("notion", help="Notion 색인 (읽기 전용 통합, 토큰은 키체인)")
+    p_notion.set_defaults(func=_cmd_notion)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
