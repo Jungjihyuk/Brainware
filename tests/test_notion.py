@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from brainware.graph.concepts import build_concepts, concept_key
+from brainware.graph.concepts import build_concepts, concept_key, loose_key, similar_pairs
 from brainware.index import notion as notion_index
 from brainware.secret import Secret
 from brainware.sources.notion import NotionClient
@@ -121,12 +121,24 @@ def test_no_token_in_notion_index(tmp_path: Path) -> None:
         ("02. Reducer", "Reducer"),
     ],
 )
-def test_concept_key_same(a: str, b: str) -> None:
-    assert concept_key(a) == concept_key(b)
+def test_similar_names_not_merged_but_suggested(a: str, b: str) -> None:
+    """정의서 7-2: 똑같을 때만 합친다. 비슷하면 묻는다."""
+    assert concept_key(a) != concept_key(b)
+    notes = {
+        "x.md": Note(path="x.md", title=a),
+        "y.md": Note(path="y.md", title=b),
+    }
+    concepts = build_concepts(notes)
+    assert len(concepts) == 2
+    assert len(similar_pairs(concepts)) == 1
 
 
-def test_concept_key_different() -> None:
-    assert concept_key("State") != concept_key("Statement")
+def test_concept_key_exact() -> None:
+    assert concept_key("  체크  포인트 ") == concept_key("체크 포인트")
+    import unicodedata
+
+    assert concept_key(unicodedata.normalize("NFD", "상태")) == concept_key("상태")
+    assert loose_key("State") != loose_key("Statement")
 
 
 def test_obsidian_and_notion_merge(tmp_path: Path) -> None:

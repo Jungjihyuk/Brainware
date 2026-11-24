@@ -100,6 +100,14 @@ def _cmd_notion(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_show(args: argparse.Namespace) -> int:
+    from brainware.graph.show import load_graph, render
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    print(render(load_graph(cfg.home), " ".join(args.concept), limit=args.limit))
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.surfaces.web.server import BrainwareServer
 
@@ -129,6 +137,10 @@ def main(argv: list[str] | None = None) -> int:
     p_index.set_defaults(func=_cmd_index)
     p_notion = sub.add_parser("notion", help="Notion 색인 (읽기 전용 통합, 토큰은 키체인)")
     p_notion.set_defaults(func=_cmd_notion)
+    p_show = sub.add_parser("show", help="개념 하나와 이어진 것 (근거와 함께)")
+    p_show.add_argument("concept", nargs="+")
+    p_show.add_argument("--limit", type=int, default=20)
+    p_show.set_defaults(func=_cmd_show)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)

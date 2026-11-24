@@ -81,7 +81,7 @@ Brainware/
     store/                ~/.brainware 기록. 코드에서 파일을 쓰는 곳은 여기뿐 (AC-S2)
     sources/              읽기 전용 원천: readonly.py(`Scope`: 볼트를 읽는 유일한 관문, 닫힌 범위 · 링크 우회 거부) · obsidian.py(노트 해석, NFC) · notion.py(검색 · 블록 읽기, 바뀐 쪽만) · notion_http.py(Notion 읽기 전용 관문) · obsidian.py · notion.py · lanternspec.py · review_log.py
     index/                색인 (크기 · 시각이 같으면 읽지 않음, ~/.brainware/index/obsidian.json · notion.json)
-    graph/                점 · 선 · 연결 근거 · 세기. concepts.py: 같은 이름 · 별칭이면 한 점
+    graph/                concepts.py(똑같은 이름 · 별칭만 한 점, 비슷하면 후보) · edges.py(근거 · 세기 · 추정) · show.py(`brainware show`)
     gaps/                 부족한 곳 일곱 가지와 오늘 할 것
     review/               질문 고정 · 답 · 힌트 · 판정 · 간격
     surfaces/
@@ -272,7 +272,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-S6 | 🔄 | `Secret`(글자 · JSON으로 안 바뀜) + 출력마다 가리기. 가짜 토큰으로 CLI · 기록 · 로그 · 화면 · Notion 오류 전체 쓸기 0건 (`trial/증거/AC-S6.md`). 색인(P2) · 도구(P1) · 실제 Notion(P5) 경로를 쓸기에 넣으면 ✅ |
 | AC-B1 | ✅ | 실제 볼트 822개 노트, 두 번째 색인 다시 읽음 0. NFD 한글 파일 이름 고침 (`trial/증거/AC-B1.md`) |
 | AC-B2 | 🧑 | 코드 · 가짜 API 테스트 끝(읽기 전용, 바뀐 쪽만, Obsidian과 합치기). 키체인에 토큰 없음 → 사람이 읽기 전용 통합을 만들고 `security add-generic-password -s brainware-notion -a brainware -w`로 넣으면 루프가 실제 확인 (`trial/증거/AC-B2.md`) |
-| AC-B3 | ⬜ | |
+| AC-B3 | ✅ | 근거 3가지(링크 · 같은 묶음 · 드문 말) 글로, 2가지 이상 💪, 👻만은 추정. 실제 지도 개념 786 · 선 8,514 · 강한 974, 근거 없는 선 0 (`trial/증거/AC-B3.md`). 합치기를 "똑같을 때만"으로 고침 |
 | AC-B4 | ⬜ | 🧑 판정 필요 |
 | AC-B5 | ⬜ | |
 | AC-B6 | ⬜ | |
@@ -292,7 +292,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T5 | ⬜ | |
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
-| AC-Q1 | ✅ | 2026-11-25 바퀴 8 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
+| AC-Q1 | ✅ | 2026-11-25 바퀴 9 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ⬜ | |
 | AC-Q3 | ⬜ | |
 | AC-Q4 | ⬜ | |
@@ -312,3 +312,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P0) | 토큰 장치: `Secret` 감싸기, 키체인 읽기 전용 로더, Notion 오류 가리기, 기록 · 화면 · 로그 · CLI 출력 가리기. 가짜 토큰 전체 쓸기 0건. 94 passed | AC-S6 ⬜→🔄 (P1 · P2 · P5 대기) |
 | 2026-11-25 | 구현 (P2) | Obsidian 노트 해석 · 바뀐 것만 다시 읽는 색인 · `brainware index`. 실제 볼트 822개, 2회째 다시 읽음 0. macOS NFD 한글 경로 420개를 NFC로 맞춤. `~/.brainware/config.toml` 만듦(볼트 경로 · 범위). 102 passed | AC-B1 ⬜→✅, AC-S4 실제 색인 0건 |
 | 2026-11-25 | 구현 (P5 앞당김) | Notion 읽기 전용 색인(검색 · 블록, `last_edited_time` 같으면 건너뜀) · 개념 합치기(이름 · 별칭) · `brainware notion` · 원천 지문에 Notion 연결. 가짜 API 테스트 15개. 키체인에 토큰 없음(있는지만 확인) | AC-B2 ⬜→🧑 |
+| 2026-11-25 | 구현 (P2) | 연결 근거(🔗 링크 · 🗂 MOC/태그 · 👻 드문 말)와 세기, `brainware show`. 정의서 7-2에 맞춰 개념 합치기를 "똑같을 때만"으로 좁힘. 실제 지도 개념 786 · 선 8,514. 128 passed | AC-B3 ⬜→✅ |

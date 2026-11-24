@@ -1,7 +1,9 @@
-"""개념 합치기: 같은 이름 · 별칭이면 Obsidian 노트와 Notion 페이지가 한 점이 된다 (AC-B2).
+"""개념 합치기 (AC-B2, 정의서 7-2).
 
-이름 맞추기 규칙(`concept_key`): NFC → 앞의 이모지 · 번호(`📌 00-`, `01.`) 떼기 → 소문자 →
-공백 · `-` · `_` 하나로. 별칭도 같은 규칙. 이름 하나라도 같으면 한 점(합집합).
+**이름이나 별칭이 똑같을 때만** 한 점으로 합친다
+(`concept_key`: NFC · 앞뒤 공백 · 겹친 공백만 정리).
+비슷한 것(대소문자 · 앞 이모지 · 번호 · 구분자만 다름)은 합치지 않고
+`similar_pairs`로 "같은 개념인가요?" 후보만 낸다.
 """
 
 from __future__ import annotations
@@ -17,10 +19,14 @@ _SEP = re.compile(r"[\s\-_]+")
 
 
 def concept_key(name: str) -> str:
-    s = nfc(name).strip()
-    s = _LEAD.sub("", s, count=1)
-    s = _SEP.sub(" ", s.casefold()).strip()
-    return s
+    """똑같은 이름인지 보는 열쇠: NFC로 맞추고 공백만 정리한다."""
+    return " ".join(nfc(name).split())
+
+
+def loose_key(name: str) -> str:
+    """비슷한 이름 열쇠: 앞 이모지 · 번호를 떼고, 소문자, 구분자 통일."""
+    s = _LEAD.sub("", concept_key(name), count=1)
+    return _SEP.sub(" ", s.casefold()).strip()
 
 
 @dataclass
@@ -88,3 +94,19 @@ def build_concepts(
             if n and n not in c.names:
                 c.names.append(n)
     return out
+
+
+def similar_pairs(concepts: dict[str, Concept]) -> list[tuple[str, str]]:
+    """합치지 않은 개념 중 이름이 비슷한 쌍 ("같은 개념인가요?" 후보)."""
+    by_loose: dict[str, list[str]] = {}
+    for key, c in concepts.items():
+        for lk in {loose_key(n) for n in c.names}:
+            if lk:
+                by_loose.setdefault(lk, []).append(key)
+    pairs: set[tuple[str, str]] = set()
+    for keys in by_loose.values():
+        uniq = sorted(set(keys))
+        for i, a in enumerate(uniq):
+            for b in uniq[i + 1 :]:
+                pairs.add((a, b))
+    return sorted(pairs)
