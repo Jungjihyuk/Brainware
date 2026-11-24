@@ -18,7 +18,6 @@ from typing import Any
 
 from brainware import store
 from brainware.config import VaultConfig
-from brainware.sources.readonly import iter_scope_files
 
 SNAPSHOT_NAME = "snapshot.json"
 
@@ -38,21 +37,19 @@ def vault_commit(vault: Path) -> str | None:
 
 
 def fingerprint_vault(vault: VaultConfig) -> dict[str, list[int | str]]:
-    """열린 범위 파일마다 [크기, sha256]. 심볼릭 링크는 [-1, 'link:<대상>']."""
+    """열린 범위 파일마다 [크기, sha256]. 심볼릭 링크는 따라가지 않으므로 넣지 않는다."""
+    scope = vault.scope()
     files: dict[str, list[int | str]] = {}
-    for rel in iter_scope_files(vault.path, vault.allow, vault.deny):
-        p = vault.path / rel
-        if p.is_symlink():
-            files[rel.as_posix()] = [-1, "link:" + str(p.readlink())]
-            continue
-        h = hashlib.sha256()
-        size = 0
-        with p.open("rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-                size += len(chunk)
-        files[rel.as_posix()] = [size, h.hexdigest()]
+    for rel in scope.iter_files():
+        data = scope.read_bytes(rel)
+        files[rel.as_posix()] = [len(data), hashlib.sha256(data).hexdigest()]
     return files
+
+
+def scope_id(vault: VaultConfig) -> str:
+    """범위 설정의 지문. 닫힌 범위의 이름을 기록에 남기지 않으려고 해시로만 둔다."""
+    key = json.dumps([sorted(vault.allow), sorted(vault.deny)], ensure_ascii=False)
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
 
 
 def take_snapshot(vault: VaultConfig, notion_pages: dict[str, str] | None = None) -> dict[str, Any]:
@@ -61,7 +58,7 @@ def take_snapshot(vault: VaultConfig, notion_pages: dict[str, str] | None = None
         "vault": {
             "path": str(vault.path),
             "allow": list(vault.allow),
-            "deny": list(vault.deny),
+            "scope_id": scope_id(vault),
             "commit": vault_commit(vault.path),
             "files": fingerprint_vault(vault),
         },

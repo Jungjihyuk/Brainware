@@ -21,7 +21,6 @@ import pytest
 from brainware import audit
 from brainware.config import VaultConfig
 from brainware.sources import notion_http
-from brainware.sources.readonly import iter_scope_files, read_bytes
 from brainware.surfaces.cli import main
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "brainware"
@@ -103,8 +102,9 @@ def test_no_vault_writes_during_operations(tmp_path: Path, spy: WriteSpy) -> Non
     home = tmp_path / "home"
     spy.calls.clear()
 
-    for rel in iter_scope_files(vault.path, vault.allow, vault.deny):
-        read_bytes(vault.path / rel)
+    scope = vault.scope()
+    for rel in scope.iter_files():
+        scope.read_bytes(rel)
     snap = audit.take_snapshot(vault)
     audit.save_snapshot(home, snap, (vault.path,))
     audit.compare(audit.load_snapshot(home), audit.take_snapshot(vault))

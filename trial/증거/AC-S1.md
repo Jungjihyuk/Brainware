@@ -36,6 +36,9 @@ exit=0
 닫힌 범위 경로 수: 0
 ```
 
+## 3-1. 바퀴 4 변경
+심볼릭 링크를 따라가지 않게 바뀌어(AC-S4) 지문 파일 수가 14,614가 됐다. 다시 떠도 "변경 0".
+
 ## 4. 남은 것
 - [ ] P5 뒤: Notion 페이지 `last_edited_time`을 지문에 넣기
 - [ ] P7 시작: `brainware audit snapshot` (실제 `~/.brainware`)

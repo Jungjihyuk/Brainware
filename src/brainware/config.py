@@ -11,6 +11,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from brainware.sources.readonly import Scope
+
 DEFAULT_ALLOW = ("2. Study", "3. Projects")
 DEFAULT_DENY = ("4. Work", "1. Life Canvas")
 
@@ -24,6 +26,12 @@ class VaultConfig:
     path: Path
     allow: tuple[str, ...] = DEFAULT_ALLOW
     deny: tuple[str, ...] = DEFAULT_DENY
+
+    def __post_init__(self) -> None:
+        self.scope()  # 범위가 안전하지 않으면 시작하지 않는다 (ScopeError)
+
+    def scope(self) -> Scope:
+        return Scope(self.path, self.allow, self.deny)
 
 
 @dataclass(frozen=True)

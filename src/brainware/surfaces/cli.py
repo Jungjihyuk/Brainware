@@ -8,6 +8,7 @@ from pathlib import Path
 
 from brainware import audit
 from brainware.config import UnsafeHomeError, start
+from brainware.sources.readonly import ScopeError
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
@@ -45,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except UnsafeHomeError as e:
+    except (UnsafeHomeError, ScopeError) as e:
         print(f"거부: {e}", file=sys.stderr)
         return 3
 
