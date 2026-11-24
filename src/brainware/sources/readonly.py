@@ -93,6 +93,13 @@ class Scope:
                     seen.add(rel)
                     yield rel
 
+    def stat(self, rel: Path | str) -> os.stat_result:
+        """열린 범위 파일의 크기 · 고친 시각 (내용은 읽지 않는다)."""
+        rel_p = Path(rel)
+        if not self.is_open(rel_p) or not self._real_open(rel_p):
+            raise PermissionError(f"닫힌 범위라 열지 않는다: {rel}")
+        return (self.root / rel_p).stat()
+
     def read_bytes(self, rel: Path | str) -> bytes:
         """열린 범위의 파일만 읽기 모드로 연다."""
         rel_p = Path(rel)

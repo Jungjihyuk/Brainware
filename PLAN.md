@@ -79,8 +79,8 @@ Brainware/
     config.py             기록 폴더 · 볼트 범위 설정. `start()`가 모든 화면의 시작점이며, 기록 폴더가 지식 저장소 안이거나 그것을 품으면 거부 (AC-S3)
     audit.py              원천 지문 (audit snapshot · compare, AC-S1)
     store/                ~/.brainware 기록. 코드에서 파일을 쓰는 곳은 여기뿐 (AC-S2)
-    sources/              읽기 전용 원천: readonly.py(`Scope`: 볼트를 읽는 유일한 관문, 닫힌 범위 · 링크 우회 거부) · notion_http.py(Notion 읽기 전용 관문) · obsidian.py · notion.py · lanternspec.py · review_log.py
-    index/                색인 (바뀐 것만 다시 읽기)
+    sources/              읽기 전용 원천: readonly.py(`Scope`: 볼트를 읽는 유일한 관문, 닫힌 범위 · 링크 우회 거부) · obsidian.py(노트 해석, NFC) · notion_http.py(Notion 읽기 전용 관문) · obsidian.py · notion.py · lanternspec.py · review_log.py
+    index/                색인 (크기 · 시각이 같으면 읽지 않음, ~/.brainware/index/obsidian.json)
     graph/                점 · 선 · 연결 근거 · 세기
     gaps/                 부족한 곳 일곱 가지와 오늘 할 것
     review/               질문 고정 · 답 · 힌트 · 판정 · 간격
@@ -267,10 +267,10 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-S1 | 🔄 | 지문 도구 완료 · 실제 볼트 시운전 "변경 0" (`trial/증거/AC-S1.md`). 판정은 P7 전후, Notion 지문은 P5 뒤 |
 | AC-S2 | ✅ | 쓰기는 `store/`만, Notion은 읽기 전용 관문. 가로채기 · 정적 검사 · 관문 테스트 (`trial/증거/AC-S2.md`) |
 | AC-S3 | ✅ | `config.start()`가 일 전에 거부(안 · 품음 · 링크 · 대소문자). 실제 볼트 경로 3가지 거부, 생긴 것 0 (`trial/증거/AC-S3.md`). MCP · 화면도 `start()`로 시작할 것 |
-| AC-S4 | 🔄 | 볼트 읽기 관문 `Scope` 완료, `..`·대소문자·링크 우회 구멍 고침. 실제 지문에서 닫힌 범위 0건 (`trial/증거/AC-S4.md`). 색인(P2) · 화면 · 도구(P1)에 같은 검사를 붙이면 ✅ |
+| AC-S4 | 🔄 | 볼트 읽기 관문 `Scope` 완료, `..`·대소문자·링크 우회 구멍 고침. 실제 지문에서 닫힌 범위 0건 (`trial/증거/AC-S4.md`). 실제 색인 0건(바퀴 7). 화면 · 도구(P1)에 같은 검사를 붙이면 ✅ |
 | AC-S5 | ✅ | 127.0.0.1 전용 · 실행마다 열쇠 · Host/Origin 검사. 테스트 + 실제 curl(열쇠 없음 · 다른 Origin · 다른 Host 403, LAN 주소 연결 거부) (`trial/증거/AC-S5.md`) |
 | AC-S6 | 🔄 | `Secret`(글자 · JSON으로 안 바뀜) + 출력마다 가리기. 가짜 토큰으로 CLI · 기록 · 로그 · 화면 · Notion 오류 전체 쓸기 0건 (`trial/증거/AC-S6.md`). 색인(P2) · 도구(P1) · 실제 Notion(P5) 경로를 쓸기에 넣으면 ✅ |
-| AC-B1 | ⬜ | |
+| AC-B1 | ✅ | 실제 볼트 822개 노트, 두 번째 색인 다시 읽음 0. NFD 한글 파일 이름 고침 (`trial/증거/AC-B1.md`) |
 | AC-B2 | ⬜ | |
 | AC-B3 | ⬜ | |
 | AC-B4 | ⬜ | 🧑 판정 필요 |
@@ -292,7 +292,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T5 | ⬜ | |
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
-| AC-Q1 | ✅ | 2026-11-25 바퀴 6 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
+| AC-Q1 | ✅ | 2026-11-25 바퀴 7 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ⬜ | |
 | AC-Q3 | ⬜ | |
 | AC-Q4 | ⬜ | |
@@ -310,3 +310,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P0) | 볼트 읽기 관문 `Scope`로 바꿈. `allow`의 `..` 우회 · 대소문자 · 링크로 닫힌 폴더에 닿던 구멍을 막고, 지문에서 닫힌 폴더 이름도 뺌. 출력 누출 검사 도우미 `tests/leak.py`. 66 passed, 실제 지문 닫힌 범위 0건 | AC-S4 ⬜→🔄 (P1 · P2 대기) |
 | 2026-11-25 | 구현 (P0) | 로컬 화면 서버(표준 라이브러리) `brainware web`: 127.0.0.1 전용, 실행마다 열쇠(주소→쿠키), Host · Origin 검사, 요청 로그 없음. 실제 curl로 403 · 연결 거부 확인. 출력 버퍼 때문에 주소가 안 보이던 문제 고침. 87 passed | AC-S5 ⬜→✅ |
 | 2026-11-25 | 구현 (P0) | 토큰 장치: `Secret` 감싸기, 키체인 읽기 전용 로더, Notion 오류 가리기, 기록 · 화면 · 로그 · CLI 출력 가리기. 가짜 토큰 전체 쓸기 0건. 94 passed | AC-S6 ⬜→🔄 (P1 · P2 · P5 대기) |
+| 2026-11-25 | 구현 (P2) | Obsidian 노트 해석 · 바뀐 것만 다시 읽는 색인 · `brainware index`. 실제 볼트 822개, 2회째 다시 읽음 0. macOS NFD 한글 경로 420개를 NFC로 맞춤. `~/.brainware/config.toml` 만듦(볼트 경로 · 범위). 102 passed | AC-B1 ⬜→✅, AC-S4 실제 색인 0건 |

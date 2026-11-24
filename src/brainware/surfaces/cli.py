@@ -36,6 +36,21 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0 if res.change_count == 0 else 1
 
 
+def _cmd_index(args: argparse.Namespace) -> int:
+    from brainware import index
+
+    cfg = start(
+        Path(args.home).expanduser() if args.home else None,
+        Path(args.vault) if args.vault else None,
+    )
+    if cfg.vault is None:
+        print("볼트 경로가 없다: --vault 를 주거나 config.toml 에 [vault] path 를 적는다")
+        return 4
+    _, stats = index.build(cfg.home, cfg.vault, cfg.knowledge_roots)
+    print(f"Obsidian 색인: {stats.line()}")
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.surfaces.web.server import BrainwareServer
 
@@ -60,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("action", choices=["snapshot", "compare"])
     p_audit.add_argument("--vault", help="볼트 경로 (기본: config.toml)")
     p_audit.set_defaults(func=_cmd_audit)
+    p_index = sub.add_parser("index", help="볼트 색인 (바뀐 것만 다시 읽기)")
+    p_index.add_argument("--vault", help="볼트 경로 (기본: config.toml)")
+    p_index.set_defaults(func=_cmd_index)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
