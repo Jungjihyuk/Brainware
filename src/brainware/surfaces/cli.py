@@ -8,6 +8,7 @@ from pathlib import Path
 
 from brainware import audit
 from brainware.config import UnsafeHomeError, start
+from brainware.secret import install_log_filter, redact
 from brainware.sources.readonly import ScopeError
 
 
@@ -63,10 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
     args = parser.parse_args(argv)
+    install_log_filter()
     try:
         return args.func(args)
     except (UnsafeHomeError, ScopeError) as e:
-        print(f"거부: {e}", file=sys.stderr)
+        print(redact(f"거부: {e}"), file=sys.stderr)
         return 3
 
 

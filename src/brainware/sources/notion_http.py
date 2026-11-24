@@ -13,6 +13,8 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+from brainware.secret import Secret, redact
+
 API_BASE = "https://api.notion.com"
 NOTION_VERSION = "2022-06-28"
 
@@ -26,6 +28,10 @@ Transport = Callable[[str, str, dict[str, str], bytes | None], Any]
 
 class WriteRefusedError(RuntimeError):
     """읽기 전용 관문이 쓰기 요청을 거부했다."""
+
+
+class NotionError(RuntimeError):
+    """Notion 요청 실패. 메시지에서 토큰을 가리고, 원래 예외(헤더를 품을 수 있음)는 잇지 않는다."""
 
 
 def is_allowed(method: str, path: str) -> bool:
@@ -46,7 +52,7 @@ def _urllib_transport(method: str, url: str, headers: dict[str, str], body: byte
 def request(
     method: str,
     path: str,
-    token: str,
+    token: Secret,
     payload: dict[str, Any] | None = None,
     transport: Transport | None = None,
 ) -> Any:
@@ -55,9 +61,13 @@ def request(
     if not is_allowed(method, path):
         raise WriteRefusedError(f"읽기 전용: {method.upper()} {path} 는 보내지 않는다")
     headers = {
-        "Authorization": f"Bearer {token}",
+        "Authorization": "Bearer " + token.reveal(),
         "Notion-Version": NOTION_VERSION,
         "Content-Type": "application/json",
     }
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
-    return (transport or _urllib_transport)(method.upper(), API_BASE + path, headers, body)
+    try:
+        return (transport or _urllib_transport)(method.upper(), API_BASE + path, headers, body)
+    except Exception as e:  # noqa: BLE001
+        msg = redact(f"{type(e).__name__}: {e}")
+        raise NotionError(f"Notion {method.upper()} {path} 실패: {msg}") from None

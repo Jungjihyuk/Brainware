@@ -2,6 +2,18 @@
 
 구현 모드의 매 바퀴 끝에 다시 돌린다 (8장 규칙 6). 가장 최근 결과:
 
+## 2026-11-25 바퀴 6 (AC-S6 뒤)
+```
+$ uv run ruff format --check .
+28 files already formatted
+$ uv run ruff check .
+All checks passed!
+$ uv run pyright
+0 errors, 0 warnings, 0 informations
+$ uv run pytest -q
+94 passed, 1 skipped in 8.38s
+```
+
 ## 2026-11-25 바퀴 5 (AC-S5 뒤)
 ```
 $ uv run ruff format --check .

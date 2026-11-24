@@ -20,6 +20,7 @@ import pytest
 
 from brainware import audit
 from brainware.config import VaultConfig
+from brainware.secret import Secret
 from brainware.sources import notion_http
 from brainware.surfaces.cli import main
 
@@ -192,7 +193,7 @@ class FakeTransport:
 )
 def test_notion_reads_allowed(method: str, path: str) -> None:
     t = FakeTransport()
-    notion_http.request(method, path, "fake-token", {}, transport=t)
+    notion_http.request(method, path, Secret("fake-token"), {}, transport=t)
     assert t.sent == [(method, notion_http.API_BASE + path)]
 
 
@@ -213,5 +214,5 @@ def test_notion_reads_allowed(method: str, path: str) -> None:
 def test_notion_writes_refused(method: str, path: str) -> None:
     t = FakeTransport()
     with pytest.raises(notion_http.WriteRefusedError):
-        notion_http.request(method, path, "fake-token", {}, transport=t)
+        notion_http.request(method, path, Secret("fake-token"), {}, transport=t)
     assert t.sent == []
