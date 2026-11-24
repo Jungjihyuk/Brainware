@@ -63,6 +63,7 @@ class Review:
     correct: bool
     hint_used: bool = False
     next_due: date | None = None
+    partial: bool = False
 
 
 @dataclass
@@ -121,7 +122,7 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
     for r in sorted(s.reviews, key=lambda r: r.on):
         last[_k(r.concept)] = r
         if (not r.correct or r.hint_used) and (today - r.on).days <= RECENT_DAYS:
-            why = "틀렸다" if not r.correct else "힌트를 썼다"
+            why = "힌트를 썼다" if r.correct else ("부분만 맞혔다" if r.partial else "틀렸다")
             gaps.append(Gap(Mark.CONFUSED, show(r.concept), f"{r.on.isoformat()}에 {why}", on=r.on))
     confused = {_k(g.concept) for g in gaps}
     for k, r in last.items():

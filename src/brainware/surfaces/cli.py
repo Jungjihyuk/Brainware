@@ -109,11 +109,12 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 
 def _cmd_today(args: argparse.Namespace) -> int:
-    from brainware.gaps import Mark, find_gaps, summary, today_list
+    from brainware.gaps import Mark, Signals, find_gaps, summary, today_list
     from brainware.graph.show import load_graph
+    from brainware.review import signals_reviews
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    gaps = find_gaps(load_graph(cfg.home))
+    gaps = find_gaps(load_graph(cfg.home), Signals(reviews=signals_reviews(cfg.home)))
     if args.command == "today":
         print(summary(gaps, today_list(gaps)))
         return 0
@@ -124,6 +125,69 @@ def _cmd_today(args: argparse.Namespace) -> int:
             print(f"  · {g.concept} — {g.reason}")
         if len(items) > args.limit:
             print(f"  … 그 밖에 {len(items) - args.limit}개")
+    return 0
+
+
+def _cmd_review(args: argparse.Namespace) -> int:
+    from brainware import review
+    from brainware.graph.show import find, load_graph
+    from brainware.index import load as load_obsidian
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    name = " ".join(args.concept)
+    graph = load_graph(cfg.home)
+    concept, cands = find(graph, name)
+    if concept is None:
+        print(
+            f"「{name}」 개념이 없다."
+            + (" 비슷한 개념: " + ", ".join(c.names[0] for c in cands) if cands else "")
+        )
+        return 4
+    entries = load_obsidian(cfg.home).get("entries", {})
+    headings: list[str] = []
+    for m in concept.members:
+        if m.source == "obsidian" and m.ref in entries:
+            headings += entries[m.ref]["note"]["headings"]
+    question, rubric = review.default_question(concept.names[0], headings)
+    q = review.start_question(
+        cfg.home, concept.names[0], question, rubric,
+        source=concept.members[0].ref if concept.members else "",
+        asked_by="brainware", surface="cli", knowledge_roots=cfg.knowledge_roots,
+    )  # fmt: skip
+    print(f"🧩 {concept.names[0]}  (질문 고정 {q['fixed'][:8]} · {q['id']})")
+    print(f"질문: {question}")
+    print("채점 기준: " + " / ".join(rubric))
+    answer = args.answer if args.answer is not None else input("답> ")
+    hints: list[str] = list(args.hint or [])
+    if args.answer is None:
+        for item in rubric:
+            if input("힌트가 필요하면 h, 아니면 Enter> ").strip().lower() != "h":
+                break
+            hints.append(item)
+            print(f"힌트: {item}")
+    result = args.result or {"y": "correct", "p": "partial", "n": "wrong"}.get(
+        input("내 판정 (y 맞음 / p 부분 / n 틀림)> ").strip().lower(), "wrong"
+    )
+    v = review.record_answer(
+        cfg.home, q["id"], answer, result, hints=hints, judged_by=args.judged_by,
+        surface="cli", knowledge_roots=cfg.knowledge_roots,
+    )  # fmt: skip
+    print(
+        f"기록: {review.RESULT_KO[v['result']]} ({v['judged_by']}) · "
+        f"다음 복습 {v['next_due']} ({v['interval_days']}일 뒤)"
+    )
+    return 0
+
+
+def _cmd_log(args: argparse.Namespace) -> int:
+    from brainware import review
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    views = review.history(cfg.home, " ".join(args.concept) if args.concept else None)
+    if not views:
+        print("복습 기록이 없다.")
+    for v in views:
+        print(review.format_view(v))
     return 0
 
 
@@ -165,6 +229,16 @@ def main(argv: list[str] | None = None) -> int:
     p_gaps = sub.add_parser("gaps", help="부족한 곳 일곱 가지를 이유와 함께")
     p_gaps.add_argument("--limit", type=int, default=5)
     p_gaps.set_defaults(func=_cmd_today)
+    p_review = sub.add_parser("review", help="복습: 질문 고정 → 답 → 힌트 → 판정 → 간격")
+    p_review.add_argument("concept", nargs="+")
+    p_review.add_argument("--answer", help="답 (주면 묻지 않는다)")
+    p_review.add_argument("--hint", action="append", help="쓴 힌트 (여러 번)")
+    p_review.add_argument("--result", choices=["correct", "partial", "wrong"])
+    p_review.add_argument("--judged-by", default="self", choices=["self", "ai"])
+    p_review.set_defaults(func=_cmd_review)
+    p_log = sub.add_parser("log", help="복습 기록")
+    p_log.add_argument("concept", nargs="*")
+    p_log.set_defaults(func=_cmd_log)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
