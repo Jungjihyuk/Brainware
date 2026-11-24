@@ -77,12 +77,12 @@ Brainware/
   src/brainware/
     config.py             기록 폴더 · 볼트 범위 설정, 기록 폴더가 볼트 안이면 거부
     audit.py              원천 지문 (audit snapshot · compare, AC-S1)
-    sources/              읽기 전용 원천: readonly.py(범위 안 파일만, 읽기 모드) · obsidian.py · notion.py · lanternspec.py · review_log.py
+    store/                ~/.brainware 기록. 코드에서 파일을 쓰는 곳은 여기뿐 (AC-S2)
+    sources/              읽기 전용 원천: readonly.py(범위 안 파일만, 읽기 모드) · notion_http.py(Notion 읽기 전용 관문) · obsidian.py · notion.py · lanternspec.py · review_log.py
     index/                색인 (바뀐 것만 다시 읽기)
     graph/                점 · 선 · 연결 근거 · 세기
     gaps/                 부족한 곳 일곱 가지와 오늘 할 것
     review/               질문 고정 · 답 · 힌트 · 판정 · 간격
-    store/                ~/.brainware 기록 (덧붙이기 + 잠금)
     surfaces/
       mcp_server.py       MCP 도구 다섯 개 (+ 화면 리소스)
       web/                로컬 화면 (127.0.0.1) — MCP 화면과 같은 파일
@@ -264,7 +264,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | ID | 상태 | 증거 · 메모 |
 |---|---|---|
 | AC-S1 | 🔄 | 지문 도구 완료 · 실제 볼트 시운전 "변경 0" (`trial/증거/AC-S1.md`). 판정은 P7 전후, Notion 지문은 P5 뒤 |
-| AC-S2 | ⬜ | |
+| AC-S2 | ✅ | 쓰기는 `store/`만, Notion은 읽기 전용 관문. 가로채기 · 정적 검사 · 관문 테스트 (`trial/증거/AC-S2.md`) |
 | AC-S3 | ⬜ | |
 | AC-S4 | ⬜ | |
 | AC-S5 | ⬜ | |
@@ -291,7 +291,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T5 | ⬜ | |
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
-| AC-Q1 | ✅ | 2026-11-25 P0 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
+| AC-Q1 | ✅ | 2026-11-25 바퀴 2 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ⬜ | |
 | AC-Q3 | ⬜ | |
 | AC-Q4 | ⬜ | |
@@ -304,3 +304,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 |---|---|---|---|
 | 2026-11-25 | — | 계획서 작성 | — |
 | 2026-11-25 | 구현 (P0) | uv 프로젝트 · 테스트 틀 · 설정(기록 폴더 볼트 안 거부) · 읽기 전용 범위 탐색 · `brainware audit snapshot/compare`. 실제 볼트 14,620개 지문 시운전 "변경 0", 닫힌 범위 0건 | AC-S1 ⬜→🔄, AC-Q1 ⬜→✅ |
+| 2026-11-25 | 구현 (P0) | AC-S1은 P7 판정 대기로 보고 다음 기준으로. 쓰기를 `store/` 한 곳으로 모음, Notion 읽기 전용 관문(`notion_http.py`), 쓰기 가로채기 · AST 정적 검사 · 관문 테스트. 29 passed | AC-S2 ⬜→✅ |

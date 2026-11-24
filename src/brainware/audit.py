@@ -16,7 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from brainware.config import VaultConfig, check_home_safe
+from brainware import store
+from brainware.config import VaultConfig
 from brainware.sources.readonly import iter_scope_files
 
 SNAPSHOT_NAME = "snapshot.json"
@@ -69,12 +70,8 @@ def take_snapshot(vault: VaultConfig, notion_pages: dict[str, str] | None = None
 
 
 def save_snapshot(home: Path, snap: dict[str, Any], vault_root: Path) -> Path:
-    check_home_safe(home, (vault_root,))
-    out_dir = home / "audit"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / SNAPSHOT_NAME
-    out.write_text(json.dumps(snap, ensure_ascii=False, indent=1), encoding="utf-8")
-    return out
+    text = json.dumps(snap, ensure_ascii=False, indent=1)
+    return store.save_record(home, f"audit/{SNAPSHOT_NAME}", text, (vault_root,))
 
 
 def load_snapshot(home: Path) -> dict[str, Any]:
