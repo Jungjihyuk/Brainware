@@ -1,0 +1,16 @@
+# 시험 프로젝트 (임시, 자기 git 저장소)
+trial/stock-journal/
+
+# Python · uv
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# 개인 설정
+.claude/settings.local.json
+.DS_Store

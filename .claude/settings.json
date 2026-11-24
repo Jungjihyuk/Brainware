@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(//Users/jihyeok/Documents/life/MY_BRAIN/**)",
+      "Bash(git push:*)",
+      "mcp__claude_ai_Notion"
+    ],
+    "allow": [
+      "Bash(uv:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git tag:*)",
+      "Bash(git init:*)",
+      "Bash(lantern:*)",
+      "Bash(ls:*)",
+      "Bash(mkdir:*)"
+    ]
+  }
+}
