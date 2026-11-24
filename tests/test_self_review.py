@@ -226,3 +226,14 @@ def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:
     assert find_leaks(dump) == []
     assert token not in dump
     assert token not in (h / review.LOG_REL).read_text(encoding="utf-8")
+
+
+def test_map_api_names_and_numbers_only(srv: BrainwareServer) -> None:
+    """AC-C5 · 정의서 7-8: 지도에는 이름과 숫자만 (본문 없음)."""
+    st, m = call(srv, "GET", "/api/map")
+    assert st == 200 and m["concepts"] == 1
+    assert {"concepts", "edges", "strong", "areas", "hubs"} <= set(m)
+    st, c = call(srv, "GET", "/api/concept?name=Checkpoint")
+    assert st == 200 and c["text"].startswith("🧩 Checkpoint")
+    st, _ = call(srv, "GET", "/api/map", **{"X-Brainware-Key": "wrong"})
+    assert st == 403

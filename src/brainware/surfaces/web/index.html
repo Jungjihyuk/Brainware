@@ -12,6 +12,10 @@
   .muted { color: #6e6e73; }
   pre { white-space: pre-wrap; background: #f5f5f7; padding: .6rem; border-radius: 6px; }
   [hidden] { display: none; }
+  .cols { display: flex; gap: 2rem; flex-wrap: wrap; }
+  .cols > div { flex: 1 1 280px; }
+  li button.link { border: 0; background: none; color: #0066cc; padding: 0; margin: 0; cursor: pointer; }
+  .near { color: #6e6e73; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -19,10 +23,23 @@
 <h1>🧬 Brainware</h1>
 <p id="status" class="muted">연결 확인 중…</p>
 
+<section id="map">
+  <h2>지도</h2>
+  <p id="map-stats" class="muted"></p>
+  <label>분야로 좁히기 <input id="area" size="24" placeholder="예: LangGraph"></label>
+  <button id="map-go">보기</button>
+  <div class="cols">
+    <div><h3>분야</h3><ul id="areas"></ul></div>
+    <div><h3>강한 연결이 많은 개념</h3><ul id="hubs"></ul></div>
+  </div>
+  <pre id="concept-text" hidden></pre>
+</section>
+
 <section id="start">
   <h2>복습</h2>
   <label>개념 <input id="concept" size="40" placeholder="예: 01-LangGraph 개요 및 아키텍처"></label>
   <button id="ask">질문 받기</button>
+  <span class="muted">(지도에서 개념을 누르면 여기에 들어갑니다)</span>
   <p class="muted">질문과 채점 기준은 답하기 전에 고정됩니다. 이 화면에는 AI가 없어서 판정은 "내 판정"으로 남고, AI 채점을 기다립니다.</p>
 </section>
 
@@ -120,8 +137,46 @@ for (const b of document.querySelectorAll("button[data-result]")) {
 
 $("refresh").onclick = loadLog;
 
+const MARK = (n) => n.guess ? "┊ 추정" : (n.strength >= 2 ? "💪 " + n.strength : "─ " + n.strength);
+
+async function showConcept(name) {
+  const j = await api("/api/concept?name=" + encodeURIComponent(name));
+  const pre = $("concept-text");
+  pre.textContent = j.text;
+  pre.hidden = false;
+  $("concept").value = name;
+}
+
+async function loadMap() {
+  const j = await api("/api/map?area=" + encodeURIComponent($("area").value));
+  say($("map-stats"), "개념 " + j.concepts + " · 선 " + j.edges + " · 강한 연결 " + j.strong);
+  const areas = $("areas");
+  areas.replaceChildren();
+  for (const a of j.areas) {
+    const li = document.createElement("li");
+    li.textContent = "🗂 " + a.name + " " + a.count;
+    areas.appendChild(li);
+  }
+  const hubs = $("hubs");
+  hubs.replaceChildren();
+  for (const h of j.hubs) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.className = "link";
+    b.textContent = "🧩 " + h.name + " (강한 연결 " + h.strong + ")";
+    b.onclick = () => showConcept(h.name);
+    li.appendChild(b);
+    const near = document.createElement("div");
+    near.className = "near";
+    near.textContent = h.near.map((n) => MARK(n) + " " + n.name).join(" · ");
+    li.appendChild(near);
+    hubs.appendChild(li);
+  }
+}
+$("map-go").onclick = loadMap;
+
 api("/api/health")
-  .then((j) => { say($("status"), j.ok ? "연결됨 (127.0.0.1)" : "오류"); loadLog(); })
+  .then((j) => { say($("status"), j.ok ? "연결됨 (127.0.0.1)" : "오류"); loadMap(); loadLog(); })
   .catch(() => say($("status"), "연결 실패"));
 </script>
 </body>

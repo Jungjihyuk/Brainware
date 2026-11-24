@@ -58,3 +58,51 @@ def render(graph: Graph, query: str, limit: int = 20) -> str:
     if len(edges) > limit:
         lines.append(f"  … 그 밖에 {len(edges) - limit}개")
     return "\n".join(lines)
+
+
+def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]:
+    """화면용 지도 (정의서 7-8: 이름과 숫자만, 본문 없음).
+
+    분야별 문서 수, 강한 연결이 많은 개념과 그 이웃(이름 · 근거 가짓수 · 추정 여부).
+    """
+    from collections import Counter
+
+    areas: Counter[str] = Counter()
+    for c in graph.concepts.values():
+        for m in c.members:
+            parts = m.ref.split("/")
+            areas[
+                "/".join(parts[:2])
+                if m.source == "obsidian" and len(parts) > 2
+                else (parts[0] if m.source == "obsidian" else "Notion")
+            ] += 1
+    degree: Counter[str] = Counter()
+    for e in graph.edges.values():
+        if area and not any(
+            area.casefold() in m.ref.casefold()
+            for k in (e.a, e.b)
+            for m in graph.concepts[k].members
+        ):
+            continue
+        if e.strong:
+            degree[e.a] += 1
+            degree[e.b] += 1
+    hubs: list[dict[str, object]] = []
+    for key, n in degree.most_common(limit):
+        near = [
+            {
+                "name": graph.concepts[e.other(key)].names[0],
+                "strength": e.strength,
+                "guess": e.guess,
+            }
+            for e in graph.neighbors(key)[:8]
+        ]
+        hubs.append({"name": graph.concepts[key].names[0], "strong": n, "near": near})
+    edges = list(graph.edges.values())
+    return {
+        "concepts": len(graph.concepts),
+        "edges": len(edges),
+        "strong": sum(e.strong for e in edges),
+        "areas": [{"name": k, "count": v} for k, v in areas.most_common(12)],
+        "hubs": hubs,
+    }

@@ -131,6 +131,18 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
+        elif path == "/api/map" and self.server.home is not None:
+            from brainware.graph.show import load_graph, map_data
+
+            area = parse_qs(urlsplit(self.path).query).get("area", [""])[0]
+            self._json(HTTPStatus.OK, map_data(load_graph(self.server.home), area))
+        elif path == "/api/concept" and self.server.home is not None:
+            from brainware.graph.show import load_graph, render
+
+            name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
+            self._json(
+                HTTPStatus.OK, {"text": render(load_graph(self.server.home), name, limit=12)}
+            )
         elif path == "/api/review/log" and self.server.home is not None:
             from brainware import review
 
