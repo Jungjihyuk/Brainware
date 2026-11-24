@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "brainware": {
+      "command": "uv",
+      "args": ["run", "--directory", "/Users/jihyeok/Documents/GitHub/Brainware", "brainware-mcp"]
+    }
+  }
+}
