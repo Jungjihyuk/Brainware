@@ -181,6 +181,14 @@ def _cmd_log(args: argparse.Namespace) -> int:
     views = review.history(cfg.home, " ".join(args.concept) if args.concept else None)
     if args.pending:
         views = [v for v in views if v.pending]
+    if args.by_surface:
+        from collections import Counter
+
+        c = Counter(v.verdict["surface"] for v in views if v.verdict is not None)
+        print(f"복습 {sum(c.values())}번 · 한 기록: {review.log_path(cfg.home)}")
+        for surface, n in sorted(c.items()):
+            print(f"  {surface} {n}")
+        return 0
     if not views:
         print("복습 기록이 없다.")
     for v in views:
@@ -258,6 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     p_log = sub.add_parser("log", help="복습 기록")
     p_log.add_argument("concept", nargs="*")
     p_log.add_argument("--pending", action="store_true", help="AI 채점 대기만")
+    p_log.add_argument("--by-surface", action="store_true", help="어느 앱에서 했는지 세기")
     p_log.set_defaults(func=_cmd_log)
     p_project = sub.add_parser("project", help="프로젝트 보기: 아는 것 / 자라는 중 / 모르는 것")
     p_project.add_argument("path", nargs="?", help="LanternSpec 프로젝트 폴더 (기본: config.toml)")
