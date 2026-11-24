@@ -17,16 +17,25 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 LOOPBACK = "127.0.0.1"
 COOKIE = "bw_key"
 HEADER = "X-Brainware-Key"
+MAX_BODY = 64 * 1024
 
 
 class NotLoopbackError(ValueError):
     """127.0.0.1 이 아닌 주소에 열려 했다."""
+
+
+def _str_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    items: list[Any] = value  # pyright: ignore[reportUnknownVariableType]
+    return [str(x) for x in items]
 
 
 def _index_html() -> bytes:
@@ -122,30 +131,106 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
+        elif path == "/api/review/log" and self.server.home is not None:
+            from brainware import review
+
+            views = review.history(self.server.home)
+            self._json(
+                HTTPStatus.OK,
+                {"items": [{"text": review.format_view(v), "pending": v.pending} for v in views]},
+            )
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
 
+    def _body(self) -> dict[str, Any] | None:
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().casefold()
+        try:
+            length = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            length = -1
+        if ctype != "application/json" or not 0 < length <= MAX_BODY:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "JSON 본문이 필요하다"})
+            return None
+        try:
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "JSON을 읽지 못했다"})
+            return None
+        if not isinstance(data, dict):
+            self._json(HTTPStatus.BAD_REQUEST, {"error": "JSON 객체가 필요하다"})
+            return None
+        return data  # pyright: ignore[reportUnknownVariableType]
+
     def do_POST(self) -> None:  # noqa: N802
         if not self._guard():
             return
-        self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        path = urlsplit(self.path).path
+        if path not in ("/api/review/start", "/api/review/answer") or self.server.home is None:
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
+        body = self._body()
+        if body is None:
+            return
+        from brainware import review
 
-    do_PUT = do_POST  # noqa: N815
-    do_PATCH = do_POST  # noqa: N815
-    do_DELETE = do_POST  # noqa: N815
+        try:
+            if path == "/api/review/start":
+                q = review.start_for_concept(
+                    self.server.home,
+                    str(body.get("concept", "")),
+                    surface="web",
+                    knowledge_roots=self.server.knowledge_roots,
+                )
+                out = {k: q[k] for k in ("id", "concept", "question", "rubric", "fixed")}
+            else:
+                hints = _str_list(body.get("hints", []))
+                v = review.record_answer(
+                    self.server.home,
+                    str(body.get("qid", "")),
+                    str(body.get("answer", "")),
+                    str(body.get("result", "")),
+                    hints=hints,
+                    judged_by="self",  # 로컬 화면에는 AI가 없다 → 내 판정 + 채점 대기
+                    surface="web",
+                    knowledge_roots=self.server.knowledge_roots,
+                )
+                out = {
+                    k: v[k]
+                    for k in ("result", "judged_by", "pending_ai", "next_due", "interval_days")
+                }
+        except review.ReviewError as e:
+            self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+            return
+        self._json(HTTPStatus.OK, out)
+
+    def do_PUT(self) -> None:  # noqa: N802
+        if self._guard():
+            self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    do_PATCH = do_PUT  # noqa: N815
+    do_DELETE = do_PUT  # noqa: N815
 
 
 class BrainwareServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, host: str = LOOPBACK, port: int = 0, key: str | None = None) -> None:
+    def __init__(
+        self,
+        host: str = LOOPBACK,
+        port: int = 0,
+        key: str | None = None,
+        home: Path | None = None,
+        knowledge_roots: tuple[Path, ...] = (),
+    ) -> None:
         if host != LOOPBACK:
             raise NotLoopbackError(f"로컬 화면은 {LOOPBACK} 에서만 연다 (받은 값: {host})")
         super().__init__((host, port), _Handler)
         self.key = key or secrets.token_urlsafe(32)
+        self.home = home
+        self.knowledge_roots = knowledge_roots
         p = self.server_address[1]
         self.allowed_hosts = {f"{LOOPBACK}:{p}", f"localhost:{p}"}
         self.allowed_origins = {f"http://{LOOPBACK}:{p}", f"http://localhost:{p}"}

@@ -118,7 +118,7 @@ def test_history_and_gaps_from_log(home: Path) -> None:
     views = review.history(home, "Checkpoint")
     assert len(views) == 1 and views[0].verdict is not None
     text = review.format_view(views[0])
-    assert "판정: 틀림 (ai)" in text and "다음 복습 2026-11-25" in text
+    assert "AI 판정: 틀림" in text and "다음 복습 2026-11-25" in text
     from brainware.graph.concepts import build_concepts
     from brainware.graph.edges import build_graph
     from brainware.sources.obsidian import Note
@@ -161,9 +161,9 @@ def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert code == 0
     out = capsys.readouterr().out
     assert "채점 기준: SqliteSaver / thread_id" in out
-    assert "기록: 부분 (self) · 다음 복습" in out
+    assert "기록: 내 판정 부분 · ⏳ AI 채점 대기 · 다음 복습" in out
     assert main(["--home", str(home), "log"]) == 0
-    assert "판정: 부분 (self) · 힌트 1개" in capsys.readouterr().out
+    assert "내 판정: 부분 · 힌트 1개 (cli)" in capsys.readouterr().out
     log = lines(home)
     assert [e["type"] for e in log] == ["question", "verdict"]
     assert (

@@ -4,17 +4,125 @@
 <meta charset="utf-8">
 <title>Brainware</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+  section { border: 1px solid #d2d2d7; border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  textarea { width: 100%; min-height: 6rem; font: inherit; }
+  button { font: inherit; margin: .2rem .3rem .2rem 0; padding: .3rem .8rem; }
+  .muted { color: #6e6e73; }
+  pre { white-space: pre-wrap; background: #f5f5f7; padding: .6rem; border-radius: 6px; }
+  [hidden] { display: none; }
+</style>
 </head>
 <body>
 <main>
-<h1>Brainware</h1>
-<p id="status">연결 확인 중…</p>
+<h1>🧬 Brainware</h1>
+<p id="status" class="muted">연결 확인 중…</p>
+
+<section id="start">
+  <h2>복습</h2>
+  <label>개념 <input id="concept" size="40" placeholder="예: 01-LangGraph 개요 및 아키텍처"></label>
+  <button id="ask">질문 받기</button>
+  <p class="muted">질문과 채점 기준은 답하기 전에 고정됩니다. 이 화면에는 AI가 없어서 판정은 "내 판정"으로 남고, AI 채점을 기다립니다.</p>
+</section>
+
+<section id="card" hidden>
+  <h3 id="q-concept"></h3>
+  <p id="q-text"></p>
+  <p class="muted" id="q-fixed"></p>
+  <textarea id="answer" placeholder="노트를 보지 않고 답해 보세요"></textarea>
+  <div><button id="hint">힌트 (채점 기준 하나 보기)</button></div>
+  <ol id="hints"></ol>
+  <div>내 판정:
+    <button data-result="correct">맞음</button>
+    <button data-result="partial">부분</button>
+    <button data-result="wrong">틀림</button>
+  </div>
+</section>
+
+<section id="done" hidden>
+  <p id="done-text"></p>
+</section>
+
+<section>
+  <h2>기록 <button id="refresh">새로 고침</button></h2>
+  <div id="log"></div>
+</section>
 </main>
 <script>
-fetch("/api/health", {credentials: "same-origin"})
-  .then(r => r.json())
-  .then(j => { document.getElementById("status").textContent = j.ok ? "연결됨" : "오류"; })
-  .catch(() => { document.getElementById("status").textContent = "연결 실패"; });
+const $ = (id) => document.getElementById(id);
+let current = null;
+let shown = [];
+
+async function api(path, body) {
+  const opt = body === undefined
+    ? { credentials: "same-origin" }
+    : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+function say(el, text) { el.textContent = text; }
+
+async function loadLog() {
+  const box = $("log");
+  box.replaceChildren();
+  const j = await api("/api/review/log");
+  if (!j.items.length) { say(box, "복습 기록이 없습니다."); return; }
+  for (const it of j.items.reverse()) {
+    const pre = document.createElement("pre");
+    pre.textContent = it.text;
+    box.appendChild(pre);
+  }
+}
+
+$("ask").onclick = async () => {
+  try {
+    current = await api("/api/review/start", { concept: $("concept").value });
+    shown = [];
+    say($("q-concept"), "🧩 " + current.concept);
+    say($("q-text"), current.question);
+    say($("q-fixed"), "질문 고정 " + current.fixed.slice(0, 8) + " · 채점 기준 " + current.rubric.length + "개");
+    $("answer").value = "";
+    $("hints").replaceChildren();
+    $("card").hidden = false;
+    $("done").hidden = true;
+  } catch (e) { say($("status"), "오류: " + e.message); }
+};
+
+$("hint").onclick = () => {
+  if (!current || shown.length >= current.rubric.length) return;
+  const item = current.rubric[shown.length];
+  shown.push(item);
+  const li = document.createElement("li");
+  li.textContent = item;
+  $("hints").appendChild(li);
+};
+
+for (const b of document.querySelectorAll("button[data-result]")) {
+  b.onclick = async () => {
+    if (!current) return;
+    try {
+      const v = await api("/api/review/answer", {
+        qid: current.id, answer: $("answer").value, hints: shown, result: b.dataset.result,
+      });
+      const ko = { correct: "맞음", partial: "부분", wrong: "틀림" }[v.result];
+      say($("done-text"), "내 판정: " + ko + (v.pending_ai ? " · ⏳ AI 채점 대기" : "") + " · 다음 복습 " + v.next_due + " (" + v.interval_days + "일 뒤)");
+      $("card").hidden = true;
+      $("done").hidden = false;
+      current = null;
+      loadLog();
+    } catch (e) { say($("status"), "오류: " + e.message); }
+  };
+}
+
+$("refresh").onclick = loadLog;
+
+api("/api/health")
+  .then((j) => { say($("status"), j.ok ? "연결됨 (127.0.0.1)" : "오류"); loadLog(); })
+  .catch(() => say($("status"), "연결 실패"));
 </script>
 </body>
 </html>

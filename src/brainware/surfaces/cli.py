@@ -130,31 +130,16 @@ def _cmd_today(args: argparse.Namespace) -> int:
 
 def _cmd_review(args: argparse.Namespace) -> int:
     from brainware import review
-    from brainware.graph.show import find, load_graph
-    from brainware.index import load as load_obsidian
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     name = " ".join(args.concept)
-    graph = load_graph(cfg.home)
-    concept, cands = find(graph, name)
-    if concept is None:
-        print(
-            f"「{name}」 개념이 없다."
-            + (" 비슷한 개념: " + ", ".join(c.names[0] for c in cands) if cands else "")
-        )
+    try:
+        q = review.start_for_concept(cfg.home, name, knowledge_roots=cfg.knowledge_roots)
+    except review.ReviewError as e:
+        print(e)
         return 4
-    entries = load_obsidian(cfg.home).get("entries", {})
-    headings: list[str] = []
-    for m in concept.members:
-        if m.source == "obsidian" and m.ref in entries:
-            headings += entries[m.ref]["note"]["headings"]
-    question, rubric = review.default_question(concept.names[0], headings)
-    q = review.start_question(
-        cfg.home, concept.names[0], question, rubric,
-        source=concept.members[0].ref if concept.members else "",
-        asked_by="brainware", surface="cli", knowledge_roots=cfg.knowledge_roots,
-    )  # fmt: skip
-    print(f"🧩 {concept.names[0]}  (질문 고정 {q['fixed'][:8]} · {q['id']})")
+    question, rubric = q["question"], q["rubric"]
+    print(f"🧩 {q['concept']}  (질문 고정 {q['fixed'][:8]} · {q['id']})")
     print(f"질문: {question}")
     print("채점 기준: " + " / ".join(rubric))
     answer = args.answer if args.answer is not None else input("답> ")
@@ -172,8 +157,10 @@ def _cmd_review(args: argparse.Namespace) -> int:
         cfg.home, q["id"], answer, result, hints=hints, judged_by=args.judged_by,
         surface="cli", knowledge_roots=cfg.knowledge_roots,
     )  # fmt: skip
+    who = "내 판정" if v["judged_by"] == "self" else "AI 판정"
+    wait = " · ⏳ AI 채점 대기" if v["pending_ai"] else ""
     print(
-        f"기록: {review.RESULT_KO[v['result']]} ({v['judged_by']}) · "
+        f"기록: {who} {review.RESULT_KO[v['result']]}{wait} · "
         f"다음 복습 {v['next_due']} ({v['interval_days']}일 뒤)"
     )
     return 0
@@ -184,6 +171,8 @@ def _cmd_log(args: argparse.Namespace) -> int:
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     views = review.history(cfg.home, " ".join(args.concept) if args.concept else None)
+    if args.pending:
+        views = [v for v in views if v.pending]
     if not views:
         print("복습 기록이 없다.")
     for v in views:
@@ -194,8 +183,8 @@ def _cmd_log(args: argparse.Namespace) -> int:
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.surfaces.web.server import BrainwareServer
 
-    start(Path(args.home).expanduser() if args.home else None)
-    srv = BrainwareServer(port=args.port)
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    srv = BrainwareServer(port=args.port, home=cfg.home, knowledge_roots=cfg.knowledge_roots)
     print(f"로컬 화면: {srv.url()}", flush=True)
     print("(이 주소의 열쇠는 이번 실행에서만 쓴다. 끝내려면 Ctrl-C)", flush=True)
     try:
@@ -238,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
     p_review.set_defaults(func=_cmd_review)
     p_log = sub.add_parser("log", help="복습 기록")
     p_log.add_argument("concept", nargs="*")
+    p_log.add_argument("--pending", action="store_true", help="AI 채점 대기만")
     p_log.set_defaults(func=_cmd_log)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")

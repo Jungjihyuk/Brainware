@@ -5,6 +5,9 @@
 - `start_question`: 질문과 채점 기준을 **답보다 먼저** 기록하고 고정한다. 고정값(해시)이 남는다
 - `record_answer`: 고정된 질문에만 답할 수 있다. 답 · 쓴 힌트 · 판정 · 다음 날짜를 한 번에 남긴다.
   질문 한 개에 판정은 한 번
+- AI 없이(로컬 화면 · 터미널) 내가 판정하면 `judged_by="self"` + **채점 대기**로 남는다 (AC-B7).
+  나중에 AI가 `grade_pending`으로 채점하면 **따로 한 줄**(`grade`)이 붙어 둘이 구분되어 보인다.
+  간격 · 부족한 곳은 AI 채점이 있으면 그것을, 없으면 내 판정을 쓴다
 - 간격: 힌트 없이 맞힌 횟수(연속)에 따라 1 → 7 → 30일.
   틀리거나 · 부분이거나 · 힌트를 쓰면 1일로 되돌린다
 """
@@ -78,12 +81,25 @@ def start_question(
     return ev
 
 
-def _stage(events: list[dict[str, Any]], concept: str) -> int:
-    """이 개념을 힌트 없이 연속으로 맞힌 횟수 (판정 순서대로)."""
+def _effective(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """판정마다 실제로 쓸 결과: AI 채점이 붙었으면 그것, 아니면 내 판정."""
+    grades = {e["qid"]: e for e in events if e["type"] == "grade"}
+    out: list[dict[str, Any]] = []
+    for e in events:
+        if e["type"] == "verdict":
+            g = grades.get(e["qid"])
+            out.append({**e, "result": g["result"], "next_due": g["next_due"]} if g else e)
+    return out
+
+
+def _stage(events: list[dict[str, Any]], concept: str, before_qid: str | None = None) -> int:
+    """이 개념을 힌트 없이 연속으로 맞힌 횟수 (판정 순서대로, before_qid 앞까지)."""
     k = concept_key(concept)
     n = 0
-    for e in events:
-        if e["type"] == "verdict" and concept_key(e["concept"]) == k:
+    for e in _effective(events):
+        if before_qid is not None and e["qid"] == before_qid:
+            break
+        if concept_key(e["concept"]) == k:
             n = n + 1 if e["result"] == "correct" and not e["hints"] else 0
     return n
 
@@ -130,6 +146,7 @@ def record_answer(
             "hints": hints,
             "result": result,
             "judged_by": judged_by,
+            "pending_ai": judged_by == "self",
             "note": note,
             "surface": surface,
             "on": today.isoformat(),
@@ -141,11 +158,57 @@ def record_answer(
     return store.append_record(home, LOG_REL, build, knowledge_roots)
 
 
+def grade_pending(
+    home: Path,
+    qid: str,
+    result: str,
+    *,
+    note: str = "",
+    surface: str = "mcp",
+    knowledge_roots: tuple[Path, ...] = (),
+) -> dict[str, Any]:
+    """채점 대기인 내 판정을 AI가 채점한다. 내 판정은 그대로 두고 한 줄을 따로 붙인다."""
+    if result not in RESULTS:
+        raise ReviewError(f"판정은 {RESULTS} 중 하나: {result}")
+
+    def build(events: list[dict[str, Any]]) -> dict[str, Any]:
+        v = next((e for e in events if e["type"] == "verdict" and e["qid"] == qid), None)
+        if v is None:
+            raise ReviewError(f"판정 기록이 없다: {qid}")
+        if not v.get("pending_ai"):
+            raise ReviewError(f"채점 대기가 아니다 (이미 AI가 판정함): {qid}")
+        if any(e["type"] == "grade" and e["qid"] == qid for e in events):
+            raise ReviewError(f"이미 AI가 채점했다: {qid}")
+        days = next_interval(_stage(events, v["concept"], before_qid=qid), result, v["hints"])
+        on = date.fromisoformat(v["on"])
+        return {
+            "type": "grade",
+            "qid": qid,
+            "concept": v["concept"],
+            "fixed": v["fixed"],
+            "result": result,
+            "judged_by": "ai",
+            "self_result": v["result"],
+            "note": note,
+            "surface": surface,
+            "interval_days": days,
+            "next_due": (on + timedelta(days=days)).isoformat(),
+            "at": _now(),
+        }
+
+    return store.append_record(home, LOG_REL, build, knowledge_roots)
+
+
 @dataclass
 class ReviewView:
     question: dict[str, Any]
     verdict: dict[str, Any] | None = None
+    grade: dict[str, Any] | None = None
     extra: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+
+    @property
+    def pending(self) -> bool:
+        return bool(self.verdict and self.verdict.get("pending_ai") and self.grade is None)
 
 
 def history(home: Path, concept: str | None = None) -> list[ReviewView]:
@@ -156,6 +219,8 @@ def history(home: Path, concept: str | None = None) -> list[ReviewView]:
             views[e["id"]] = ReviewView(question=e)
         elif e["type"] == "verdict" and e["qid"] in views:
             views[e["qid"]].verdict = e
+        elif e["type"] == "grade" and e["qid"] in views:
+            views[e["qid"]].grade = e
     out = list(views.values())
     if concept is not None:
         k = concept_key(concept)
@@ -176,9 +241,7 @@ def signals_reviews(home: Path) -> list[Any]:
     from brainware.gaps import Review
 
     out: list[Review] = []
-    for e in read_log(home):
-        if e["type"] != "verdict":
-            continue
+    for e in _effective(read_log(home)):
         out.append(
             Review(
                 concept=e["concept"],
@@ -206,8 +269,59 @@ def format_view(v: ReviewView) -> str:
     d = v.verdict
     hint = f" · 힌트 {len(d['hints'])}개" if d["hints"] else ""
     lines.append(f"  답: {d['answer']}")
-    lines.append(
-        f"  판정: {RESULT_KO[d['result']]} ({d['judged_by']}){hint} · 다음 복습 {d['next_due']}"
-        f" ({d['interval_days']}일 뒤)"
-    )
+    who = "내 판정" if d["judged_by"] == "self" else "AI 판정"
+    lines.append(f"  {who}: {RESULT_KO[d['result']]}{hint} ({d['surface']})")
+    if v.grade is not None:
+        g = v.grade
+        same = "같음" if g["result"] == d["result"] else "다름"
+        note = f" — {g['note']}" if g["note"] else ""
+        lines.append(f"  AI 채점: {RESULT_KO[g['result']]} (내 판정과 {same}){note}")
+        due, days = g["next_due"], g["interval_days"]
+    else:
+        if v.pending:
+            lines.append("  AI 채점: ⏳ 채점 대기")
+        due, days = d["next_due"], d["interval_days"]
+    lines.append(f"  다음 복습 {due} ({days}일 뒤)")
     return "\n".join(lines)
+
+
+def pending(home: Path) -> list[ReviewView]:
+    return [v for v in history(home) if v.pending]
+
+
+def start_for_concept(
+    home: Path,
+    name: str,
+    *,
+    asked_by: str = "brainware",
+    surface: str = "cli",
+    knowledge_roots: tuple[Path, ...] = (),
+) -> dict[str, Any]:
+    """개념 이름으로 질문을 만들어 고정한다 (터미널 · 로컬 화면이 같이 쓴다).
+
+    개념이 없으면 ReviewError (메시지에 비슷한 개념).
+    """
+    from brainware.graph.show import find, load_graph
+    from brainware.index import load as load_obsidian
+
+    graph = load_graph(home)
+    concept, cands = find(graph, name)
+    if concept is None:
+        hint = (" 비슷한 개념: " + ", ".join(c.names[0] for c in cands)) if cands else ""
+        raise ReviewError(f"「{name}」 개념이 없다.{hint}")
+    entries = load_obsidian(home).get("entries", {})
+    headings: list[str] = []
+    for m in concept.members:
+        if m.source == "obsidian" and m.ref in entries:
+            headings += entries[m.ref]["note"]["headings"]
+    question, rubric = default_question(concept.names[0], headings)
+    return start_question(
+        home,
+        concept.names[0],
+        question,
+        rubric,
+        source=concept.members[0].ref if concept.members else "",
+        asked_by=asked_by,
+        surface=surface,
+        knowledge_roots=knowledge_roots,
+    )
