@@ -75,7 +75,9 @@ Brainware/
   PLAN.md                 이 계획서
   pyproject.toml          uv로 관리
   src/brainware/
-    sources/              읽기 전용 원천: obsidian.py · notion.py · lanternspec.py · review_log.py
+    config.py             기록 폴더 · 볼트 범위 설정, 기록 폴더가 볼트 안이면 거부
+    audit.py              원천 지문 (audit snapshot · compare, AC-S1)
+    sources/              읽기 전용 원천: readonly.py(범위 안 파일만, 읽기 모드) · obsidian.py · notion.py · lanternspec.py · review_log.py
     index/                색인 (바뀐 것만 다시 읽기)
     graph/                점 · 선 · 연결 근거 · 세기
     gaps/                 부족한 곳 일곱 가지와 오늘 할 것
@@ -261,7 +263,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 
 | ID | 상태 | 증거 · 메모 |
 |---|---|---|
-| AC-S1 | ⬜ | |
+| AC-S1 | 🔄 | 지문 도구 완료 · 실제 볼트 시운전 "변경 0" (`trial/증거/AC-S1.md`). 판정은 P7 전후, Notion 지문은 P5 뒤 |
 | AC-S2 | ⬜ | |
 | AC-S3 | ⬜ | |
 | AC-S4 | ⬜ | |
@@ -289,7 +291,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T5 | ⬜ | |
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
-| AC-Q1 | ⬜ | |
+| AC-Q1 | ✅ | 2026-11-25 P0 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ⬜ | |
 | AC-Q3 | ⬜ | |
 | AC-Q4 | ⬜ | |
@@ -301,3 +303,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 날짜 | 모드 | 한 일 | 바뀐 기준 |
 |---|---|---|---|
 | 2026-11-25 | — | 계획서 작성 | — |
+| 2026-11-25 | 구현 (P0) | uv 프로젝트 · 테스트 틀 · 설정(기록 폴더 볼트 안 거부) · 읽기 전용 범위 탐색 · `brainware audit snapshot/compare`. 실제 볼트 14,620개 지문 시운전 "변경 0", 닫힌 범위 0건 | AC-S1 ⬜→🔄, AC-Q1 ⬜→✅ |
