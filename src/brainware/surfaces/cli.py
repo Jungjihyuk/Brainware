@@ -35,6 +35,22 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0 if res.change_count == 0 else 1
 
 
+def _cmd_web(args: argparse.Namespace) -> int:
+    from brainware.surfaces.web.server import BrainwareServer
+
+    start(Path(args.home).expanduser() if args.home else None)
+    srv = BrainwareServer(port=args.port)
+    print(f"로컬 화면: {srv.url()}", flush=True)
+    print("(이 주소의 열쇠는 이번 실행에서만 쓴다. 끝내려면 Ctrl-C)", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
@@ -43,6 +59,9 @@ def main(argv: list[str] | None = None) -> int:
     p_audit.add_argument("action", choices=["snapshot", "compare"])
     p_audit.add_argument("--vault", help="볼트 경로 (기본: config.toml)")
     p_audit.set_defaults(func=_cmd_audit)
+    p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
+    p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
+    p_web.set_defaults(func=_cmd_web)
     args = parser.parse_args(argv)
     try:
         return args.func(args)
