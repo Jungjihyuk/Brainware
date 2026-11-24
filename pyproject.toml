@@ -3,10 +3,13 @@ name = "brainware"
 version = "0.0.1"
 description = "Second Brain 문서를 읽기만 하며 뇌 지도로 잇고 복습하게 하는 도구"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "mcp>=2.3.0",
+]
 
 [project.scripts]
 brainware = "brainware.surfaces.cli:main"
+brainware-mcp = "brainware.surfaces.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]

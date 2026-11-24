@@ -85,7 +85,7 @@ Brainware/
     gaps/                 부족한 곳 일곱 가지와 오늘 할 것 (`brainware today` · `brainware gaps`). 복습 · 작업 기록은 `Signals`로 받음
     review/               질문 고정 · 답 · 힌트 · 판정 · 간격 (`brainware review` · `brainware log`, ~/.brainware/reviews.jsonl)
     surfaces/
-      mcp_server.py       MCP 도구 다섯 개 (+ 화면 리소스)
+      mcp_server.py       MCP 도구 다섯 개 (+ 화면 리소스 ui://brainware/map.html), `brainware-mcp`
       web/                로컬 화면 (127.0.0.1) — server.py(열쇠 · Host · Origin 검사, 복습 API) · index.html(복습 카드, MCP 화면과 같은 파일)
       cli.py              brainware 명령 (글 화면)
   tests/
@@ -103,7 +103,7 @@ Brainware/
 | 항목 | 선택 | 이유 |
 |---|---|---|
 | 언어 | Python 3.12+, uv | LanternSpec · LangGraph와 같다 |
-| MCP | 공식 Python MCP SDK | 시작할 때 **설치된 판에서** MCP Apps(화면) 지원 여부와 사용법을 확인하고 이 표를 고친다 |
+| MCP | 공식 Python MCP SDK **2.3.0** (`MCPServer`, stdio) | 확인함(2026-11-25): MCP Apps는 SDK 안 `mcp.server.apps`로 지원. 도구가 `ui://` HTML 리소스를 가리키고, 못 띄우는 앱에는 글만 간다 |
 | LanternSpec 읽기 | LanternSpec의 **문서 형식과 CLI 출력**으로 읽는다. `lanternspec` 패키지를 import하지 않는다 | ADR-001: 연결 지점(문서 · CLI)으로만 잇는다. LanternSpec이 없어도 Brainware는 Obsidian · Notion만으로 돈다 |
 | 연결 계산 | 근거 다섯 가지(직접 링크 · 같은 묶음 · 드문 말 겹침 · 함께 쓰임 · 함께 틀림), 임베딩 없음 | 왜 이어졌는지 설명할 수 있다 |
 | 화면 | 바깥 스크립트 없이 하나의 HTML + JS | 앱 안 화면의 보안 제한, 로컬 화면 모두에서 돈다 |
@@ -267,9 +267,9 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-S1 | 🔄 | 지문 도구 완료 · 실제 볼트 시운전 "변경 0" (`trial/증거/AC-S1.md`). 판정은 P7 전후. Notion 지문도 연결됨(바퀴 8) |
 | AC-S2 | ✅ | 쓰기는 `store/`만, Notion은 읽기 전용 관문. 가로채기 · 정적 검사 · 관문 테스트 (`trial/증거/AC-S2.md`) |
 | AC-S3 | ✅ | `config.start()`가 일 전에 거부(안 · 품음 · 링크 · 대소문자). 실제 볼트 경로 3가지 거부, 생긴 것 0 (`trial/증거/AC-S3.md`). MCP · 화면도 `start()`로 시작할 것 |
-| AC-S4 | 🔄 | 볼트 읽기 관문 `Scope` 완료, `..`·대소문자·링크 우회 구멍 고침. 실제 지문에서 닫힌 범위 0건 (`trial/증거/AC-S4.md`). 실제 색인 0건(바퀴 7). 화면 · 도구(P1)에 같은 검사를 붙이면 ✅ |
+| AC-S4 | ✅ | 볼트 읽기 관문 `Scope` 완료, `..`·대소문자·링크 우회 구멍 고침. 실제 지문에서 닫힌 범위 0건 (`trial/증거/AC-S4.md`). 실제 색인 0건(바퀴 7), MCP 도구 응답 · 화면 API 응답 검사(바퀴 14) |
 | AC-S5 | ✅ | 127.0.0.1 전용 · 실행마다 열쇠 · Host/Origin 검사. 테스트 + 실제 curl(열쇠 없음 · 다른 Origin · 다른 Host 403, LAN 주소 연결 거부) (`trial/증거/AC-S5.md`) |
-| AC-S6 | 🔄 | `Secret`(글자 · JSON으로 안 바뀜) + 출력마다 가리기. 가짜 토큰으로 CLI · 기록 · 로그 · 화면 · Notion 오류 전체 쓸기 0건 (`trial/증거/AC-S6.md`). 색인(P2) · 도구(P1) · 실제 Notion(P5) 경로를 쓸기에 넣으면 ✅ |
+| AC-S6 | ✅ | `Secret`(글자 · JSON으로 안 바뀜) + 출력마다 가리기. 가짜 토큰으로 CLI · 기록 · 로그 · 화면 · Notion 오류 전체 쓸기 0건 (`trial/증거/AC-S6.md`). Notion 색인 · MCP 응답 · 화면 API도 쓸기에 넣음(바퀴 14) |
 | AC-B1 | ✅ | 실제 볼트 822개 노트, 두 번째 색인 다시 읽음 0. NFD 한글 파일 이름 고침 (`trial/증거/AC-B1.md`) |
 | AC-B2 | 🧑 | 코드 · 가짜 API 테스트 끝(읽기 전용, 바뀐 쪽만, Obsidian과 합치기). 키체인에 토큰 없음 → 사람이 읽기 전용 통합을 만들고 `security add-generic-password -s brainware-notion -a brainware -w`로 넣으면 루프가 실제 확인 (`trial/증거/AC-B2.md`) |
 | AC-B3 | ✅ | 근거 3가지(링크 · 같은 묶음 · 드문 말) 글로, 2가지 이상 💪, 👻만은 추정. 실제 지도 개념 786 · 선 8,514 · 강한 974, 근거 없는 선 0 (`trial/증거/AC-B3.md`). 합치기를 "똑같을 때만"으로 고침 |
@@ -278,7 +278,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-B6 | 🧑 | 질문 고정 → 답 → 힌트 → 판정 → 1·7·30일, 잠금 안 덧붙이기 기록. 테스트 11개 + 실제 색인 시연. 사람이 `brainware review "01-LangGraph 개요 및 아키텍처"`로 실제 1회 하면 ✅ (`trial/증거/AC-B6.md`) |
 | AC-B7 | ✅ | 로컬 화면 복습 카드 → 내 판정 + ⏳ 채점 대기, AI 채점은 따로 한 줄(같음/다름 표시). 테스트 10개 + 실제 색인 HTTP 시연 (`trial/증거/AC-B7.md`) |
 | AC-B8 | 🔄 | 프로젝트 보기(세 무리 · 다섯 단계 · 🤖 AI만 함) 끝, 실제 lantern CLI로 만든 카드 · 할 일 읽기 확인. 실제 시험 프로젝트 출력은 P7 (`trial/증거/AC-B8.md`). 설치된 lantern 0.2.2에 `task --by` 없음 → 🧑 |
-| AC-B9 | ⬜ | |
+| AC-B9 | ✅ | MCP 도구 5개(정의서 7-7), 글만으로 복습 끝내기 테스트, 실제 stdio 실행, MCP Apps 화면은 덧붙임 (`trial/증거/AC-B9.md`) |
 | AC-C1 | ⬜ | |
 | AC-C2 | ⬜ | |
 | AC-C3 | ⬜ | 🧑 |
@@ -292,7 +292,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T5 | ⬜ | |
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
-| AC-Q1 | ✅ | 2026-11-25 바퀴 13 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
+| AC-Q1 | ✅ | 2026-11-25 바퀴 14 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ⬜ | |
 | AC-Q3 | ⬜ | |
 | AC-Q4 | ⬜ | |
@@ -317,3 +317,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P4) | 복습: 질문 고정(해시) → 답 · 힌트 · 판정 → 1·7·30일, 잠금 안 덧붙이기 기록, `brainware review` · `log`, 판정이 `today`의 ⚠ ⏰ 🛠로. 실제 색인 시연(임시 폴더). 147 passed | AC-B6 ⬜→🧑 (사람이 실제 1회) |
 | 2026-11-25 | 구현 (P4) | 로컬 화면 복습 카드와 API, AI 없는 판정 = 내 판정 + 채점 대기, `grade_pending`으로 AI 채점을 따로 붙임, `log --pending`. 157 passed | AC-B7 ⬜→✅ |
 | 2026-11-25 | 구현 (P6) | LanternSpec 읽기(카드 · 할 일 · 작업자, import 없이), 프로젝트 보기 세 무리 · 다섯 단계 · AI만 함, `brainware project`, 등록 프로젝트가 `today`의 🌱 🤖로. 실제 lantern CLI로 만든 문서 읽기 확인. 설치된 lantern 0.2.2에 `task --by` 없음을 발견. 167 passed | AC-B8 ⬜→🔄 (P7 대기) |
+| 2026-11-25 | 구현 (P1) | MCP 서버(SDK 2.3.0, 도구 5개, MCP Apps 화면 리소스), `brainware-mcp` stdio 실제 실행. 화면 API · MCP 응답을 누출 검사에 넣어 S4 · S6 마침. 176 passed | AC-B9 ⬜→✅, AC-S4 🔄→✅, AC-S6 🔄→✅ |

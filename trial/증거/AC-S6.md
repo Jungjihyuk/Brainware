@@ -1,6 +1,10 @@
 # AC-S6 증거 — 토큰이 로그 · 색인 · 화면 · 도구 응답에 없다
 
-상태: 🔄 (2026-11-25, P0). 지금 있는 출력 경로는 모두 검사함. **색인(P2) · MCP 도구 응답(P1) · 실제 Notion 색인(P5)** 이 생기면 `test_full_sweep`에 그 경로를 넣고 다시 돌려야 ✅.
+상태: ✅ (2026-11-25 바퀴 14에서 마침). 바퀴 6 뒤에 생긴 출력 경로도 모두 가짜 토큰 검사에 넣음:
+- Notion 색인 기록: `tests/test_notion.py::test_no_token_in_notion_index` · CLI 출력
+- MCP 도구 응답 전체: `tests/test_mcp.py::test_no_denied_and_no_token_in_responses`
+- 로컬 화면 복습 API 응답 · 복습 기록(답에 토큰을 넣어도 가려짐): `tests/test_self_review.py::test_screen_responses_have_no_denied_or_token`
+- 실제 Notion 토큰으로 도는 것은 AC-B2(🧑)와 함께 확인
 
 ## 장치 (`src/brainware/secret.py`)
 - 토큰은 `Secret`으로만 다룬다: `str` · `repr` · f-string · `%` · `format` → `<가림>`, `json.dumps` · `pickle` → 오류

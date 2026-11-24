@@ -183,3 +183,46 @@ def test_page_has_review_card(srv: BrainwareServer) -> None:
     assert "내 판정" in html and "/api/review/answer" in html
     assert "innerHTML" not in html  # 글은 모두 textContent로 넣는다
     assert "<script src=" not in html  # 바깥 스크립트 없음
+
+
+def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:
+    """AC-S4 · S6: 화면의 복습 API 응답에도 닫힌 범위 · 토큰이 없다."""
+    from brainware.secret import Secret
+    from leak import find_leaks
+
+    token = "ntn_FAKE_TOKEN_web_5a6b7c8d"
+    Secret(token)
+    root = tmp_path / "vault"
+    for rel, text in {
+        "2. Study/Checkpoint.md": f"# Checkpoint\n## SqliteSaver\n[[Work Note]] {token}\n",
+        "4. Work/Work Note.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
+        "1. Life Canvas/d.md": "SECRET-DIARY-91c2 [[Checkpoint]]\n",
+    }.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    h = tmp_path / "home"
+    index.build(h, VaultConfig(root), (root,))
+    s = BrainwareServer(port=0, key=KEY, home=h)
+    s.start_background()
+    try:
+        outs: list[Any] = []
+        _, q = call(s, "POST", "/api/review/start", {"concept": "Checkpoint"})
+        outs.append(q)
+        outs.append(
+            call(
+                s,
+                "POST",
+                "/api/review/answer",
+                {"qid": q["id"], "answer": token, "result": "wrong"},
+            )[1]
+        )
+        outs.append(call(s, "GET", "/api/review/log")[1])
+        outs.append(call(s, "POST", "/api/review/start", {"concept": "Work Note"})[1])
+    finally:
+        s.shutdown()
+        s.server_close()
+    dump = json.dumps(outs, ensure_ascii=False)
+    assert find_leaks(dump) == []
+    assert token not in dump
+    assert token not in (h / review.LOG_REL).read_text(encoding="utf-8")
