@@ -102,6 +102,8 @@ class Graph:
     concepts: dict[str, Concept]
     edges: dict[tuple[str, str], Edge]
     doc_concept: dict[str, str]  # 문서(ref) → 개념 키
+    unresolved: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
+    # 개념 키 → 문서가 없는 링크 대상 (🕳 빈 개념 후보)
 
     def neighbors(self, key: str) -> list[Edge]:
         out = [e for (a, b), e in self.edges.items() if key in (a, b)]
@@ -154,6 +156,7 @@ def build_graph(
 
     # 🔗 직접 링크
     moc_members: dict[str, list[str]] = {}
+    unresolved: dict[str, list[str]] = defaultdict(list)
     for d in docs:
         src = doc_concept.get(d.ref)
         if src is None:
@@ -161,6 +164,8 @@ def build_graph(
         for target in d.links:
             dst = name_to_concept.get(concept_key(target))
             if dst is None:
+                if target not in unresolved[src]:
+                    unresolved[src].append(target)
                 continue
             add(src, dst, Evidence(Kind.LINK, f"「{d.title}」에서 [[{target}]]"))
             if d.is_moc:
@@ -210,4 +215,6 @@ def build_graph(
             text = ", ".join(terms[:RARE_SHOW]) + more
             add(x, y, Evidence(Kind.RARE, text))
 
-    return Graph(concepts=concepts, edges=edges, doc_concept=doc_concept)
+    return Graph(
+        concepts=concepts, edges=edges, doc_concept=doc_concept, unresolved=dict(unresolved)
+    )

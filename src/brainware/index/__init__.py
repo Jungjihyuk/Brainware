@@ -17,7 +17,7 @@ from brainware.config import VaultConfig
 from brainware.sources.obsidian import Note, is_note, parse_note
 
 INDEX_REL = "index/obsidian.json"
-FORMAT = 1
+FORMAT = 2  # 2: 마크다운 링크 인코딩 풀기 (해석이 바뀌면 올려 모두 다시 해석)
 
 
 @dataclass

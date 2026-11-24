@@ -29,7 +29,7 @@ source:
 # 📌 LangGraph MOC
 상태(State)와 [[Checkpoint|체크포인트]]를 다룬다. [[01-이론/Interrupt#재개]] 참고. #langgraph
 ![[diagram.png]]
-[설계](../Design.md)
+[설계](../Design.md) [물리](%EB%AC%BC%EB%A6%AC%20%EC%99%B8%EB%9E%98%ED%82%A4.md)
 
 ```python
 # not-a-heading  #not-a-tag
@@ -64,7 +64,14 @@ def test_parse_note() -> None:
     assert n.title == "📌 00-LangGraph-MOC"
     assert n.aliases == ["LG", "랭그래프"]
     assert n.tags == ["study/langgraph", "ai/agent", "langgraph"]
-    assert n.links == ["📌 00-Langchain-MOC", "Checkpoint", "Interrupt", "diagram.png", "Design"]
+    assert n.links == [
+        "📌 00-Langchain-MOC",
+        "Checkpoint",
+        "Interrupt",
+        "diagram.png",
+        "Design",
+        "물리 외래키",
+    ]
     assert n.headings == ["📌 LangGraph MOC", "체크포인터"]
     assert "state" in n.terms and "상태" in n.terms
     assert "stategraph" not in n.terms  # 코드 블록은 낱말에서 뺀다

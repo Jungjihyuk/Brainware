@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
+from urllib.parse import unquote
 
 WIKILINK = re.compile(r"!?\[\[([^\]\|#\^]*)(?:[#\^][^\]\|]*)?(?:\|[^\]]*)?\]\]")
 MDLINK = re.compile(r"\[[^\]]*\]\(([^)\s]+\.md)(?:#[^)]*)?\)")
@@ -91,7 +92,7 @@ def _as_list(v: str | list[str] | None) -> list[str]:
 
 
 def _link_target(raw: str) -> str:
-    t = raw.strip()
+    t = nfc(unquote(raw.strip()))  # 마크다운 링크는 %EB%AC%BC 처럼 인코딩되어 있을 수 있다
     t = t.rsplit("/", 1)[-1]  # 경로가 붙은 링크도 이름으로
     return t[:-3] if t.lower().endswith(".md") else t
 

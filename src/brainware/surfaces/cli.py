@@ -108,6 +108,25 @@ def _cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_today(args: argparse.Namespace) -> int:
+    from brainware.gaps import Mark, find_gaps, summary, today_list
+    from brainware.graph.show import load_graph
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    gaps = find_gaps(load_graph(cfg.home))
+    if args.command == "today":
+        print(summary(gaps, today_list(gaps)))
+        return 0
+    for m in Mark:
+        items = [g for g in gaps if g.mark == m]
+        print(f"{m.icon} {m.label} {len(items)}개 — 할 일: {m.action}")
+        for g in items[: args.limit]:
+            print(f"  · {g.concept} — {g.reason}")
+        if len(items) > args.limit:
+            print(f"  … 그 밖에 {len(items) - args.limit}개")
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.surfaces.web.server import BrainwareServer
 
@@ -141,6 +160,11 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("concept", nargs="+")
     p_show.add_argument("--limit", type=int, default=20)
     p_show.set_defaults(func=_cmd_show)
+    p_today = sub.add_parser("today", help="오늘 할 것 (최대 3개)과 부족한 곳 요약")
+    p_today.set_defaults(func=_cmd_today)
+    p_gaps = sub.add_parser("gaps", help="부족한 곳 일곱 가지를 이유와 함께")
+    p_gaps.add_argument("--limit", type=int, default=5)
+    p_gaps.set_defaults(func=_cmd_today)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
