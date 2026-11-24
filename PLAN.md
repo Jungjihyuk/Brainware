@@ -73,6 +73,7 @@ Obsidian 볼트와 Notion의 문서를 **만들지도, 고치지도, 지우지�
 ```
 Brainware/
   PLAN.md                 이 계획서
+  README.md               설치 · 세 앱 연결 · 읽기 전용 약속
   .mcp.json               Claude Code용 MCP 연결 (프로젝트 범위)
   pyproject.toml          uv로 관리
   src/brainware/
@@ -294,8 +295,8 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T6 | ⬜ | 🧑 직접 구현 필요 |
 | AC-T7 | ⬜ | |
 | AC-Q1 | ✅ | 2026-11-25 바퀴 18 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
-| AC-Q2 | ⬜ | |
-| AC-Q3 | ⬜ | |
+| AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
+| AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
 | AC-Q4 | ⬜ | |
 
 ---
@@ -323,3 +324,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P1) | Codex CLI 확인: `-c`로 Brainware MCP 서버 인식(enabled), 그러나 계정에서 쓸 수 있는 모델이 없어(`gpt-6.1-sol` 등 거부) 대화는 못 함. 설정 추가 내용은 증거에 적음 | AC-C2 ⬜→🧑 |
 | 2026-11-25 | 구현 (P1) | 로컬 화면 지도(이름 · 숫자만) · 개념 근거 보기. 헤드리스 Chrome으로 지도부터 복습 기록까지 확인. Claude in Chrome 확장은 127.0.0.1이 사이트 권한에서 막혀 쓰지 않음. 177 passed | AC-C5 ⬜→🧑 (브라우저 확인 끝, Hide 남음) |
 | 2026-11-25 | 구현 (P1) | 동시 쓰기 시험(프로세스 6개, 섞여 쓴 비율 8할 넘음, 깨진 줄 0) · `brainware log --by-surface` | AC-C6 ⬜→🧑 (사람 복습 모이기) |
+| 2026-11-25 | 구현 | 8장 순서로는 AC-T1(시험 시작)이 다음이지만, 시험을 시작하면 R2로 이 폴더가 고정되므로 구현 모드 일인 Q2 · Q3을 먼저 함. 네트워크 · 실제 데이터를 막은 sandbox에서 pytest 179 passed. README 작성 | AC-Q2 ⬜→✅, AC-Q3 ⬜→✅ |
