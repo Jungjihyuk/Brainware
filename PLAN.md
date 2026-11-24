@@ -281,7 +281,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-B8 | 🔄 | 프로젝트 보기(세 무리 · 다섯 단계 · 🤖 AI만 함) 끝, 실제 lantern CLI로 만든 카드 · 할 일 읽기 확인. 실제 시험 프로젝트 출력은 P7 (`trial/증거/AC-B8.md`). 설치된 lantern 0.2.2에 `task --by` 없음 → 🧑 |
 | AC-B9 | ✅ | MCP 도구 5개(정의서 7-7), 글만으로 복습 끝내기 테스트, 실제 stdio 실행, MCP Apps 화면은 덧붙임 (`trial/증거/AC-B9.md`) |
 | AC-C1 | 🧑 | 실제 Claude Code(headless)로 MCP 연결 · 오늘 할 것 · 질문 고정 확인, 기록에 `mcp:claude-code`. `.mcp.json` 준비. 사람이 열어서 답하면 ✅ (`trial/증거/AC-C1.md`) |
-| AC-C2 | ⬜ | |
+| AC-C2 | 🧑 | Codex CLI 0.167.2가 MCP 서버를 알아봄(`-c`로만, 설정 안 고침). 기본 모델 `gpt-6.1-sol`이 ChatGPT 계정에서 안 됨 → 사람이 모델 · 로그인 정하고 설정 한 줄 추가 (`trial/증거/AC-C2.md`) |
 | AC-C3 | ⬜ | 🧑 |
 | AC-C4 | ⬜ | 🧑 설치 필요 |
 | AC-C5 | ⬜ | Hide는 🧑 |
@@ -320,3 +320,4 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P6) | LanternSpec 읽기(카드 · 할 일 · 작업자, import 없이), 프로젝트 보기 세 무리 · 다섯 단계 · AI만 함, `brainware project`, 등록 프로젝트가 `today`의 🌱 🤖로. 실제 lantern CLI로 만든 문서 읽기 확인. 설치된 lantern 0.2.2에 `task --by` 없음을 발견. 167 passed | AC-B8 ⬜→🔄 (P7 대기) |
 | 2026-11-25 | 구현 (P1) | MCP 서버(SDK 2.3.0, 도구 5개, MCP Apps 화면 리소스), `brainware-mcp` stdio 실제 실행. 화면 API · MCP 응답을 누출 검사에 넣어 S4 · S6 마침. 176 passed | AC-B9 ⬜→✅, AC-S4 🔄→✅, AC-S6 🔄→✅ |
 | 2026-11-25 | 구현 (P1) | 실제 Claude Code로 MCP 확인(`claude -p`, 임시 기록 폴더): 오늘 할 것 · 질문 고정, 앱 이름 기록. 프로젝트 `.mcp.json` 추가 | AC-C1 ⬜→🧑 (사람이 답하기) |
+| 2026-11-25 | 구현 (P1) | Codex CLI 확인: `-c`로 Brainware MCP 서버 인식(enabled), 그러나 계정에서 쓸 수 있는 모델이 없어(`gpt-6.1-sol` 등 거부) 대화는 못 함. 설정 추가 내용은 증거에 적음 | AC-C2 ⬜→🧑 |
