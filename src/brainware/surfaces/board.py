@@ -16,10 +16,11 @@ from datetime import date, datetime
 from importlib import resources
 from pathlib import Path
 
-from brainware import events, review, store
+from brainware import events, links, review, store
 from brainware.core.model import Event
 from brainware.core.text import concept_key
 from brainware.graph.edges import Graph
+from brainware.links import Suggestion
 from brainware.pace import Board, Defer, board, render, to_dict
 from brainware.secret import redact
 
@@ -97,9 +98,48 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
         return max(times, default=datetime.min)
 
     current = max(projects, key=last)
-    b = board(current, graph, reviews, gaps, today, defers(home))
+    mine = {d.ref for d in current.debts}  # 지금 프로젝트의 막힌 것만
+    sugs = [x for x in suggestions(home, graph) if x.debt_ref in mine]
+    b = board(current, graph, reviews, gaps, today, defers(home), sugs)
     b.timelines = timelines(home, graph, [d.ref for d in current.debts])
     return b, list(gaps)
+
+
+def suggestions(home: Path, graph: Graph) -> list[Suggestion]:
+    """💡 연결 제안: 등록한 프로젝트들의 노트 초안 ↔ 지식 문서 (P14)."""
+    from brainware.adapters import lanternspec, load_projects
+
+    drafts = [
+        d for p in load_projects(home) for d in lanternspec.drafts(p.root, p)
+    ]  # fmt: skip
+    return links.suggest(graph, drafts, links.decisions(home))
+
+
+def decide(
+    home: Path, sid: str, yes: bool, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
+) -> Suggestion:
+    """제안 번호(L-xxxxxx)로 승인 · 거절. 없으면 ValueError."""
+    from brainware.adapters import load_graph
+
+    found = next((s for s in suggestions(home, load_graph(home)) if s.id == sid.strip()), None)
+    if found is None:
+        raise ValueError(f"그런 연결 제안이 없다: {sid} (`brainware link`로 목록)")
+    links.decide(home, found, yes, who=who, knowledge_roots=knowledge_roots)
+    return found
+
+
+def undo(
+    home: Path, sid: str, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
+) -> Suggestion:
+    """정한 연결(승인 · 거절)을 번호로 되돌린다. 없으면 ValueError."""
+    from brainware.adapters import load_graph
+
+    found = next((s for s, _ in links.decided_links(home, load_graph(home)) if s.id == sid.strip()),
+                 None)  # fmt: skip
+    if found is None:
+        raise ValueError(f"정한 연결 중에 그런 번호가 없다: {sid} (`brainware link`로 목록)")
+    links.undo(home, found, who=who, knowledge_roots=knowledge_roots)
+    return found
 
 
 def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event]]:

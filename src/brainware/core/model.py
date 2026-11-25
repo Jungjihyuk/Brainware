@@ -44,6 +44,7 @@ class Doc:
     terms: list[str] = field(default_factory=list[str])  # 드문 말 근거용 낱말 (소문자)
     headings: list[str] = field(default_factory=list[str])
     is_moc: bool = False  # 다른 문서를 모아 두는 목차 문서인가
+    sha256: str = ""  # 내용 해시 (옮김 알아채기, 어댑터가 아는 경우만)
 
 
 @dataclass
@@ -66,6 +67,7 @@ class Debt:
     created: date | None = None
     last_asked: date | None = None
     path: str = ""
+    links: list[str] = field(default_factory=list[str])  # 사람이 승인한 연결 (문서 ref, P14)
 
 
 @dataclass
@@ -97,6 +99,16 @@ class Task:
         if self.by_human and self.by_ai:
             return "함께"
         return "사람" if self.by_human else "AI만"
+
+
+@dataclass
+class Draft:
+    """프로젝트 안의 노트 초안 한 판 (지금 파일이거나 기록에 남은 것)."""
+
+    title: str
+    path: str
+    sha256: str
+    debt_ref: str = ""  # 이 초안을 낳은 막힌 것 (모르면 "")
 
 
 @dataclass

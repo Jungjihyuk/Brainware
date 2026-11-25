@@ -79,6 +79,7 @@ class Draft:
     path: str  # 프로젝트 기준 상대 경로
     author: str
     subject: str
+    commit: str = ""
 
 
 @dataclass
@@ -253,6 +254,45 @@ def _git_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
+def draft_versions(root: Path) -> list[tuple[str, str, str]]:
+    """노트 초안의 판마다 (제목, 프로젝트 기준 경로, 내용 sha256): 지금 파일 + git 기록의 판.
+
+    읽기만 한다 (`git show <커밋>:<경로>`). 옮겨서 지금은 없는 초안도 기록에서 해시를 얻는다.
+    """
+    import hashlib
+
+    root = root.expanduser().resolve()
+    seen: set[tuple[str, str]] = set()
+    out: list[tuple[str, str, str]] = []
+
+    def add(title: str, path: str, data: bytes) -> None:
+        sha = hashlib.sha256(data).hexdigest()
+        if (path, sha) not in seen:
+            seen.add((path, sha))
+            out.append((title, path, sha))
+
+    docs = docs_root(root)
+    for d in DRAFT_DIRS:
+        folder = docs / d
+        if folder.is_dir():
+            for f in sorted(folder.glob("*.md")):
+                add(nfc(f.stem), nfc(f.relative_to(root).as_posix()), f.read_bytes())
+    for h in draft_history(root):
+        if h.change not in ("A", "M") or not h.commit:
+            continue
+        try:
+            proc = subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "-C", str(root), "show",
+                 f"{h.commit}:{h.path}"],
+                capture_output=True, timeout=20, check=False, env=_git_env(),
+            )  # fmt: skip
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if proc.returncode == 0:
+            add(h.title, h.path, proc.stdout)
+    return out
+
+
 def draft_history(root: Path) -> list[Draft]:
     """노트 초안 폴더의 git 기록 (읽기만: `git log`). git 저장소가 아니면 빈 목록."""
     root = root.expanduser().resolve()
@@ -267,7 +307,7 @@ def draft_history(root: Path) -> list[Draft]:
             proc = subprocess.run(
                 ["git", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false",
                  "-C", str(root), "log", "--no-ext-diff",
-                 "--format=%x1e%aI%x1f%an%x1f%s", "--name-status", "--", rel],
+                 "--format=%x1e%aI%x1f%an%x1f%s%x1f%H", "--name-status", "--", rel],
                 capture_output=True, text=True, timeout=20, check=False, env=_git_env(),
             )  # fmt: skip
         except (OSError, subprocess.SubprocessError):
@@ -279,7 +319,7 @@ def draft_history(root: Path) -> list[Draft]:
             if not lines:
                 continue
             head = lines[0].split("\x1f")
-            if len(head) != 3:
+            if len(head) != 4:
                 continue
             try:
                 at = local(datetime.fromisoformat(head[0]))
@@ -291,7 +331,7 @@ def draft_history(root: Path) -> list[Draft]:
                     continue
                 change, path = parts[0][:1], nfc(parts[-1])
                 title = Path(path).stem
-                out.append(Draft(at, change, title, path, head[1], head[2]))
+                out.append(Draft(at, change, title, path, head[1], head[2], head[3]))
     return sorted(out, key=lambda x: x.at)
 
 

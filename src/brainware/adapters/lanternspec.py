@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from brainware.core.model import Debt, Event, Project
+from brainware.core.model import Debt, Draft, Event, Project
 from brainware.sources import lanternspec as ls
 from brainware.sources.obsidian import WIKILINK, WORD
 
@@ -81,3 +81,14 @@ def events(root: Path, project: Project) -> list[Event]:
         refs = [names[d.title]] if d.title in names else []
         out.append(Event(d.at, kind, who, d.title, src=d.path, why=d.subject, refs=refs))
     return out
+
+
+def drafts(root: Path, project: Project) -> list[Draft]:
+    """노트 초안의 판들 (지금 파일 + git 기록). 초안 제목이 막힌 것의 이름 · 별칭이면 그 막힌 것."""
+    from brainware.core.text import concept_key
+
+    names = {concept_key(n): d.ref for d in project.debts for n in [d.name, *d.aliases]}
+    return [
+        Draft(title, path, sha, names.get(concept_key(title), ""))
+        for title, path, sha in ls.draft_versions(root)
+    ]

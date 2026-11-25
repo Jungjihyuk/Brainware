@@ -256,6 +256,8 @@ def for_concept(graph: Graph, key: str, events: list[Event]) -> list[Event]:
     for m in c.members:
         if m.kind == DEBT:
             refs |= set(noted_docs(graph, m.ref))
+            d = graph.debts.get(m.ref)
+            refs |= {nfc(x) for x in (d.links if d else [])}  # 승인한 연결의 노트
 
     def hits(e: Event) -> bool:
         return any(r in refs or concept_key(r) in refs for r in e.refs)

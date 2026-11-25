@@ -178,6 +178,15 @@ def build_graph(
             title = concepts[dst].names[0]
             add(src, dst, Evidence(Kind.LINK, f"부채 카드 {b.id}의 노트 「{title}」"))
 
+    # 🔗 사람이 승인한 연결 (P14). 색인에 있는 문서일 때만
+    for b in debts:
+        src = doc_concept.get(b.ref)
+        for ref in b.links:
+            dst = doc_concept.get(nfc(ref)) or doc_concept.get(ref)
+            if src is not None and dst is not None:
+                title = concepts[dst].names[0]
+                add(src, dst, Evidence(Kind.LINK, f"승인한 연결 「{title}」"))
+
     # 🛠 함께 쓰임: 같은 작업에서 물은 부채
     by_work: dict[tuple[str, str], list[str]] = defaultdict(list)
     for b in debts:

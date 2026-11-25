@@ -139,6 +139,49 @@ def _cmd_today(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_link(args: argparse.Namespace) -> int:
+    from brainware.adapters import load_graph
+    from brainware.surfaces import board
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    if args.undo:
+        try:
+            s = board.undo(cfg.home, args.undo, who="cli", knowledge_roots=cfg.knowledge_roots)
+        except ValueError as e:
+            print(e)
+            return 4
+        print(f"↩ 되돌림: {s.debt_name} [{s.debt_tag}] ↔ 노트 「{s.doc_title}」")
+        return 0
+    sid = args.yes or args.no
+    if sid:
+        try:
+            s = board.decide(cfg.home, sid, bool(args.yes), who="cli",
+                             knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+        except ValueError as e:
+            print(e)
+            return 4
+        done = "👍 연결 승인" if args.yes else "✋ 연결 거절"
+        print(f"{done}: {s.debt_name} [{s.debt_tag}] ↔ 노트 「{s.doc_title}」 (Brainware 기록에만)")
+        return 0
+    from brainware import links
+
+    graph = load_graph(cfg.home)
+    items = board.suggestions(cfg.home, graph)
+    if not items:
+        print("💡 연결 제안이 없다")
+    else:
+        print("💡 연결 제안 — 승인: brainware link --yes <번호> · 거절: --no <번호>")
+        for x in items:
+            print(f"  {x.id}  {x.debt_name} [{x.debt_tag}] ↔ 노트 「{x.doc_title}」 — {x.why}")
+    done = links.decided_links(cfg.home, graph)
+    if done:
+        print("\n정한 연결 — 되돌리기: brainware link --undo <번호>")
+        for x, kind in done:
+            mark = "👍 승인" if kind == links.YES else "✋ 거절"
+            print(f"  {x.id}  {mark}  {x.debt_name} [{x.debt_tag}] ↔ 노트 「{x.doc_title}」")
+    return 0
+
+
 def _cmd_defer(args: argparse.Namespace) -> int:
     from datetime import date, timedelta
 
@@ -284,6 +327,12 @@ def main(argv: list[str] | None = None) -> int:
         "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
     )
     p_today.set_defaults(func=_cmd_today)
+    p_link = sub.add_parser("link", help="💡 연결 제안 보기 · 승인(--yes) · 거절(--no)")
+    g_link = p_link.add_mutually_exclusive_group()
+    g_link.add_argument("--yes", metavar="번호", help="이 제안을 승인 (L-xxxxxx)")
+    g_link.add_argument("--no", metavar="번호", help="이 제안을 거절")
+    g_link.add_argument("--undo", metavar="번호", help="정한 연결(승인 · 거절)을 되돌린다")
+    p_link.set_defaults(func=_cmd_link)
     p_defer = sub.add_parser("defer", help="미룸(이유): 판정은 그대로, 그날까지 오늘 목록에서 뺀다")
     p_defer.add_argument("concept", nargs="+")
     p_defer.add_argument("--why", required=True, help="미루는 이유 한 줄")

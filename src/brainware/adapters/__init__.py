@@ -43,7 +43,15 @@ def load_docs(home: Path) -> list[Doc]:
 
 
 def load_projects(home: Path) -> list[Project]:
-    return [read_project(r) for r in registered_projects(home) if r.is_dir()]
+    """등록한 프로젝트. 사람이 승인한 연결(P14, `~/.brainware/links.jsonl`)을 막힌 것에 붙인다."""
+    from brainware.links import approved
+
+    ok = approved(home)
+    projects = [read_project(r) for r in registered_projects(home) if r.is_dir()]
+    for p in projects:
+        for d in p.debts:
+            d.links = list(ok.get(d.ref, []))
+    return projects
 
 
 def load_graph(home: Path) -> Graph:

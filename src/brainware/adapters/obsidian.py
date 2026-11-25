@@ -18,7 +18,7 @@ def area(path: str) -> str:
     return "/".join(parts[:2]) if len(parts) > 2 else parts[0]
 
 
-def doc(path: str, n: Note) -> Doc:
+def doc(path: str, n: Note, sha256: str = "") -> Doc:
     is_moc = n.meta.get("type", "").casefold() == "moc" or "moc" in n.title.casefold()
     return Doc(
         ref=path,
@@ -31,6 +31,7 @@ def doc(path: str, n: Note) -> Doc:
         terms=list(n.terms),
         headings=list(n.headings),
         is_moc=is_moc,
+        sha256=sha256,
     )
 
 
@@ -40,7 +41,10 @@ def docs(notes: dict[str, Note]) -> list[Doc]:
 
 def load(home: Path) -> list[Doc]:
     raw = load_index(home)
-    return docs({k: Note.from_dict(v["note"]) for k, v in raw.get("entries", {}).items()})
+    return [
+        doc(k, Note.from_dict(v["note"]), str(v.get("sha256", "")))
+        for k, v in raw.get("entries", {}).items()
+    ]
 
 
 def born_events(home: Path, docs: list[Doc]) -> list[Event]:

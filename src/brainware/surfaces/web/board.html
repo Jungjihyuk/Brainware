@@ -155,6 +155,13 @@ function render(d) {
     ul.append(li);
   }
   today.append(ul);
+  const sugs = d.suggestions || [];
+  if (sugs.length) {
+    today.append(el("h2", { style: "margin-top:14px" }, "💡 연결 제안"));
+    const sl = el("ul", { class: "plain" });
+    for (const x of sugs) sl.append(el("li", {}, `${x.concept}`, tag(x.tag), ` ↔ 노트 「${x.doc}」 — ${x.why} `, el("span", { class: "tag" }, x.id)));
+    today.append(sl, el("div", { class: "legend" }, "승인하려면 AI에게 \"연결해\"라고 하거나 터미널에서 brainware link --yes <번호>. Brainware 기록에만 남고 노트 · 카드는 그대로다"));
+  }
   $app.append(today);
 
   // 4. 이해 흐름도

@@ -135,6 +135,8 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 
 할 일이 끝날 때 한 줄만 보려면 `brainware today --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
 
+💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `today`의 `link_yes`로 승인한다 (노트 · 카드는 그대로).
+
 미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `today`의 `defer_concept` · `defer_why`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
 
 ---
@@ -146,6 +148,7 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
 | `brainware today [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |
+| `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) + 지나온 길 (생김 · 물음 · 초안 · 옮김 · 연결 · 복습) |
 | `brainware project [폴더]` | LanternSpec 프로젝트: 아는 것 / 자라는 중 / 모르는 것, 🤖 AI만 함 |

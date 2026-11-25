@@ -90,6 +90,11 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
         note = next((note_of[k] for k in keys if k in note_of), None)
         if note is None and card.note in graph.doc_concept:  # 카드에 이어 둔 노트 (F-001)
             note = graph.concepts[graph.doc_concept[card.note]].names[0]
+        for ref in card.links if note is None else []:  # 사람이 승인한 연결 (P14)
+            key = graph.doc_concept.get(ref)
+            if key is not None:
+                note = graph.concepts[key].names[0]
+                break
         rev = next((last[k] for k in keys if k in last), None)
         if human:
             stage, group = "🚀 씀", "아는 것"

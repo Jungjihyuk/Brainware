@@ -23,6 +23,7 @@ from brainware.core.text import concept_key
 from brainware.gaps import TODAY_MAX, Gap, Mark, Review, today_list
 from brainware.graph.edges import Graph
 from brainware.graph.project import ConceptView, classify, remembered_on
+from brainware.links import Suggestion
 from brainware.pace.rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
 
 KNOWN = ("🚀 씀", "🔁 기억함")
@@ -112,6 +113,7 @@ class Board:
     works: list[WorkView] = field(default_factory=list[WorkView])
     today_date: date | None = None
     timelines: dict[str, list[Event]] = field(default_factory=dict[str, list[Event]])
+    suggestions: list[Suggestion] = field(default_factory=list["Suggestion"])  # 💡 연결 제안 (P14)
     # 막힌 것 이름 → 지나온 길 (P13, 그리는 쪽이 채운다)
 
 
@@ -268,6 +270,7 @@ def board(
     gaps: list[Gap],
     today: date,
     defers: dict[str, Defer] | None = None,
+    suggestions: list[Suggestion] | None = None,
 ) -> Board:
     """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸."""
     views = classify(project, graph, reviews)
@@ -305,6 +308,13 @@ def board(
                              f"{x.why} ({x.on.isoformat() if x.on else ''}, {when})", "복습",
                              tag=x.debt.id)  # fmt: skip
             ranked.append((0 if keys & cur else 1, i, item, keys))
+    for s in suggestions or []:  # 💡 연결 제안: 승인 한 번이면 끝나는 일이라 기한 옆에
+        keys = {concept_key(s.debt_name)}
+        item = TodayItem("💡", "연결 제안", s.debt_name, f"노트 「{s.doc_title}」 — {s.why}",
+                         f"승인? ({s.id})", tag=s.debt_tag)  # fmt: skip
+        ranked.append(
+            (0 if keys & cur else 1, len(dls), item, keys)
+        )  # 같은 개념의 ⏳를 가리지 않게
     for i, g in enumerate(today_list(gaps, limit=len(gaps))):
         k = concept_key(g.concept)
         item = TodayItem(g.mark.icon, g.mark.label, g.concept, g.reason, g.mark.action, g.tag)
@@ -317,6 +327,11 @@ def board(
             continue
         seen |= keys
         items.append(item)
+    by_concept = {concept_key(x.debt_name): x for x in suggestions or []}
+    for it in items:  # 같은 개념의 💡가 가려졌으면 그 항목 이유 줄에 함께
+        x = by_concept.get(concept_key(it.concept))
+        if x is not None and it.icon != "💡":
+            it.reason += f" · 💡 노트 「{x.doc_title}」 연결 제안 ({x.id})"
     tasks_by_work: dict[str, list[Task]] = {}
     for t in project.tasks:
         tasks_by_work.setdefault(t.work, []).append(t)
@@ -348,6 +363,7 @@ def board(
         views=views,
         works=wviews,
         today_date=today,
+        suggestions=list(suggestions or []),
     )
 
 
@@ -378,6 +394,12 @@ def render(b: Board) -> str:
         if x.deferred:
             extra += f" · ⏸ 미룸: {x.deferred.why} (~{x.deferred.until.isoformat()})"
         lines.append(f"  {when}{flag}  {x.stage} {x.debt.name} [{x.debt.id}] — {x.why}{extra}")
+    if b.suggestions:
+        lines += ["", "💡 연결 제안 (승인하면 Brainware 기록에만 남는다)"]
+        for x in b.suggestions:
+            lines.append(
+                f"  {x.id}  {x.debt_name} [{x.debt_tag}] ↔ 노트 「{x.doc_title}」 — {x.why}"
+            )
     if b.ahead:
         lines += ["", "앞으로 막힐 곳"]
         for u in b.ahead:
@@ -473,6 +495,16 @@ def to_dict(b: Board) -> dict[str, object]:
             for w in b.works
         ],
         "timelines": {name: [_event(e) for e in line] for name, line in b.timelines.items()},
+        "suggestions": [
+            {
+                "id": x.id,
+                "concept": x.debt_name,
+                "tag": x.debt_tag,
+                "doc": x.doc_title,
+                "why": x.why,
+            }
+            for x in b.suggestions
+        ],  # fmt: skip
     }
 
 

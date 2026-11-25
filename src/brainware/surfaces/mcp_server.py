@@ -120,16 +120,29 @@ def build_server(home: Path | None = None) -> MCPServer:
             "상황판: 지금 프로젝트 · 따라가고 있나(🤝 나란히 · 🐢 뒤처짐 · 🛑 멈추고 복습) · "
             "오늘 할 것 최대 3개 · 언제까지(마감과 이유) · 앞으로 막힐 곳. "
             "사용자가 미루고 싶다고 하면 defer_concept와 defer_why(이유 한 줄)를 함께 준다 "
-            "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다."
+            "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다. "
+            "💡 연결 제안(L-xxxxxx)은 사용자가 승인하면 link_yes, 거절하면 link_no에 "
+            "그 번호를 준다 — 사용자의 말 없이 승인하지 않는다."
         ),
     )
     def today_tool(
         defer_concept: str = "",
         defer_why: str = "",
         defer_until: str = "",
+        link_yes: str = "",
+        link_no: str = "",
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         note = ""
+        for sid, yes in ((link_yes, True), (link_no, False)):
+            if sid.strip():
+                try:
+                    x = board.decide(cfg.home, sid, yes, who=_client(ctx),
+                                     knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+                    done = "👍 연결 승인" if yes else "✋ 연결 거절"
+                    note += f"{done}: {x.debt_name} ↔ 노트 「{x.doc_title}」\n\n"
+                except ValueError as e:
+                    note += f"{e}\n\n"
         if defer_concept.strip():
             try:
                 until = (
