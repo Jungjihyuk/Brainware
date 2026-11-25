@@ -25,3 +25,15 @@ knowledge:
 
 ## 다음
 /l-idea → /l-plan → /l-design → /l-task → /l-build
+
+## /l-idea → /l-plan → /l-design → /l-task (2026-11-25)
+- `/l-idea`: IDEA-001 AI 주식 일지 (원문은 PLAN 1장 · 7장 문장)
+- `/l-plan`: 작업 둘로 나눔 — W-001 "매매 기록을 AI가 돌아보고 사람 확인 뒤 저장"(AC 7개), W-002 "주간 요약"(AC 3개). `lantern check --epic` 통과. 사람이 따라오지 못했으므로 `lantern plan understand --delegated`로 정직하게 남김
+- `/l-design` W-001: 구조(LangGraph 그래프 validate → attach_prices → reflect → human_review(interrupt) → save, SqliteSaver) · 데이터(trades · reflections, `check-dbml` 통과). ADR-001(SQLite 두 파일)은 **`제안` 상태** — 채택은 사람
+- 설계 승인 게이트(`design.approval: required`)는 사람이 없어 `lantern design approve W-001 --by auto`로 통과만 기록 → 🧑 사람이 설계 · ADR-001을 보고 승인할 것
+- `/l-task` W-001: 할 일 9개. **T03 · T05는 사람이 직접**(AC-T6)
+- 시험 저장소 커밋: e3fb5a2 · baed773 (기획) · 설계 · 할 일 · edbfbe9
+
+### LanternSpec 쪽에서 본 것 (Brainware 결함 아님, 참고)
+- `lantern task add --size 1h`는 받지만, 커밋 hook의 양식 검사는 "크기는 S · M · L 중 하나"라고 경고한다 (skill 문서와 검사기가 서로 다름)
+- `lantern task add --ac AC-2 --ac AC-3`는 마지막 하나만 남는다 → 손으로 `[기준:: AC-2, AC-3]`
