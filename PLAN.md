@@ -321,7 +321,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-B9 | ✅ | MCP 도구 5개(정의서 7-7), 글만으로 복습 끝내기 테스트, 실제 stdio 실행, MCP Apps 화면은 덧붙임 (`trial/증거/AC-B9.md`) |
 | AC-C1 | 🧑 | 실제 Claude Code(headless)로 MCP 연결 · 오늘 할 것 · 질문 고정 확인, 기록에 `mcp:claude-code`. `.mcp.json` 준비. 사람이 열어서 답하면 ✅ (`trial/증거/AC-C1.md`) |
 | AC-C2 | 🧑 | Codex CLI 0.167.2가 MCP 서버를 알아봄(`-c`로만, 설정 안 고침). 기본 모델 `gpt-6.1-sol`이 ChatGPT 계정에서 안 됨 → 사람이 모델 · 로그인 정하고 설정 한 줄 추가 (`trial/증거/AC-C2.md`) |
-| AC-C3 | ⬜ | 🧑 |
+| AC-C3 | 🧑 | 사람 승인으로 `claude_desktop_config.json`에 `bw` 추가(백업 `.bak-brainware`, 2026-11-25). Desktop과 같은 환경(빈 PATH)에서 서버 시작 · 도구 5개 · `what_to_grow` ↔ `ui://brainware/board.html` 확인. 사람이 Desktop을 다시 켜고 채팅에서 상황판 그림이 뜨는지 · 복습 하나 |
 | AC-C4 | ⬜ | 🧑 설치 필요 |
 | AC-C5 | 🧑 | 로컬 화면에 지도 추가. 헤드리스 Chrome으로 지도 → 개념 → 질문 → 답 · 힌트 → 내 판정 → 기록까지 확인, 캡처 4장. Hide는 사람이 폴더 등록 (`trial/증거/AC-C5.md`) |
 | AC-C6 | 🧑 | 동시 쓰기 확인 끝(프로세스 6개가 섞여 써도 326줄 모두 온전), `log --by-surface`. C1~C5 사람 복습이 모이면 ✅ (`trial/증거/AC-C6.md`) |
@@ -405,6 +405,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P12) | 상황판 세 길: 글 · `board.html`(store로, 서버 없이) · MCP Apps(`what_to_grow` ↔ `ui://brainware/board.html`, `structuredContent`), 로컬 서버 첫 화면도 상황판(`/deep`에 지도 · 복습). 이해 흐름도(SVG), 표준 이름 · 번호는 꼬리표(`Gap.tag`), 미룸(`defer` · MCP 인자 → ⏸). 화면을 보고 오늘 순서(지금 작업은 급한 것만)와 흐름도 겹침을 고침. 225 passed | AC-D1 ⬜→🧑, AC-A1 🔄→✅ |
 | 2026-11-25 | 구현 (P12 덧) | 사람이 "오늘 뭐 해야 해?"로 안 보인다고 함 → 원인: 프로젝트 `.mcp.json` 서버가 허용되지 않아 Claude Code에 없음(`claude mcp list`에 없음, 허용 목록 빔). MCP 프롬프트 세 개를 슬래시 명령으로(당시 `/mcp__brainware__today` · `review` · `defer`, 도구 수 5 그대로). 실제 `claude -p --mcp-config .mcp.json`으로 `what_to_grow` 상황판 확인. 229 passed | — |
 | 2026-11-25 | 구현 (P12 덧) | 사람 요청으로 MCP 서버 이름을 `bw`로 줄임(`.mcp.json`) → `/mcp__bw__today` · `review` · `defer`. 실제 Claude Code에서 결과가 JSON으로만 보이는 문제 발견: Claude Code는 `structuredContent`를 모델에 넘김 → 화면 데이터는 `_meta["brainware/board"]`로, `structuredContent`는 MCP Apps를 협상한 앱에만. 다시 확인하니 글 상황판이 그대로 나옴. 229 passed | — |
+| 2026-11-25 | 구현 (P12 덧) | 사람: 터미널 글 상황판은 기대와 다름, Desktop Code 탭에서 `/bw` 안 보임. → Desktop 채팅용으로 `claude_desktop_config.json`에 `bw` 추가(사람 승인, 백업). 터미널은 MCP Apps를 못 그리므로 `/mcp__bw__today`가 글 끝의 그림 파일 경로를 옆 탭(Hide `hide browser open` · 브라우저)에 열게 함. 229 passed | AC-C3 ⬜→🧑 |
 
 ---
 

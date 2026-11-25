@@ -101,12 +101,12 @@ args = ["run", "--directory", "/Users/<나>/Documents/GitHub/Brainware", "brainw
 설정을 고치지 않고 한 번만 쓰려면 `codex -c 'mcp_servers.brainware.command="uv"' -c 'mcp_servers.brainware.args=[…]'`.
 
 ### 3. Claude Desktop
-`~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 더한다.
+`~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 더한다 (이름은 `bw`). **채팅**에서 쓴다 — Desktop의 Code 탭은 Claude Code와 같아 글만 나온다.
 Desktop은 셸의 PATH를 모를 수 있어 `uv`를 **절대 경로**로 적는다 (`which uv`):
 ```json
 {
   "mcpServers": {
-    "brainware": {
+    "bw": {
       "command": "/opt/homebrew/bin/uv",
       "args": ["run", "--directory", "/Users/<나>/Documents/GitHub/Brainware", "brainware-mcp"]
     }

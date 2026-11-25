@@ -142,8 +142,8 @@ def build_server(home: Path | None = None) -> MCPServer:
             except ValueError as e:
                 note = f"미룸을 기록하지 못했다: {e}\n\n"
         b, gaps = board.load(cfg.home)
-        board.write(cfg.home, b, cfg.knowledge_roots)
-        text = redact(note + board.text(b, gaps))
+        path = board.write(cfg.home, b, cfg.knowledge_roots)
+        text = redact(note + board.text(b, gaps) + f"\n\n🖼 그림 상황판 파일: {path}")
         data: dict[str, Any] = {"board": json.loads(board.data_json(b)) if b else None}
         content = [TextContent(type="text", text=text)]
         # 화면 데이터는 _meta로 화면에만 (모델은 글을 읽는다). MCP Apps를 협상한 앱에는
@@ -257,7 +257,10 @@ def build_server(home: Path | None = None) -> MCPServer:
     def today_prompt() -> str:
         return (
             "Brainware의 what_to_grow 도구를 불러 상황판을 받은 뒤, 결과 글을 고치지 말고 그대로 "
-            "보여 줘. 그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
+            "보여 줘. 이 화면에 상황판 그림이 뜨지 않는 환경(터미널 등)이면, 결과 끝의 "
+            "'그림 상황판 파일'을 옆에 열어 줘: ADE의 브라우저 탭을 여는 명령이 있으면 그것으로 "
+            "(예: Hide는 `hide browser open <경로>`), 없으면 기본 브라우저로(macOS `open <경로>`). "
+            "그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
         )
 
     @server.prompt(name="review", title="복습", description="개념 하나 복습: 질문 고정 → 답 → 판정")
