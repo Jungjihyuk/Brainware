@@ -1,0 +1,74 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook session-start --agent codex; fi",
+            "timeout": 10,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook prompt --agent codex; fi",
+            "timeout": 10,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook pre-tool --agent codex; fi",
+            "timeout": 10,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook post-tool --agent codex; fi",
+            "timeout": 30,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook pre-compact --agent codex; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook stop --agent codex; fi",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

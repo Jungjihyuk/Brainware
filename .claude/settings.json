@@ -19,5 +19,89 @@
       "Bash(ls:*)",
       "Bash(mkdir:*)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook session-start; fi"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook prompt; fi"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook post-tool; fi"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook stop; fi"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook pre-compact; fi"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook tool-failure; fi"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook subagent-start; fi"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v lantern >/dev/null 2>&1; then lantern hook subagent-stop; fi"
+          }
+        ]
+      }
+    ]
   }
 }

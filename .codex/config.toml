@@ -1,0 +1,10 @@
+default_permissions = "lantern"
+
+# lantern: commits and merges write to .git; its hooks and config stay read-only
+[permissions.lantern]
+extends = ":workspace"
+
+[permissions.lantern.filesystem.":workspace_roots"]
+".git" = "write"
+".git/hooks" = "read"
+".git/config" = "read"

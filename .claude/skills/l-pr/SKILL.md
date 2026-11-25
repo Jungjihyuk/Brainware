@@ -29,6 +29,7 @@ gh pr list --head <head> --base <target>         # 이미 있으면 그 주소�
 git rev-list --count <head>..origin/<head>       # 0이 아니면 먼저 pull한다 (아직 push한 적 없는 브랜치면 건너뛴다)
 git rev-list --count <head>..origin/<target>     # 0이 아니면 <target>의 변경을 먼저 합치자고 한다 (충돌은 사람이 푼다)
 ```
+`<head>`에서 `uv run pytest`를 돌린다. 실패하면 PR을 만들지 않는다.
 
 ## 3. 제목 · 본문 쓰기
 `git log origin/<target>..<head>`의 `[W-012]` · `[W-012-T03]`으로 들어간 작업을 찾고, `git diff --stat origin/<target>...<head>`로 바뀐 범위를 본다. 작업의 `기획.md`에서 목적과 수락 기준을 읽는다.

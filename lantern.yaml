@@ -18,8 +18,9 @@ project:
 
 docs:
   root: docs/
-  remote: local  # shared(같이 올림) | local(문서는 원격에 안 올림) — 바꿀 때는 lantern docs-mode
+  remote: local          # shared(같이 올림) | local(문서는 원격에 안 올림) — 바꿀 때는 lantern docs-mode
   commit: auto          # auto(스킬이 마칠 때 그 작업의 문서를 커밋) | manual(직접 커밋)
+  keep: [0. 템플릿/, 3. 현재 상태/]            # lantern legacy adopt가 옮기지 않고 남기는 것
 
 knowledge:                  # 배우는 선로. 없으면 이 블록을 지운다
   type: obsidian            # obsidian | folder(아무 Markdown 폴더) | notion
@@ -62,6 +63,7 @@ build:
   loop: 'off'                # off(할 일마다 확인) | on(수락 기준 테스트가 통과할 때까지 자동 반복) — lantern build-mode suggest
   loop_limit: 3           # 큰 반복 최대 횟수
   same_ac_limit: 3        # 수락 기준 하나가 이만큼 연달아 실패하면 반복을 멈춘다
+  test: uv run pytest   # 테스트 명령 (work finish · scan --tests)
   review: 'off'              # off | on (구현이 끝나면 새 문맥의 검토자가 기획과 규칙에 비추어 확인한다)
   review_limit: 1        # 첫 검토 뒤에 고치고 다시 검토하는 횟수
   format: uv run ruff format .   # 포맷 명령 (고친 뒤 돌린다)

@@ -42,7 +42,7 @@
 - **작업 방식:** 코딩 전에 생각한다 · 필요한 곳만 고친다 · 목표로 검증한다
 
 ### 코드 컨벤션 — Python
-- 고친 뒤 돌리고 모두 통과해야 끝: 포맷 `uv run ruff format .` · 린트 `uv run ruff check .` · 타입 검사 `uv run pyright` — 린트 · 타입 검사는 `lantern lint`로 한 번에
+- 고친 뒤 돌리고 모두 통과해야 끝: 포맷 `uv run ruff format .` · 린트 `uv run ruff check .` · 타입 검사 `uv run pyright` · 테스트 `uv run pytest` — 린트 · 타입 검사는 `lantern lint`로 한 번에
 - 타입 힌트: 공개 함수의 인자와 반환값
 - 문서 주석 (Google 스타일 docstring · 한국어): 공개 함수 · 클래스에 무엇을 하는지 한 줄
 
