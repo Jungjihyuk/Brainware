@@ -69,7 +69,7 @@
 | 폴더 | 무엇 | 루프가 쓰나 |
 |---|---|---|
 | `/Users/jihyeok/Documents/GitHub/Brainware` (이곳) | Brainware 코드 · 테스트 · 이 계획서 · 시험 기록(`trial/`) | 구현 모드에서만 코드, 시험 모드에서는 `trial/`만 |
-| `Brainware/trial/stock-journal/` | 시험 프로젝트: LangGraph 주식 일지. LanternSpec 프로젝트로 시작한다. **임시 폴더**라 Brainware의 `.gitignore`에 넣어 Brainware 커밋에 섞이지 않게 한다. LanternSpec이 git을 쓰므로 이 안에서 따로 `git init`한다(Brainware와 별개 저장소) | 예 |
+| (옮김) 시험 프로젝트 | 2026-11-25에 `/Users/jihyeok/Documents/GitHub/stock-journal`로 옮기고 Brainware와의 연결(등록 · 설정)을 끊었다. 나중에 사람이 지운다. 아래 시험 기록의 `trial/stock-journal`은 옛 자리다 | 아니오 |
 | `~/.brainware/` | Brainware의 색인 · 복습 기록 (지우고 다시 만들 수 있는 것과 복습 기록을 나눈다) | Brainware만 |
 | `/Users/jihyeok/Documents/life/MY_BRAIN` | Obsidian 볼트 | **읽기만** |
 | Notion (연결한 페이지) | 지식 저장소 | **읽기만** |

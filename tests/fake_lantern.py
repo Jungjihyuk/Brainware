@@ -62,7 +62,7 @@ TASKS2 = """# 할 일
 def make_project(root: Path) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     (root / "lantern.yaml").write_text(
-        "project:\n  name: stock-journal\ndocs:\n  root: docs/\n  remote: local\n"
+        "project:\n  name: sample-app\ndocs:\n  root: docs/\n  remote: local\n"
         "knowledge:\n  write: propose_only\n",
         encoding="utf-8",
     )

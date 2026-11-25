@@ -23,7 +23,7 @@ from fake_lantern import make_project
 
 @pytest.fixture
 def proj_root(tmp_path: Path) -> Path:
-    return make_project(tmp_path / "stock-journal")
+    return make_project(tmp_path / "sample-app")
 
 
 def vault_graph() -> Graph:
@@ -116,7 +116,7 @@ def test_signals_feed_gaps(proj_root: Path) -> None:
     # 도구 번호는 본문이 아니라 꼬리표로
     asked = [g for g in gaps if g.mark == Mark.ASKED_NO_NOTE]
     assert any(
-        g.tag == "D-002" and g.reason == "stock-journal에서 물었지만 노트가 없다" for g in asked
+        g.tag == "D-002" and g.reason == "sample-app에서 물었지만 노트가 없다" for g in asked
     )
     assert all("D-0" not in g.reason for g in gaps)
 
@@ -142,7 +142,7 @@ def test_cli_project_and_registered(
     home = tmp_path / "home"
     home.mkdir()
     assert main(["--home", str(home), "project", str(proj_root)]) == 0
-    assert "🏗 stock-journal" in capsys.readouterr().out
+    assert "🏗 sample-app" in capsys.readouterr().out
     assert main(["--home", str(home), "project"]) == 4
     (home / "config.toml").write_text(f'[projects]\npaths = ["{proj_root}"]\n', encoding="utf-8")
     assert registered_projects(home) == [proj_root]

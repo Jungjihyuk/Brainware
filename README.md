@@ -45,7 +45,7 @@ deny = ["4. Work", "1. Life Canvas"]
 
 # LanternSpec 프로젝트를 등록하면 오늘 할 것에 🌱 · 🤖가 들어간다 (선택)
 [projects]
-paths = ["/Users/<나>/Documents/GitHub/Brainware/trial/stock-journal"]
+paths = ["/Users/<나>/Documents/GitHub/<내 프로젝트>"]
 ```
 
 색인하고 확인한다:

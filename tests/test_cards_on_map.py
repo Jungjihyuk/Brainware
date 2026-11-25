@@ -50,7 +50,7 @@ def home(tmp_path: Path) -> Path:
     )
     (vault / "4. Work").mkdir()
     (vault / DENIED).write_text("# 회사 일\n비밀\n", encoding="utf-8")
-    proj = make_project(tmp_path / "stock-journal")
+    proj = make_project(tmp_path / "sample-app")
     cards = proj / "docs" / "📒 부채" / "카드"
     set_note(
         cards / "D-002 Structured Output.md",
@@ -82,9 +82,9 @@ def test_cards_are_points_on_the_map(home: Path) -> None:  # F-002
     g = load_graph(home)
     out = render(g, "Structured Output")
     assert "🧩 Structured Output" in out
-    assert "[LanternSpec] stock-journal:D-002" in out
+    assert "[LanternSpec] sample-app:D-002" in out
     assert "🔗 직접 링크: 부채 카드 D-002의 노트 「01-LangGraph 개요 및 아키텍처」" in out
-    assert "🛠 함께 쓰임: stock-journal W-002에서 함께 물음" in out  # D-005와 같은 작업
+    assert "🛠 함께 쓰임: sample-app W-002에서 함께 물음" in out  # D-005와 같은 작업
     assert "Prompt Template" in out
 
 
@@ -102,13 +102,13 @@ def test_denied_note_is_not_linked_or_shown(home: Path) -> None:  # R1 · AC-S4
     out = render(g, "Prompt Template")
     assert "4. Work" not in out and "회사 일" not in out
     assert all("4. Work" not in m.ref for c in g.concepts.values() for m in c.members)
-    views = {v.card.id: v for v in classify(read_project(home.parent / "stock-journal"), g, [])}
+    views = {v.card.id: v for v in classify(read_project(home.parent / "sample-app"), g, [])}
     assert views["D-005"].note is None
 
 
 def test_note_counts_as_note(home: Path) -> None:  # F-001
     g = load_graph(home)
-    proj = read_project(home.parent / "stock-journal")
+    proj = read_project(home.parent / "sample-app")
     views = {v.card.id: v for v in classify(proj, g, [])}
     d2 = views["D-002"]
     assert (d2.group, d2.stage) == ("자라는 중", "📝 앎")
