@@ -3,7 +3,7 @@
 Obsidian · Notion 문서와 LanternSpec 기록을 **읽기만** 해서 뇌 지도로 잇고, 부족한 곳을 보여 주고, 바로 복습하게 하는 도구.
 MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 기록을 쓴다.
 
-> 무엇을 왜 만드는지: 볼트의 `3. Projects/LanternSpec/01-Definition/Brainware MCP 정의서.md`
+> 무엇을 왜 만드는지: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md`
 > 만드는 순서와 수락 기준: [PLAN.md](PLAN.md)
 
 ---
