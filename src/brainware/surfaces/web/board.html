@@ -239,8 +239,11 @@ window.addEventListener("message", ev => {
     return;
   }
   if (m.method === "ui/notifications/tool-result") {
-    const sc = m.params && (m.params.structuredContent || m.params.structured_content);
-    if (sc && "board" in sc) render(sc.board); // null이면 "등록한 프로젝트가 없다"
+    const r = m.params || {};
+    const meta = r._meta || r.meta || {};
+    const sc = r.structuredContent || r.structured_content;
+    if ("brainware/board" in meta) render(meta["brainware/board"]); // null이면 안내
+    else if (sc && "board" in sc) render(sc.board);
   }
 });
 

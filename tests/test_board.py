@@ -151,7 +151,10 @@ def test_mcp_what_to_grow_carries_board(home: Path) -> None:
     assert ui_meta.get("resourceUri") == BOARD_URI
     text = "\n".join(getattr(x, "text", "") for x in res.content)
     assert "따라가나" in text and "언제까지" in text  # 글만으로도 된다
-    data = res.structured_content or res.structuredContent
+    # 터미널 같은 앱(MCP Apps 협상 없음)은 글만: 모델이 JSON을 읽지 않게 structuredContent 없음
+    assert res.structured_content is None
+    meta: dict[str, Any] = dict(res.meta or {})
+    data: dict[str, Any] = {"board": meta["brainware/board"]}  # 화면 데이터는 _meta에
     assert data["board"]["project"] == "proj"
     page = ui.contents[0]
     assert "text/html" in page.mime_type and "Brainware 상황판" in page.text
@@ -183,7 +186,7 @@ def test_fake_adapter_drives_board() -> None:
 
 
 def test_prompts_are_slash_commands(home: Path) -> None:
-    """MCP 프롬프트 = Claude Code의 /mcp__brainware__today 등. 도구 수(5)에는 들지 않는다."""
+    """MCP 프롬프트 = Claude Code의 /mcp__bw__today 등. 도구 수(5)에는 들지 않는다."""
 
     async def body(c: Any) -> tuple[list[str], Any, int]:
         names = [p.name for p in (await c.list_prompts()).prompts]

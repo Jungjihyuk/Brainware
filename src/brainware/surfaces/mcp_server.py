@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from mcp.server.apps import Apps
+from mcp.server.apps import Apps, client_supports_apps
 from mcp.server.mcpserver import Context, MCPServer
 from mcp_types import CallToolResult, TextContent
 
@@ -35,6 +35,7 @@ from brainware.surfaces import board
 
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"
+BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠
 TOOL_NAMES = ("show_map", "what_to_grow", "show_concept", "start_question", "record_answer")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
@@ -144,9 +145,13 @@ def build_server(home: Path | None = None) -> MCPServer:
         board.write(cfg.home, b, cfg.knowledge_roots)
         text = redact(note + board.text(b, gaps))
         data: dict[str, Any] = {"board": json.loads(board.data_json(b)) if b else None}
-        return CallToolResult(
-            content=[TextContent(type="text", text=text)], structured_content=data
-        )
+        content = [TextContent(type="text", text=text)]
+        # 화면 데이터는 _meta로 화면에만 (모델은 글을 읽는다). MCP Apps를 협상한 앱에는
+        # structuredContent로도 준다 — 그렇지 않은 앱(터미널)은 structuredContent를 모델에 넘긴다
+        result: dict[str, Any] = {"content": content, "_meta": {BOARD_META: data["board"]}}
+        if ctx is not None and client_supports_apps(ctx):
+            result["structuredContent"] = data
+        return CallToolResult.model_validate(result)
 
     server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])
 
@@ -245,13 +250,13 @@ def build_server(home: Path | None = None) -> MCPServer:
             f"다음 복습 {v['next_due']} ({v['interval_days']}일 뒤)"
         )
 
-    # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__brainware__today 등), 도구 수에 안 듦 ----
+    # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__bw__today 등), 도구 수에 안 듦 ----
     @server.prompt(
         name="today", title="오늘 상황판", description="상황판: 따라가나 · 오늘 · 언제까지"
     )
     def today_prompt() -> str:
         return (
-            "brainware의 what_to_grow 도구를 불러 상황판을 받은 뒤, 결과 글을 고치지 말고 그대로 "
+            "Brainware의 what_to_grow 도구를 불러 상황판을 받은 뒤, 결과 글을 고치지 말고 그대로 "
             "보여 줘. 그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
         )
 
@@ -259,7 +264,7 @@ def build_server(home: Path | None = None) -> MCPServer:
     def review_prompt(concept: str = "") -> str:
         target = f"「{concept}」" if concept.strip() else "상황판 '오늘'의 첫 항목"
         return (
-            f"{target}을 복습하자. brainware의 start_question으로 질문과 채점 기준을 "
+            f"{target}을 복습하자. Brainware의 start_question으로 질문과 채점 기준을 "
             "먼저 고정하고, 나에게는 질문만 보여 줘. 내가 답하면 채점 기준으로 판정해 "
             "record_answer로 남기고, 다음 복습 날짜를 알려 줘. "
             "답하기 전에는 채점 기준을 보여 주지 마."
@@ -271,7 +276,7 @@ def build_server(home: Path | None = None) -> MCPServer:
     def defer_prompt(concept: str, why: str, until: str = "") -> str:
         when = f", defer_until={until}" if until.strip() else ""
         return (
-            f"brainware의 what_to_grow를 defer_concept={concept}, defer_why={why}{when}로 불러 "
+            f"Brainware의 what_to_grow를 defer_concept={concept}, defer_why={why}{when}로 불러 "
             "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
         )
 

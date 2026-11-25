@@ -73,22 +73,22 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
 ### 1. Claude Code
-이 저장소에는 프로젝트 범위 설정 [`.mcp.json`](.mcp.json)이 있다. 이 폴더에서 `claude`를 열면 `brainware` 서버를 쓸지 묻는다 → 허용.
-묻는 창을 놓쳤으면 세션 안에서 `/mcp` → `brainware` → 켜기. `claude mcp list`에 `brainware`가 보이면 연결된 것이다.
+이 저장소에는 프로젝트 범위 설정 [`.mcp.json`](.mcp.json)이 있다. 서버 이름은 짧게 **`bw`**. 이 폴더에서 `claude`를 열면 `bw` 서버를 쓸지 묻는다 → 허용.
+묻는 창을 놓쳤으면 세션 안에서 `/mcp` → `bw` → 켜기. `claude mcp list`에 `bw`가 보이면 연결된 것이다.
 
 슬래시 명령 (MCP 프롬프트, 도구 수에 들지 않는다):
 
 | 명령 | 하는 일 |
 |---|---|
-| `/mcp__brainware__today` | 상황판 (따라가나 · 오늘 · 언제까지) |
-| `/mcp__brainware__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
-| `/mcp__brainware__defer <개념> <이유> [날짜]` | 미룸(이유) |
+| `/mcp__bw__today` | 상황판 (따라가나 · 오늘 · 언제까지) |
+| `/mcp__bw__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
+| `/mcp__bw__defer <개념> <이유> [날짜]` | 미룸(이유) |
 
 말로 해도 된다: "오늘 뭐 해야 해?", "D-002 복습하자", "이거 이번 주는 미룰게".
 
 다른 폴더에서도 쓰려면:
 ```sh
-claude mcp add brainware -- uv run --directory /Users/<나>/Documents/GitHub/Brainware brainware-mcp
+claude mcp add bw -- uv run --directory /Users/<나>/Documents/GitHub/Brainware brainware-mcp
 ```
 
 ### 2. Codex (CLI · 데스크톱)
