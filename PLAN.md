@@ -266,7 +266,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 
 | ID | 상태 | 증거 · 메모 |
 |---|---|---|
-| AC-S1 | 🔄 | 지문 도구 완료 · 실제 볼트 시운전 "변경 0" (`trial/증거/AC-S1.md`). 판정은 P7 전후. Notion 지문도 연결됨(바퀴 8). **사전 지문 떠 둠**(2026-11-25, 볼트 커밋 434aacd7, 14,614개) — 시험 끝에 compare |
+| AC-S1 | 🔄 | 지문 도구 완료 · 실제 볼트 시운전 "변경 0" (`trial/증거/AC-S1.md`). 판정은 P7 전후. Notion 지문도 연결됨(바퀴 8). **사전 지문 떠 둠**(2026-11-25, 볼트 커밋 434aacd7, 14,614개) — 시험 끝에 compare · **1회차 끝 compare "변경 0"**(11:17, 볼트 커밋 같음, Notion은 연결 없음) |
 | AC-S2 | ✅ | 쓰기는 `store/`만, Notion은 읽기 전용 관문. 가로채기 · 정적 검사 · 관문 테스트 (`trial/증거/AC-S2.md`) |
 | AC-S3 | ✅ | `config.start()`가 일 전에 거부(안 · 품음 · 링크 · 대소문자). 실제 볼트 경로 3가지 거부, 생긴 것 0 (`trial/증거/AC-S3.md`). MCP · 화면도 `start()`로 시작할 것 |
 | AC-S4 | ✅ | 볼트 읽기 관문 `Scope` 완료, `..`·대소문자·링크 우회 구멍 고침. 실제 지문에서 닫힌 범위 0건 (`trial/증거/AC-S4.md`). 실제 색인 0건(바퀴 7), MCP 도구 응답 · 화면 API 응답 검사(바퀴 14) |
@@ -288,12 +288,12 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-C5 | 🧑 | 로컬 화면에 지도 추가. 헤드리스 Chrome으로 지도 → 개념 → 질문 → 답 · 힌트 → 내 판정 → 기록까지 확인, 캡처 4장. Hide는 사람이 폴더 등록 (`trial/증거/AC-C5.md`) |
 | AC-C6 | 🧑 | 동시 쓰기 확인 끝(프로세스 6개가 섞여 써도 326줄 모두 온전), `log --by-surface`. C1~C5 사람 복습이 모이면 ✅ (`trial/증거/AC-C6.md`) |
 | AC-T1 | 🔄 | 0.4.0(PATH). `/l-init` → `/l-idea` → `/l-plan` → `/l-design` → `/l-task` → `/l-build` W-001 진행 중(AI 할 일 7/7, 사람 할 일 T03 · T05 남음). W-002는 기획만. 설계 승인 · ADR-001 채택은 🧑 (`trial/증거/AC-T1.md`) |
-| AC-T2 | 🔄 | W-001: 키 없이 29 passed(`env -i`), 실제 명령으로 끊고 잇기 확인. 등락률(T05 사람) · 주간 요약(W-002) 남음 |
+| AC-T2 | 🔄 | W-001 · W-002 AI 할 일 모두 끝, 키 없이 36 passed. 7장 기능: 기록 · 가격(다시 시도) · 돌아보기(구조화) · 사람 확인(interrupt) · 주간 요약(Send · 리듀서) · SQLite 체크포인터 · 가짜 LLM. 남은 것: 등락률(W-001-T05 사람) |
 | AC-T3 | 🔄 | 실제로 막힌 것 2개: D-001 StateGraph 노드 함수 타입(T01 · T04 pyright 오류), D-002 노드 다시 시도와 대체 경로(T04, AC-3). 5개 이상 필요 |
 | AC-T4 | 🔄 | 판정 불가 — 부채 카드가 지도의 점이 아님(결함 F-002), 카드의 note를 안 읽음(F-001) (`trial/증거/AC-T4.md`) |
 | AC-T5 | 🔄 | `today`가 D-001 · D-002를 🌱로 짚음. 그러나 이유가 틀림(F-001)이고 `brainware review <카드 이름>`은 개념 없음(F-002) |
 | AC-T6 | 🧑 | 0.4.0 `task --by`로 작업자 기록됨: 끝난 7개 AI만. 사람 할 일 W-001-T03 · T05 남음 → 사람이 `lantern task done … --by 지혁` |
-| AC-T7 | ⬜ | |
+| AC-T7 | 🔄 | 1회차(trial-1) 끝에 `git diff trial-1 -- src tests pyproject.toml` 0줄 (`trial/증거/AC-T7.md`). P8 뒤 새 태그로 다시 |
 | AC-Q1 | ✅ | 2026-11-25 바퀴 18 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
 | AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
@@ -329,6 +329,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 시험 (P7) | 사람이 PATH로 LanternSpec 0.4.0을 쓰게 함 → 다시 시작. `/l-init`: 지식 저장소 볼트 · propose_only · allow/deny를 R1과 같게, LanternSpec 걷기가 닫힌 폴더를 건너뜀을 코드 · 검색으로 확인. 두 `.claude/settings.json`에 볼트 Edit/Write 막음. 0.4.0에는 `task --by`도 있음 | AC-T1 🧑→🔄 |
 | 2026-11-25 | 시험 (P7) | IDEA-001 → W-001(AC 7) · W-002(AC 3) 기획, W-001 설계(LangGraph 그래프 · SQLite, ADR-001 제안) · 할 일 9개(T03 · T05 사람). 승인 게이트는 `--by auto`로만 기록(사람 승인 🧑) | AC-T1 🔄 |
 | 2026-11-25 | 시험 (P7) | `/l-build` W-001: AI 할 일 7개(틀 · 검증 · 가격(다시 시도 · error_handler) · 돌아보기(구조화된 출력) · 사람 확인(interrupt) · 저장 · SqliteSaver CLI · 테스트), 29 passed, 실제로 막힌 것 부채 2개. Brainware 확인 → 결함 F-001(카드 note 안 읽음) · F-002(부채가 지도의 점이 아님) | AC-T2 · T3 · T4 · T5 ⬜→🔄, AC-T6 ⬜→🧑, AC-Q4 열린 결함 2 |
+| 2026-11-25 | 시험 (P7) | W-002 주간 요약 설계 · 할 일 3개 · 구현(Send로 기록마다 나누고 리듀서로 합침), 36 passed. 새로 막힌 것 없음(부채 그대로 2개). 1회차 끝 점검: audit compare 변경 0, R2 diff 0. 다음: P8에서 F-001 · F-002를 고치고 새 태그로 Brainware 확인(7장 6 · 9)을 다시 | AC-T2 · AC-T7 🔄 |
 
 ### 🌅 아침 요약 (2026-11-25 04:55, 루프 멈춤)
 

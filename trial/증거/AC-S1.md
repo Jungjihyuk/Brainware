@@ -43,3 +43,16 @@ exit=0
 - [x] Notion 페이지 `last_edited_time`을 지문에 넣기 (바퀴 8: Notion 색인이 있으면 snapshot · compare가 지금 값을 떠서 비교, 가짜 API 테스트로 바뀜 감지 확인)
 - [ ] P7 시작: `brainware audit snapshot` (실제 `~/.brainware`)
 - [ ] P7 끝: `brainware audit compare` → "변경 0" 이면 ✅
+
+## 시험 1회차 끝 (2026-11-25 11:17, 태그 trial-1)
+```
+$ uv run brainware audit compare
+사전 지문: 2026-11-24T19:50:07+00:00  커밋 434aacd78b8deafdedfe0123426eb5ee2e6645c1
+사후 지문: 2026-11-25T02:17:22+00:00  커밋 434aacd78b8deafdedfe0123426eb5ee2e6645c1
+볼트 파일: 사전 14614 · 사후 14614
+추가 0 · 삭제 0 · 바뀜 0
+Notion: 확인 안 함 (연결 없음)
+판정: 변경 0
+```
+- 그 사이: `/l-init`~`/l-build`, `lantern knowledge search` 여러 번, `lantern knowledge propose`(초안은 시험 프로젝트 안), 부채 카드 2개 — 볼트 변경 0
+- Notion은 키체인에 토큰이 없어 색인 · 비교 대상이 없다 (AC-B2 🧑). Notion 부분은 연결된 뒤 판정
