@@ -101,11 +101,10 @@ def _cmd_notion(args: argparse.Namespace) -> int:
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    from brainware.adapters import load_graph
-    from brainware.graph.show import render
+    from brainware.surfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    print(render(load_graph(cfg.home), " ".join(args.concept), limit=args.limit))
+    print(board.concept_text(cfg.home, " ".join(args.concept), limit=args.limit))
     return 0
 
 
@@ -272,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     p_index.set_defaults(func=_cmd_index)
     p_notion = sub.add_parser("notion", help="Notion 색인 (읽기 전용 통합, 토큰은 키체인)")
     p_notion.set_defaults(func=_cmd_notion)
-    p_show = sub.add_parser("show", help="개념 하나와 이어진 것 (근거와 함께)")
+    p_show = sub.add_parser("show", help="개념 하나: 이어진 것과 근거 + 지나온 길")
     p_show.add_argument("concept", nargs="+")
     p_show.add_argument("--limit", type=int, default=20)
     p_show.set_defaults(func=_cmd_show)

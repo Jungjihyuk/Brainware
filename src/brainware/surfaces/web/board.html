@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Brainware 상황판</title>
 <style>
-/* 한 단: 지금 → 따라가나 → 오늘 → 이해 흐름도 → 언제까지. 바깥 글꼴 · 스크립트 없음 (정의서 7-8) */
+/* 한 단: 지금 → 따라가나 → 오늘 → 이해 흐름도 → 지나온 길 → 언제까지. 바깥 글꼴 · 스크립트 없음 (정의서 7-8) */
 :root {
   --bg: #f5f6f8; --card: #ffffff; --ink: #18202a; --muted: #5d6b79; --line: #d7dde3;
   --accent: #2b7a78; --soft: #e3f1f0; --warn: #b5562c; --warn-soft: #f8e9e1;
@@ -60,6 +60,22 @@ td.d { white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; }
 .over { color: var(--warn); font-weight: 700; }
 .defer { display: inline-block; font-size: 12.5px; color: var(--muted); }
 ul.plain { margin: 0; padding-left: 1.1em; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pick { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 3px 11px; cursor: pointer; }
+.pick[aria-pressed="true"] { background: var(--soft); border-color: var(--accent); font-weight: 600; }
+.pick:focus-visible, .today li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tl { display: flex; gap: 0; overflow-x: auto; padding: 4px 2px 6px; }
+.ev { flex: 0 0 168px; position: relative; padding: 26px 10px 0 0; }
+.ev::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 2px; background: var(--line); }
+.ev:first-child::before { left: 9px; }
+.ev:last-child::before { right: calc(100% - 10px); }
+.ev .dot { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid var(--accent); }
+.ev.vague .dot { background: var(--card); border-style: dashed; border-color: var(--muted); }
+.ev .when { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+.ev .k { font-weight: 600; font-size: 13.5px; margin: 2px 0; }
+.ev .w { font-size: 13px; }
+.ev .who { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.today li[role="button"] { cursor: pointer; }
 footer { color: var(--muted); font-size: 12px; text-align: center; }
 a { color: var(--accent); }
 .empty { color: var(--muted); padding: 30px 0; text-align: center; }
@@ -84,7 +100,16 @@ function el(tag, attrs, ...kids) {
 function tag(t) { return t ? el("span", { class: "tag" }, t) : null; }
 function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 
+let DATA = null, SELECTED = null;
+function select(name) {
+  if (!DATA || !(name in (DATA.timelines || {}))) return;
+  SELECTED = name; render(DATA);
+  const sec = document.getElementById("trail");
+  if (sec) sec.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 function render(d) {
+  DATA = d;
   $app.textContent = "";
   if (!d) { $app.append(el("div", { class: "empty" }, "등록한 프로젝트가 없다. `~/.brainware/config.toml`의 [projects] paths")); return; }
   const p = d.pace;
@@ -117,11 +142,17 @@ function render(d) {
   if (!d.items.length) today.append(el("div", { class: "muted" }, "오늘 할 것이 없다"));
   const ul = el("ul", { class: "today" });
   for (const it of d.items) {
-    ul.append(el("li", {},
+    const has = it.concept in (d.timelines || {});
+    const li = el("li", has ? { tabindex: "0", role: "button", title: "지나온 길 보기" } : { class: "plain" },
       el("span", { class: "ic", "aria-hidden": "true" }, it.icon),
       el("span", { class: "t" }, `${it.label} · ${it.concept}`, tag(it.tag)),
       el("span", { class: "a" }, "→ " + it.action),
-      el("span", { class: "r" }, it.reason)));
+      el("span", { class: "r" }, it.reason));
+    if (has) {
+      li.addEventListener("click", () => select(it.concept));
+      li.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(it.concept); } });
+    }
+    ul.append(li);
   }
   today.append(ul);
   $app.append(today);
@@ -129,7 +160,10 @@ function render(d) {
   // 4. 이해 흐름도
   $app.append(flow(d));
 
-  // 5. 언제까지 · 앞으로 막힐 곳
+  // 5. 지나온 길 (P13): 막힌 것 하나의 생김 · 물음 · 초안 · 옮김 · 연결 · 복습
+  $app.append(trail(d));
+
+  // 6. 언제까지 · 앞으로 막힐 곳
   const dl = el("section", {}, el("h2", {}, "언제까지"));
   if (!d.deadlines.length) dl.append(el("div", { class: "muted" }, "열린 막힌 것이 없다"));
   else {
@@ -158,6 +192,41 @@ function render(d) {
   }
   $app.append(foot);
   sizeChanged();
+}
+
+function trail(d) {
+  const lines = d.timelines || {};
+  const names = Object.keys(lines);
+  const sec = el("section", { id: "trail" }, el("h2", {}, "지나온 길"));
+  if (!names.length) { sec.append(el("div", { class: "muted" }, "막힌 것이 없다")); return sec; }
+  if (!SELECTED || !(SELECTED in lines)) {
+    SELECTED = (d.items.map(i => i.concept).find(c => c in lines)) || names[0];
+  }
+  const picks = el("div", { class: "picks", role: "group", "aria-label": "막힌 것 고르기" });
+  for (const nm of names) {
+    const b = el("button", { class: "pick", type: "button", "aria-pressed": String(nm === SELECTED) }, nm);
+    b.addEventListener("click", () => select(nm));
+    picks.append(b);
+  }
+  sec.append(picks);
+  const evs = lines[SELECTED] || [];
+  if (!evs.length) { sec.append(el("div", { class: "muted" }, "시각을 아는 사건이 아직 없다")); return sec; }
+  const row = el("div", { class: "tl", role: "list" });
+  let lastDay = "";
+  for (const e of evs) {
+    const day = e.at.slice(0, 10), time = e.at.slice(11, 16);
+    const when = (day !== lastDay ? day.slice(5).replace("-", "/") + " " : "") + (e.exact ? time : "—");
+    lastDay = day;
+    row.append(el("div", { class: "ev" + (e.exact ? "" : " vague"), role: "listitem" },
+      el("span", { class: "dot", "aria-hidden": "true" }),
+      el("div", { class: "when" }, when),
+      el("div", { class: "k" }, `${e.icon} ${e.kind}`),
+      el("div", { class: "w" }, e.what),
+      el("div", { class: "who" }, [e.why, e.who].filter(Boolean).join(" · "))));
+  }
+  sec.append(row);
+  sec.append(el("div", { class: "legend" }, el("span", {}, "● 시각을 앎 · ◌ 날짜만 앎 (지어내지 않는다)"), el("span", {}, "오늘 할 것 · 흐름도의 막힌 것을 누르면 바뀐다")));
+  return sec;
 }
 
 // 이해 흐름도: 프로젝트 → 작업(진행 막대) → 막힌 것(성장 단계) → 노트. 사람이 한 것 실선, AI만 한 것 점선
@@ -204,8 +273,10 @@ function flow(d) {
       const y = yDebt + j * (hDebt + gDebt);
       link(cx, j === 0 ? yWork + hWork : y - gDebt, cx, y, v.ai_only);
       const known = KNOWN.includes(v.stage);
-      n("rect", { x: x + 6, y, width: W - 12, height: hDebt, rx: 9,
-        fill: known ? C("--soft") : C("--bg"), stroke: C("--line") });
+      const box = n("rect", { x: x + 6, y, width: W - 12, height: hDebt, rx: 9,
+        fill: known ? C("--soft") : C("--bg"), stroke: v.concept === SELECTED ? C("--accent") : C("--line"),
+        "stroke-width": v.concept === SELECTED ? 2.2 : 1, style: "cursor:pointer" });
+      box.addEventListener("click", () => select(v.concept));
       n("text", { x: x + 16, y: y + 20, "font-size": 13 }, clip(v.stage.split(" ")[0] + " " + v.concept, 14));
       const second = v.note ? "📄 " + clip(v.note, 13) : v.stage.split(" ")[1] + " · 노트 없음";
       n("text", { x: x + 16, y: y + 39, class: "sub" }, [v.tag, second].filter(Boolean).join(" · "));

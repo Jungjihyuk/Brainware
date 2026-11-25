@@ -219,3 +219,53 @@ def test_apps_host_gets_structured_and_no_repeat(
     assert text.startswith("(사용자 화면에 이 상황판이 그림으로 떠 있다.")
     sc: dict[str, Any] = dict(res.structured_content or {})
     assert sc["board"]["project"] == "proj"
+
+
+# --- P13 지나온 길 (AC-E1) ------------------------------------------------------
+
+
+def test_show_has_trail(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--home", str(home), "show", "Checkpoint"]) == 0
+    out = capsys.readouterr().out
+    trail = out.split("지나온 길", 1)[1]
+    assert "🧠 생김" in trail and "❓ 물음" in trail and "체크포인터 설정하다가" in trail
+    assert "  —  " in trail  # 날짜만 아는 것은 시각을 쓰지 않는다
+    assert find_leaks(out) == []
+
+
+def test_board_data_has_timelines(home: Path) -> None:
+    b, _ = board.load(home, TODAY)
+    assert b is not None
+    d = pace.to_dict(b)
+    lines: dict[str, Any] = d["timelines"]  # type: ignore[assignment]
+    assert "Checkpoint" in lines
+    kinds = [e["kind"] for e in lines["Checkpoint"]]
+    assert "생김" in kinds and "물음" in kinds
+    for e in lines["Checkpoint"]:
+        assert set(e) == {"at", "exact", "kind", "icon", "what", "who", "why"}
+        assert len(e["what"]) <= 60
+    html = board.html(b)
+    assert 'id: "trail"' in html and "지나온 길" in html
+
+
+def test_mcp_show_concept_has_trail(home: Path) -> None:
+    async def body(c: Any) -> Any:
+        return await c.call_tool("show_concept", {"name": "Checkpoint"})
+
+    res = _run(home, body)
+    text = "\n".join(getattr(x, "text", "") for x in res.content)
+    assert "지나온 길" in text and "🧠 생김" in text
+    assert find_leaks(text) == []
+
+
+def test_trail_text_is_redacted(home: Path, tmp_path: Path) -> None:
+    """사건 글(카드의 물음 줄)에 토큰이 섞여도 show · MCP · 로컬 화면이 쓰는 글에서 가려진다."""
+    token = "ntn_FAKE_TOKEN_trail_1a2b3c4d"
+    card = next((tmp_path / "proj").rglob("D-001 *.md"))
+    card.write_text(
+        card.read_text(encoding="utf-8").replace("체크포인터 설정하다가", f"설정하다가 {token}"),
+        encoding="utf-8",
+    )
+    Secret(token)
+    text = board.concept_text(home, "Checkpoint")
+    assert "지나온 길" in text and token not in text and "설정하다가" in text

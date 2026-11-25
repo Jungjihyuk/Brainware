@@ -149,13 +149,10 @@ class _Handler(BaseHTTPRequestHandler):
             area = parse_qs(urlsplit(self.path).query).get("area", [""])[0]
             self._json(HTTPStatus.OK, map_data(load_graph(self.server.home), area))
         elif path == "/api/concept" and self.server.home is not None:
-            from brainware.adapters import load_graph
-            from brainware.graph.show import render
+            from brainware.surfaces import board
 
             name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
-            self._json(
-                HTTPStatus.OK, {"text": render(load_graph(self.server.home), name, limit=12)}
-            )
+            self._json(HTTPStatus.OK, {"text": board.concept_text(self.server.home, name, 12)})
         elif path == "/api/review/log" and self.server.home is not None:
             from brainware import review
 

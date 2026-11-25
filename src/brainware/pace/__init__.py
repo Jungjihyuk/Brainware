@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from brainware.core.model import Debt, Project, Task
+from brainware.core.model import Debt, Event, Project, Task
 from brainware.core.text import concept_key
 from brainware.gaps import TODAY_MAX, Gap, Mark, Review, today_list
 from brainware.graph.edges import Graph
@@ -111,6 +111,8 @@ class Board:
     views: list[ConceptView] = field(default_factory=list[ConceptView])
     works: list[WorkView] = field(default_factory=list[WorkView])
     today_date: date | None = None
+    timelines: dict[str, list[Event]] = field(default_factory=dict[str, list[Event]])
+    # 막힌 것 이름 → 지나온 길 (P13, 그리는 쪽이 채운다)
 
 
 # --- 무엇이 무엇을 쓰나 ---------------------------------------------------------
@@ -470,6 +472,25 @@ def to_dict(b: Board) -> dict[str, object]:
             }
             for w in b.works
         ],
+        "timelines": {name: [_event(e) for e in line] for name, line in b.timelines.items()},
+    }
+
+
+def _event(e: Event) -> dict[str, object]:
+    """타임라인 한 칸 (본문은 줄여서, 이름 · 시각 · 누가 · 왜)."""
+    from brainware.events import ICON
+
+    def clip(s: str, n: int) -> str:
+        return s if len(s) <= n else s[: n - 1] + "…"
+
+    return {
+        "at": e.at.isoformat(timespec="minutes"),
+        "exact": e.exact,
+        "kind": e.kind,
+        "icon": ICON.get(e.kind, "·"),
+        "what": clip(e.what, 60),
+        "who": clip(e.who, 30),
+        "why": clip(e.why, 40),
     }
 
 

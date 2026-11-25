@@ -19,8 +19,11 @@ from pathlib import Path
 from brainware import events, review, store
 from brainware.core.model import Event
 from brainware.core.text import concept_key
+from brainware.graph.edges import Graph
 from brainware.pace import Board, Defer, board, render, to_dict
 from brainware.secret import redact
+
+TIMELINE_LIMIT = 30  # 개념 하나의 타임라인에 보이는 사건 수 (최근 것부터)
 
 BOARD_REL = "board.html"
 DATA_MARK = "/*__BOARD_DATA__*/null"
@@ -94,7 +97,46 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
         return max(times, default=datetime.min)
 
     current = max(projects, key=last)
-    return board(current, graph, reviews, gaps, today, defers(home)), list(gaps)
+    b = board(current, graph, reviews, gaps, today, defers(home))
+    b.timelines = timelines(home, graph, [d.ref for d in current.debts])
+    return b, list(gaps)
+
+
+def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event]]:
+    """막힌 것마다 그 개념의 지나온 길 (P13). 열쇠는 막힌 것의 이름."""
+    from brainware.adapters import load_events
+
+    all_events = load_events(home, graph)
+    out: dict[str, list[Event]] = {}
+    for ref in refs:
+        key = graph.doc_concept.get(ref)
+        debt = graph.debts.get(ref)
+        if key is None or debt is None:
+            continue
+        out.setdefault(debt.name, events.for_concept(graph, key, all_events)[-TIMELINE_LIMIT:])
+    return out
+
+
+def concept_text(home: Path, name: str, limit: int = 15, graph: Graph | None = None) -> str:
+    """개념 하나: 이어진 것과 근거 + 지나온 길 (터미널 `show` · MCP `show_concept` · 로컬 화면).
+
+    사건 글(카드의 물음 줄 · 커밋 메시지)이 들어가므로 토큰은 여기서 가린다 (AC-S6).
+    """
+    from brainware.adapters import load_events, load_graph
+    from brainware.graph.show import find
+    from brainware.graph.show import render as render_concept
+
+    graph = graph or load_graph(home)
+    out = render_concept(graph, name, limit=limit)
+    c, _ = find(graph, name)
+    if c is None:
+        return redact(out)
+    line = events.for_concept(graph, c.key, load_events(home, graph))
+    if line:
+        out += "\n\n지나온 길\n" + events.render(line, limit=TIMELINE_LIMIT)
+    else:
+        out += "\n\n지나온 길: 시각을 아는 사건이 아직 없다"
+    return redact(out)
 
 
 def data_json(b: Board) -> str:

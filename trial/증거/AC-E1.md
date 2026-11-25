@@ -59,3 +59,32 @@ $ uv run ruff format --check . && uv run ruff check . && uv run pyright && uv ru
 
 ### 남은 것
 - 타임라인을 `brainware show` · MCP `show_concept` · 화면에 붙이는 것은 **P13**. 그때 AC-E1을 다시 판정한다 → 지금 🔄
+
+## 2026-11-25 P13 — 타임라인을 세 곳에 붙임 (시작 커밋 bf19968)
+- `brainware show <개념>` · MCP `show_concept` · 로컬 화면 `/api/concept`: 이어진 것 · 근거 밑에 **지나온 길** (`surfaces.board.concept_text`, 최근 30개)
+- 상황판(`board.html` · MCP Apps 화면 · 로컬 서버): **지나온 길** 칸 — 막힌 것 고르기 단추, 가로 타임라인(● 시각을 앎 · ◌ 날짜만 앎). 오늘 할 것 · 흐름도의 막힌 것을 누르면 그 개념으로 바뀐다. 데이터는 `Board.timelines` → `to_dict()["timelines"]` (막힌 것 이름 → 사건: 시각 · 종류 · 무엇(60자) · 누가 · 왜)
+- 테스트 3개: show에 생김 · 물음 · 날짜만이면 시각 없음 / 상황판 데이터 · HTML에 타임라인 / MCP show_concept → 233 passed
+
+### 실제 (`uv run brainware show "노드에 장기 기억 넣기"`)
+```
+지나온 길
+  2026-11-25   —    🧠 생김  막힌 것 「노드에 장기 기억 넣기」  (LanternSpec)
+               —    ❓ 물음  reflect 노드에 store: BaseStore | None = None을 적었더니 store가 들어오…  (W-005-T02 · claude-opus-5-5)
+             14:13  ▶ 시작  reflect 프롬프트에 전에 어긴 횟수, CLI SqliteStore  (W-005-T02 · claude-opus-5-5)
+             14:15  ✔ 끝  reflect 프롬프트에 전에 어긴 횟수, CLI SqliteStore  (W-005-T02 · claude-opus-5-5)
+             14:15  ✏️ 초안  노드에 장기 기억 넣기  (feat: 지난 위반을 돌아보기에 알리기와 SqliteStore [W-005-T02] · claude-opus-5-5)
+             14:18  📦 옮김  노드에 장기 기억 넣기  (같은 제목의 초안이 지식 저장소로 들어감 · 사람 · 원천 도구)
+             14:18  🔗 연결  노트 「노드에 장기 기억 넣기」  (이름이 같아 한 점 · Brainware)
+             14:22  📤 초안 빠짐  노드에 장기 기억 넣기  (docs: ADR-001 · ADR-002 채택 (사람 결정) · Jihyeok Jeong)
+```
+- 화면 캡처: `AC-E1/board-trail.png` ("노드 다시 시도와 대체 경로": 생김 → 물음 → 시작 → 끝 → 초안)
+
+### 판정 → 🧑
+생김 · 물음 · 초안 · 옮김 · 연결은 실제 데이터에 시각 · 누가 · 왜와 함께 나온다. **복습**(🎯 · 🧑 · 🤖)은 테스트(`from_reviews`)로만 확인 — 실제 복습 기록이 아직 0이다. 사람이 복습 하나를 하면 그 개념의 지나온 길에 🎯 복습 · 판정이 붙는지 보고 ✅
+
+### 검토(dev-review) 뒤 고친 것
+- **토큰 가림:** 지나온 길에 카드의 물음 줄 · 커밋 메시지가 들어가므로 `concept_text`가 결과를 가린다 → `show` · MCP `show_concept` · 로컬 `/api/concept` 모두 (전에는 `/api/concept`만 가리지 않았다, AC-S6). 테스트 `test_trail_text_is_redacted`
+- MCP `show_concept`이 그래프를 두 번 읽던 것 → 한 번
+- 타임라인이 없는 오늘 항목은 누를 수 있어 보이지 않게, 누를 수 있는 것은 `role="button"`
+- 범례(● 시각을 앎 · ◌ 날짜만 앎)와 점 모양을 맞춤, README · CLI 도움말 · 화면 순서 주석에 지나온 길
+- 234 passed

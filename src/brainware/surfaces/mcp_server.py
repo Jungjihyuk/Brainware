@@ -29,7 +29,7 @@ from brainware import review
 from brainware.adapters import load_graph
 from brainware.config import Config, start
 from brainware.graph.edges import Graph
-from brainware.graph.show import find, render
+from brainware.graph.show import find
 from brainware.secret import install_log_filter, redact
 from brainware.surfaces import board
 
@@ -163,10 +163,15 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])
 
-    @server.tool(description="개념 하나: 문서, 이어진 것과 근거(강한 연결 · 추정), 복습 기록.")
+    @server.tool(
+        description=(
+            "개념 하나: 문서, 이어진 것과 근거(강한 연결 · 추정), 지나온 길(생김 · 물음 · 초안 · "
+            "옮김 · 연결 · 복습, 시각 · 누가 · 왜), 복습 기록."
+        )
+    )
     def show_concept(name: str, limit: int = 15) -> str:
         graph = load_graph(cfg.home)
-        out = render(graph, name, limit=limit)
+        out = board.concept_text(cfg.home, name, limit=limit, graph=graph)
         c, _ = find(graph, name)
         if c is not None:
             views = review.history(cfg.home, c.names[0])
