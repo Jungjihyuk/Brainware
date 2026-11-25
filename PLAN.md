@@ -336,7 +336,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
 | AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
 | AC-Q4 | ✅ | F-001 · F-002 고침(P8, trial-2), 열린 결함 0 (`trial/결함.md`, `trial/증거/P8-1.md`) |
-| AC-A1 | ⬜ | P9 |
+| AC-A1 | 🔄 | P9 끝: 핵심(core · graph · gaps · review)에 도구 이름 0(AST 검사), 가짜 마크다운 어댑터로 지도 · 부족한 곳 · 프로젝트 보기가 돈다, 실제 출력 전후 같음. "상황판이 돈다"는 P12에서 다시 (`trial/증거/AC-A1.md`) |
 | AC-E1 | ⬜ | P10 · P13 |
 | AC-D2 | ⬜ | P11 |
 | AC-D3 | ⬜ | P11 |
@@ -398,6 +398,8 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 **남은 🧑:** ① **W-001-T03 · T05를 직접 구현**(원칙 `principles.md` · 샘플 CSV, 등락률 함수와 테스트) → `lantern task done W-001-T0N --by 지혁` — AC-T6 · AC-T2(등락률) · W-001 마무리 ② 설계 W-001 · W-002 승인과 ADR-001 채택 (지금은 `--by auto`, `제안`) ③ 복습: `brainware review "노드 다시 시도와 대체 경로"` (AC-T5) · 이 폴더에서 `claude`로 하나 (AC-B6 · C1) ④ D-002 노트 초안(`trial/stock-journal/docs/📒 부채/노트 초안/`)을 볼트에 옮길지 — 옮기면 AC-T4에 도움 ⑤ 그 밖의 앞선 🧑 (B2 Notion · B4 판정표 · C2~C6)
 **막힌 것 · 판단:** AC-T3(부채 5개 이상) · AC-T4(볼트와 이어진 부채 4개 이상)는 **실제로 막힌 것만** 적는 기준이라, 계획한 기능을 다 만든 지금은 더 늘릴 수 없다 — 사람이 T03 · T05를 하거나, 실제 LLM을 붙이거나(키), 기능을 더하면 생긴다. 지어내지 않았다. 시험 프로젝트에서 직접 `claude`를 열 때는 `export PATH=/Users/jihyeok/Documents/GitHub/LanternSpec/.venv/bin:$PATH`가 필요하다(hook이 0.2.2를 부르지 않게). W-002는 W-001 위에서 만든 브랜치(`work/W-002`)라 W-001을 먼저 마친다. LanternSpec 쪽에서 본 것: `task add --size 1h`와 커밋 검사의 S·M·L 기대가 다름, `--ac`를 두 번 주면 하나만 남음(`trial/증거/AC-T1.md`).
 | 2026-11-25 | 시험 → 구현 (사람 결정) | 2차 방향을 정함: 첫 화면은 상황판(지금 프로젝트 · 따라가나 · 오늘 최대 3개 · 언제까지), 지도는 깊이 보기, 사건 타임라인, 어댑터, R1 바꿈(기존 문서는 고치지 · 지우지 않고 새 문서는 승인 뒤 원천 도구가 만들기만). trial-2 끊음: R2 diff 0, audit 추가 1(사람이 D-005 노트를 볼트에 넣음) · 바뀜 0 · 삭제 0. `docs/정의서 보충.md` · 11장 · P9~P16 · AC-D1~D4 · E1 · E2 · A1 · S7 추가 | AC-T7 기록, 새 기준 ⬜ 8개 |
+
+| 2026-11-25 | 구현 (P9) | 중립 모델 `core/`(Doc · Debt · Task · Project · Event)와 `adapters/`(obsidian · notion · lanternspec). graph · gaps · review가 core만 보게 바꿈, 할 일 시각 · 예정일 · 먼저 · 크기와 카드 created · last_asked 읽기(없으면 None). 복습 기준 제목줄은 원천을 가리지 않음(전에는 Obsidian만). dev-review 진행 판정, 지적 반영. 190 passed, 실제 출력 전후 같음. 색인 갱신으로 D-005가 볼트의 같은 이름 노트와 한 점(📝) | AC-A1 ⬜→🔄 (상황판은 P12) |
 
 ---
 

@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from brainware.adapters.notion import docs as notion_docs
+from brainware.adapters.obsidian import docs as obs_docs
 from brainware.graph.concepts import build_concepts, concept_key, loose_key, similar_pairs
 from brainware.index import notion as notion_index
 from brainware.secret import Secret
@@ -128,7 +130,7 @@ def test_similar_names_not_merged_but_suggested(a: str, b: str) -> None:
         "x.md": Note(path="x.md", title=a),
         "y.md": Note(path="y.md", title=b),
     }
-    concepts = build_concepts(notes)
+    concepts = build_concepts(obs_docs(notes))
     assert len(concepts) == 2
     assert len(similar_pairs(concepts)) == 1
 
@@ -150,7 +152,7 @@ def test_obsidian_and_notion_merge(tmp_path: Path) -> None:
         "2. Study/LangGraph/HITL.md": Note(path="2. Study/LangGraph/HITL.md", title="HITL"),
         "2. Study/LangGraph/Send.md": Note(path="2. Study/LangGraph/Send.md", title="Send"),
     }
-    concepts = build_concepts(notes, pages)
+    concepts = build_concepts(obs_docs(notes) + notion_docs(pages))
     merged = sorted(sorted(m.title for m in c.members) for c in concepts.values() if c.merged)
     # 별칭 '체크포인트' ↔ Notion 제목, Obsidian 제목 'HITL' ↔ Notion 별칭
     assert merged == [["Checkpoint", "체크포인트"], ["HITL", "LangGraph Interrupt"]]

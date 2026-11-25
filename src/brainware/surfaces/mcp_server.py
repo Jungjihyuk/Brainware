@@ -24,13 +24,13 @@ from mcp.server.apps import Apps
 from mcp.server.mcpserver import Context, MCPServer
 
 from brainware import review
+from brainware.adapters import load_graph, read_project, registered_projects
 from brainware.config import Config, start
 from brainware.gaps import Signals, find_gaps, summary, today_list
 from brainware.graph.edges import Graph
-from brainware.graph.project import project_signals, registered_projects
-from brainware.graph.show import area_of, find, load_graph, render
+from brainware.graph.project import project_signals
+from brainware.graph.show import find, render
 from brainware.secret import install_log_filter, redact
-from brainware.sources.lanternspec import read_project
 
 MAP_URI = "ui://brainware/map.html"
 TOOL_NAMES = ("show_map", "what_to_grow", "show_concept", "start_question", "record_answer")
@@ -57,7 +57,7 @@ def _areas(graph: Graph) -> Counter[str]:
     c: Counter[str] = Counter()
     for concept in graph.concepts.values():
         for m in concept.members:
-            c[area_of(m.source, m.ref)] += 1
+            c[m.area] += 1
     return c
 
 
@@ -162,7 +162,7 @@ def build_server(home: Path | None = None) -> MCPServer:
                 )  # fmt: skip
             else:
                 q = review.start_for_concept(
-                    cfg.home, concept, asked_by="brainware", surface=surface,
+                    cfg.home, concept, load_graph(cfg.home), asked_by="brainware", surface=surface,
                     knowledge_roots=cfg.knowledge_roots,
                 )  # fmt: skip
         except review.ReviewError as e:

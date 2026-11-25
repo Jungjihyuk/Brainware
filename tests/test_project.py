@@ -9,11 +9,13 @@ from pathlib import Path
 
 import pytest
 
+from brainware.adapters import read_project, registered_projects
+from brainware.adapters.obsidian import docs as obs_docs
 from brainware.gaps import Mark, Review, Signals, find_gaps
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
-from brainware.graph.project import classify, project_signals, registered_projects, render
-from brainware.sources.lanternspec import docs_root, is_ai, read_project
+from brainware.graph.project import classify, project_signals, render
+from brainware.sources.lanternspec import docs_root, is_ai
 from brainware.sources.obsidian import Note
 from brainware.surfaces.cli import main
 from fake_lantern import make_project
@@ -29,19 +31,19 @@ def vault_graph() -> Graph:
         "a.md": Note(path="a.md", title="체크포인터"),  # 카드 D-001의 별칭과 같다
         "b.md": Note(path="b.md", title="Prompt Template"),
     }
-    return build_graph(build_concepts(notes), notes)
+    return build_graph(build_concepts(obs_docs(notes)), obs_docs(notes))
 
 
 def test_read_cards_and_tasks(proj_root: Path) -> None:
     p = read_project(proj_root)
-    assert [c.id for c in p.cards] == ["D-001", "D-002", "D-003", "D-004", "D-005"]
-    d1 = p.cards[0]
+    assert [c.id for c in p.debts] == ["D-001", "D-002", "D-003", "D-004", "D-005"]
+    d1 = p.debts[0]
     assert (d1.name, d1.status, d1.aliases, d1.works, d1.ask_count) == (
         "Checkpoint", "new", ["체크포인터"], ["W-001"], 1,
     )  # fmt: skip
     assert not d1.explained  # 안내 글 · {{…}}만 있으면 설명 없음
-    assert p.cards[2].explained
-    assert p.cards[1].status == "asked_again" and p.cards[3].status == "practicing"
+    assert p.debts[2].explained
+    assert p.debts[1].status == "asked_again" and p.debts[3].status == "practicing"
     ids = [t.id for t in p.tasks]
     assert "W-001-T99" not in ids and len(ids) == 6
     t2 = next(t for t in p.tasks if t.id == "W-001-T02")

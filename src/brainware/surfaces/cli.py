@@ -101,7 +101,8 @@ def _cmd_notion(args: argparse.Namespace) -> int:
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    from brainware.graph.show import load_graph, render
+    from brainware.adapters import load_graph
+    from brainware.graph.show import render
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     print(render(load_graph(cfg.home), " ".join(args.concept), limit=args.limit))
@@ -109,11 +110,10 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 
 def _cmd_today(args: argparse.Namespace) -> int:
+    from brainware.adapters import load_graph, read_project, registered_projects
     from brainware.gaps import Mark, Signals, find_gaps, summary, today_list
-    from brainware.graph.project import project_signals, registered_projects
-    from brainware.graph.show import load_graph
+    from brainware.graph.project import project_signals
     from brainware.review import signals_reviews
-    from brainware.sources.lanternspec import read_project
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     sig = Signals(reviews=signals_reviews(cfg.home))
@@ -138,11 +138,14 @@ def _cmd_today(args: argparse.Namespace) -> int:
 
 def _cmd_review(args: argparse.Namespace) -> int:
     from brainware import review
+    from brainware.adapters import load_graph
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     name = " ".join(args.concept)
     try:
-        q = review.start_for_concept(cfg.home, name, knowledge_roots=cfg.knowledge_roots)
+        q = review.start_for_concept(
+            cfg.home, name, load_graph(cfg.home), knowledge_roots=cfg.knowledge_roots
+        )
     except review.ReviewError as e:
         print(e)
         return 4
@@ -197,10 +200,9 @@ def _cmd_log(args: argparse.Namespace) -> int:
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
-    from brainware.graph.project import classify, registered_projects, render
-    from brainware.graph.show import load_graph
+    from brainware.adapters import load_graph, read_project, registered_projects
+    from brainware.graph.project import classify, render
     from brainware.review import signals_reviews
-    from brainware.sources.lanternspec import read_project
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     roots = [Path(args.path)] if args.path else registered_projects(cfg.home)

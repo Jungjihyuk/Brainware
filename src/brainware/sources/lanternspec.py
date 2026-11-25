@@ -10,16 +10,23 @@
   `note`는 LanternSpec `/l-learn`이 이어 둔 지식 저장소 노트 경로다. Brainware는 그 경로를
   **열지 않고**, 색인에 있는(열린 범위의) 문서와 같은지만 본다 (F-001)
 - 할 일: `<docs>/2. 작업/W-NNN …/할 일.md` (보관 폴더 포함)
-  `- [x] W-012-T02 무엇 [한 사람:: 이름, claude-…]`
+  `- [x] W-012-T02 무엇 [크기:: 4h] [먼저:: T01] [시작:: 2026-11-25 14:13]
+  [한 사람:: 이름, claude-…]
+  [완료:: …] [시작 예정:: 2026-12-01] [마감 예정:: 2026-12-03]`
+  예정일은 사람이 적은 것만 있다. 없으면 None (지어내지 않는다)
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 
+from brainware.core.model import Task, is_ai
 from brainware.sources.obsidian import WIKILINK, nfc, parse_frontmatter
+
+__all__ = ["DebtCard", "Project", "Task", "is_ai", "read_card", "read_project"]
 
 CARD_DIRS = ("📒 부채/카드", "📒 Debt/Cards")
 WORK_DIRS = ("2. 작업", "2. Work")
@@ -31,10 +38,12 @@ CONTEXT_HEADINGS = ("어디서 나왔나", "Where it came from")
 TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] (W-\d{3,}-T\d{2,})\b\s*(.*)$")
 ATTR = re.compile(r"\[([^\[\]:]+?)::\s*([^\[\]]*?)\s*\]")
 WORK_ID = re.compile(r"W-\d{3,}")
-MODEL = re.compile(
-    r"^(claude|gpt|o\d|chatgpt|codex|gemini|llama|mistral|qwen|deepseek|grok|copilot|cursor)\b",
-    re.IGNORECASE,
-)
+START_KEYS = ("시작", "started")
+DONE_KEYS = ("완료", "done")
+PLANNED_KEYS = ("시작 예정", "planned start")
+DUE_KEYS = ("마감 예정", "due")
+AFTER_KEYS = ("먼저", "after")
+SIZE_KEYS = ("크기", "size")
 STATUS_ROLE = {
     "처음": "new",
     "new": "new",
@@ -45,10 +54,6 @@ STATUS_ROLE = {
     "해결": "resolved",
     "resolved": "resolved",
 }
-
-
-def is_ai(worker: str) -> bool:
-    return bool(MODEL.match(worker.strip()))
 
 
 @dataclass
@@ -64,31 +69,8 @@ class DebtCard:
     path: str
     note: str = ""  # 지식 저장소 노트 경로 (저장소 기준 상대 경로, NFC)
     text: str = ""  # 맥락 · 내 설명 (안내 · 빈칸 뺌) — 드문 말 근거에 쓴다
-
-
-@dataclass
-class Task:
-    id: str
-    work: str
-    title: str
-    done: bool
-    workers: list[str] = field(default_factory=list[str])
-
-    @property
-    def by_human(self) -> bool:
-        return any(not is_ai(w) for w in self.workers)
-
-    @property
-    def by_ai(self) -> bool:
-        return any(is_ai(w) for w in self.workers)
-
-    @property
-    def who(self) -> str:
-        if not self.workers:
-            return "기록 없음"
-        if self.by_human and self.by_ai:
-            return "함께"
-        return "사람" if self.by_human else "AI만"
+    created: date | None = None
+    last_asked: date | None = None
 
 
 @dataclass
@@ -147,6 +129,30 @@ def _explained(body: str) -> bool:
     return bool(_kept(_section(body, EXPLAIN_HEADINGS)))
 
 
+def _date(v: object) -> date | None:
+    m = re.match(r"\s*(\d{4}-\d{2}-\d{2})", str(v or ""))
+    if not m:
+        return None
+    try:
+        return date.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+
+
+def _datetime(v: object) -> datetime | None:
+    m = re.match(r"\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?", str(v or ""))
+    if not m:
+        return None
+    try:
+        return datetime.fromisoformat(f"{m.group(1)} {m.group(2) or '00:00'}")
+    except ValueError:
+        return None
+
+
+def _attr(attrs: dict[str, str], keys: tuple[str, ...]) -> str:
+    return next((attrs[k] for k in keys if attrs.get(k)), "")
+
+
 def _list(v: str | list[str] | None) -> list[str]:
     if v is None:
         return []
@@ -185,6 +191,8 @@ def read_card(path: Path) -> DebtCard:
         text="\n".join(
             _kept(_section(body, CONTEXT_HEADINGS)) + _kept(_section(body, EXPLAIN_HEADINGS))
         ),
+        created=_date(fm.get("created")),
+        last_asked=_date(fm.get("last_asked")),
     )
 
 
@@ -206,8 +214,26 @@ def parse_tasks(text: str) -> list[Task]:
         for key in WORKER_KEYS:
             workers += [x.strip() for x in attrs.get(key, "").split(",") if x.strip()]
         title = ATTR.sub("", rest).strip()
+        work = tid.rsplit("-T", 1)[0]
+        after = [
+            a if a.startswith("W-") else f"{work}-{a}"
+            for a in (x.strip() for x in _attr(attrs, AFTER_KEYS).split(","))
+            if a
+        ]
         out.append(
-            Task(id=tid, work=tid.rsplit("-T", 1)[0], title=title, done=done, workers=workers)
+            Task(
+                id=tid,
+                work=work,
+                title=title,
+                done=done,
+                workers=workers,
+                after=after,
+                size=_attr(attrs, SIZE_KEYS),
+                started=_datetime(_attr(attrs, START_KEYS)),
+                finished=_datetime(_attr(attrs, DONE_KEYS)),
+                planned_start=_date(_attr(attrs, PLANNED_KEYS)),
+                due=_date(_attr(attrs, DUE_KEYS)),
+            )
         )
     return out
 

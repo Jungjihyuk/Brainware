@@ -20,10 +20,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from brainware import store
 from brainware.graph.concepts import concept_key, loose_key
+
+if TYPE_CHECKING:
+    from brainware.graph.edges import Graph
 
 LOG_REL = "reviews.jsonl"
 INTERVALS = (1, 7, 30)
@@ -292,40 +295,35 @@ def pending(home: Path) -> list[ReviewView]:
 def start_for_concept(
     home: Path,
     name: str,
+    graph: Graph,
     *,
     asked_by: str = "brainware",
     surface: str = "cli",
     knowledge_roots: tuple[Path, ...] = (),
 ) -> dict[str, Any]:
-    """개념 이름으로 질문을 만들어 고정한다 (터미널 · 로컬 화면이 같이 쓴다).
+    """개념 이름으로 질문을 만들어 고정한다 (터미널 · 로컬 화면 · MCP가 같이 쓴다).
 
     개념이 없으면 ReviewError (메시지에 비슷한 개념).
     """
-    from brainware.graph.show import find, load_graph
-    from brainware.index import load as load_obsidian
+    from brainware.graph.edges import Kind
+    from brainware.graph.show import find
 
-    graph = load_graph(home)
     concept, cands = find(graph, name)
     if concept is None:
         hint = (" 비슷한 개념: " + ", ".join(c.names[0] for c in cands)) if cands else ""
         raise ReviewError(f"「{name}」 개념이 없다.{hint}")
-    entries = load_obsidian(home).get("entries", {})
     headings: list[str] = []
     for m in concept.members:
-        if m.source == "obsidian" and m.ref in entries:
-            headings += entries[m.ref]["note"]["headings"]
+        if m.ref in graph.docs:
+            headings += graph.docs[m.ref].headings
     if not headings:
-        # 부채 카드만 있는 개념: 카드가 🔗로 이은 노트의 제목줄로 기준을 만든다 (F-002)
-        from brainware.graph.edges import Kind
-
+        # 부채만 있는 개념: 부채가 🔗로 이은 노트의 제목줄로 기준을 만든다 (F-002)
         for e in graph.neighbors(concept.key):
             if Kind.LINK in e.kinds:
                 other = graph.concepts[e.other(concept.key)]
                 for m in other.members:
-                    if m.source == "obsidian" and m.ref in entries:
-                        headings += [
-                            h for h in entries[m.ref]["note"]["headings"] if h not in other.names
-                        ]
+                    if m.ref in graph.docs:
+                        headings += [h for h in graph.docs[m.ref].headings if h not in other.names]
     question, rubric = default_question(concept.names[0], headings)
     return start_question(
         home,

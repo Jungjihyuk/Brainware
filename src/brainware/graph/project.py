@@ -16,19 +16,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 
+from brainware.core.model import Debt, Project, Task
 from brainware.gaps import Asked, Review, TaskUse
 from brainware.graph.concepts import concept_key
 from brainware.graph.edges import Graph
-from brainware.sources.lanternspec import DebtCard, Project, Task
 
 GROUPS = ("아는 것", "자라는 중", "모르는 것")
 
 
 @dataclass
 class ConceptView:
-    card: DebtCard
+    card: Debt
     stage: str  # 🚀 씀 · 🔁 기억함 · 🛠 만듦 · 📝 앎 · 🌱 물음
     group: str
     why: str
@@ -37,14 +36,14 @@ class ConceptView:
     note: str | None = None
 
 
-def _names(card: DebtCard) -> set[str]:
+def _names(card: Debt) -> set[str]:
     return {concept_key(n) for n in [card.name, *card.aliases]}
 
 
 def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[ConceptView]:
     note_of: dict[str, str] = {}
     for c in graph.concepts.values():
-        if c.has_doc:  # 볼트 · Notion 문서가 있는 개념만 노트다 (카드 자신은 아니다)
+        if c.has_doc:  # 지식 문서가 있는 개념만 노트다 (부채 자신은 아니다)
             for n in c.names:
                 note_of.setdefault(concept_key(n), c.names[0])
     last: dict[str, Review] = {}
@@ -55,7 +54,7 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
         by_work.setdefault(t.work, []).append(t)
 
     out: list[ConceptView] = []
-    for card in project.cards:
+    for card in project.debts:
         keys = _names(card)
         tasks = [t for w in card.works for t in by_work.get(w, [])]
         done = [t for t in tasks if t.done]
@@ -95,13 +94,13 @@ def project_signals(project: Project, on: date | None = None) -> tuple[list[Aske
     """부족한 곳(🌱 🤖)용 신호."""
     when = on or date.today()
     asked = [
-        Asked(c.name, when, f"{project.name} {c.id}", c.aliases, note=c.note) for c in project.cards
+        Asked(c.name, when, f"{project.name} {c.id}", c.aliases, note=c.note) for c in project.debts
     ]
     uses: list[TaskUse] = []
     by_work: dict[str, list[Task]] = {}
     for t in project.tasks:
         by_work.setdefault(t.work, []).append(t)
-    for c in project.cards:
+    for c in project.debts:
         for w in c.works:
             for t in by_work.get(w, []):
                 if t.done and t.workers:
@@ -125,23 +124,3 @@ def render(project: Project, views: list[ConceptView]) -> str:
         who = ", ".join(t.workers) or "-"
         lines.append(f"  [{box}] {t.id} {t.title} — {t.who} ({who})")
     return "\n".join(lines)
-
-
-def registered_projects(home: Path) -> list[Path]:
-    """config.toml 의 [projects] paths."""
-    import tomllib
-
-    f = home / "config.toml"
-    if not f.is_file():
-        return []
-    with f.open("rb") as fh:
-        data = tomllib.load(fh)
-    proj: object = data.get("projects")
-    if not isinstance(proj, dict):
-        return []
-    pd: dict[str, object] = proj  # pyright: ignore[reportUnknownVariableType]
-    paths = pd.get("paths", [])
-    if not isinstance(paths, list):
-        return []
-    items: list[object] = paths  # pyright: ignore[reportUnknownVariableType]
-    return [Path(str(p)).expanduser() for p in items]

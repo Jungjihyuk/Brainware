@@ -70,7 +70,7 @@ class Review:
 class Asked:
     concept: str
     on: date
-    where: str  # 예: "LanternSpec 부채 D-003"
+    where: str  # 예: "stock-journal D-003"
     aliases: list[str] = field(default_factory=list[str])
     note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것, F-001)
 
@@ -113,7 +113,7 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
     today = today or date.today()
     gaps: list[Gap] = []
     names = {_k(n): c.names[0] for c in graph.concepts.values() for n in c.names}
-    # 노트가 있는 이름: 볼트 · Notion 문서가 있는 개념만 (부채 카드만 있는 점은 노트가 아니다)
+    # 노트가 있는 이름: 지식 문서가 있는 개념만 (부채만 있는 점은 노트가 아니다)
     has_doc = {_k(n) for c in graph.concepts.values() if c.has_doc for n in c.names}
     current = {_k(c) for c in s.current}
 

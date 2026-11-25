@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 
 from brainware import index, review
+from brainware.adapters import load_graph
 from brainware.config import VaultConfig
 from brainware.gaps import Mark, Signals, find_gaps
-from brainware.graph.show import load_graph
 from brainware.review import ReviewError, record_answer, start_question
 from brainware.surfaces.cli import main
 
@@ -119,12 +119,13 @@ def test_history_and_gaps_from_log(home: Path) -> None:
     assert len(views) == 1 and views[0].verdict is not None
     text = review.format_view(views[0])
     assert "AI 판정: 틀림" in text and "다음 복습 2026-11-25" in text
+    from brainware.adapters.obsidian import docs as obs_docs
     from brainware.graph.concepts import build_concepts
     from brainware.graph.edges import build_graph
     from brainware.sources.obsidian import Note
 
     notes = {"c.md": Note(path="c.md", title="Checkpoint")}
-    g = build_graph(build_concepts(notes), notes)
+    g = build_graph(build_concepts(obs_docs(notes)), obs_docs(notes))
     gaps = find_gaps(g, Signals(reviews=review.signals_reviews(home)), date(2026, 11, 27))
     assert {x.mark for x in gaps} >= {Mark.CONFUSED}
     assert any(x.reason == "2026-11-24에 틀렸다" for x in gaps)

@@ -15,12 +15,12 @@ from pathlib import Path
 import pytest
 
 from brainware import index
+from brainware.adapters import load_graph, read_project
 from brainware.config import VaultConfig
 from brainware.gaps import Mark, Signals, find_gaps
 from brainware.graph.edges import Kind
 from brainware.graph.project import classify, project_signals
-from brainware.graph.show import load_graph, render
-from brainware.sources.lanternspec import read_project
+from brainware.graph.show import render
 from brainware.surfaces.cli import main
 from fake_lantern import make_project
 
@@ -68,10 +68,14 @@ def test_card_note_is_read(tmp_path: Path) -> None:
     proj = make_project(tmp_path / "p")
     card = proj / "docs" / "📒 부채" / "카드" / "D-001 Checkpoint.md"
     set_note(card, ALLOWED)
-    c = read_project(proj).cards[0]
+    from brainware.sources import lanternspec as ls
+
+    c = ls.read_project(proj).cards[0]
     assert c.note == ALLOWED
     assert "체크포인터 설정하다가" in c.text  # 맥락
     assert "{{" not in c.text and "문서 작성법" not in c.text  # 안내 · 빈칸은 뺀다
+    d = read_project(proj).debts[0]  # 어댑터를 거친 부채도 같은 노트와 낱말을 가진다
+    assert d.note == ALLOWED and "설정하다가" in d.terms
 
 
 def test_cards_are_points_on_the_map(home: Path) -> None:  # F-002

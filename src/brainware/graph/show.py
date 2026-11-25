@@ -2,47 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from collections import Counter
 
-from brainware.graph.concepts import Concept, build_concepts, concept_key, loose_key
-from brainware.graph.edges import Graph, build_graph
-from brainware.index import load as load_obsidian
-from brainware.index import notion as notion_index
-from brainware.sources.lanternspec import DebtCard, read_project
-from brainware.sources.obsidian import Note
-
-SOURCE_NAME = {"obsidian": "Obsidian", "notion": "Notion", "lanternspec": "LanternSpec"}
-
-
-def project_cards(home: Path) -> list[tuple[str, DebtCard]]:
-    """등록한 LanternSpec 프로젝트(`[projects] paths`)의 부채 카드 (F-002)."""
-    from brainware.graph.project import registered_projects
-
-    out: list[tuple[str, DebtCard]] = []
-    for root in registered_projects(home):
-        if root.is_dir():
-            proj = read_project(root)
-            out += [(proj.name, c) for c in proj.cards]
-    return out
-
-
-def load_graph(home: Path) -> Graph:
-    raw = load_obsidian(home)
-    notes = {k: Note.from_dict(v["note"]) for k, v in raw.get("entries", {}).items()}
-    pages = notion_index.load(home)
-    cards = project_cards(home)
-    concepts = build_concepts(notes, pages, cards)
-    return build_graph(concepts, notes, pages, cards)
-
-
-def area_of(source: str, ref: str) -> str:
-    """분야 이름: 볼트는 맨 위 두 폴더, Notion · LanternSpec은 원천 이름 (프로젝트)."""
-    if source == "obsidian":
-        parts = ref.split("/")
-        return "/".join(parts[:2]) if len(parts) > 2 else parts[0]
-    if source == "lanternspec":
-        return f"LanternSpec {ref.split(':', 1)[0]}"
-    return "Notion"
+from brainware.graph.concepts import Concept, concept_key, loose_key
+from brainware.graph.edges import Graph
 
 
 def find(graph: Graph, query: str) -> tuple[Concept | None, list[Concept]]:
@@ -65,14 +28,12 @@ def render(graph: Graph, query: str, limit: int = 20) -> str:
         lines = [f"「{query}」와 똑같은 이름은 없다. 비슷한 개념:"]
         lines += [f"  - {x.names[0]}" for x in cands]
         return "\n".join(lines)
-    counts = {s: sum(1 for m in c.members if m.source == s) for s in SOURCE_NAME}
-    if not counts["lanternspec"]:
-        del counts["lanternspec"]
+    counts = Counter(m.source for m in c.members)
     lines = [
         f"🧩 {c.names[0]}" + (f"  (별칭: {', '.join(c.names[1:])})" if len(c.names) > 1 else ""),
-        "  문서: " + " · ".join(f"{SOURCE_NAME[s]} {n}" for s, n in counts.items()),
+        "  문서: " + " · ".join(f"{s} {n}" for s, n in counts.items()),
     ]
-    lines += [f"    - [{SOURCE_NAME[m.source]}] {m.ref}" for m in c.members]
+    lines += [f"    - [{m.source}] {m.ref}" for m in c.members]
     edges = graph.neighbors(c.key)
     strong = sum(1 for e in edges if e.strong)
     guess = sum(1 for e in edges if e.guess)
@@ -91,12 +52,10 @@ def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]
 
     분야별 문서 수, 강한 연결이 많은 개념과 그 이웃(이름 · 근거 가짓수 · 추정 여부).
     """
-    from collections import Counter
-
     areas: Counter[str] = Counter()
     for c in graph.concepts.values():
         for m in c.members:
-            areas[area_of(m.source, m.ref)] += 1
+            areas[m.area] += 1
     degree: Counter[str] = Counter()
     for e in graph.edges.values():
         if area and not any(

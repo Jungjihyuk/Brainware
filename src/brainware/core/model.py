@@ -1,0 +1,113 @@
+"""중립 모델: 문서 · 부채 · 할 일 · 프로젝트 · 사건.
+
+- `source`는 어댑터가 붙이는 **표시용 이름**이다. 핵심은 그 값으로 갈래를 나누지 않는다.
+- 날짜는 원천에 적힌 것만 담는다. 없으면 None이다 (지어내지 않는다, AC-D3).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+# 작업자 이름이 AI 모델인가 (할 일의 "한 사람"에 적힌 이름으로 판단)
+MODEL = re.compile(
+    r"^(claude|gpt|o\d|chatgpt|codex|gemini|llama|mistral|qwen|deepseek|grok|copilot|cursor)\b",
+    re.IGNORECASE,
+)
+
+
+def is_ai(worker: str) -> bool:
+    return bool(MODEL.match(worker.strip()))
+
+
+@dataclass
+class Doc:
+    """지식 문서 (노트 · 페이지)."""
+
+    ref: str  # 원천 안에서 고유한 값 (경로 · 페이지 id)
+    title: str
+    source: str  # 표시용 원천 이름
+    area: str  # 분야 이름 (어댑터가 정함)
+    aliases: list[str] = field(default_factory=list[str])
+    links: list[str] = field(default_factory=list[str])  # 이어 둔 대상의 이름
+    tags: list[str] = field(default_factory=list[str])
+    terms: list[str] = field(default_factory=list[str])  # 드문 말 근거용 낱말 (소문자)
+    headings: list[str] = field(default_factory=list[str])
+    is_moc: bool = False  # 다른 문서를 모아 두는 목차 문서인가
+
+
+@dataclass
+class Debt:
+    """부채: 모르는 것 · 물은 것 (이해 · 역량)."""
+
+    ref: str  # "프로젝트:ID"
+    id: str
+    name: str
+    project: str
+    source: str
+    status: str = "new"  # new · asked_again · practicing · resolved (모르면 적힌 그대로)
+    kind: str = ""
+    aliases: list[str] = field(default_factory=list[str])
+    works: list[str] = field(default_factory=list[str])  # 이어진 작업 ID
+    ask_count: int = 1
+    explained: bool = False  # 내 말로 쓴 설명이 있나
+    note: str = ""  # 이어 둔 지식 문서의 ref (NFC)
+    terms: list[str] = field(default_factory=list[str])
+    created: date | None = None
+    last_asked: date | None = None
+    path: str = ""
+
+
+@dataclass
+class Task:
+    id: str
+    work: str
+    title: str
+    done: bool
+    workers: list[str] = field(default_factory=list[str])
+    after: list[str] = field(default_factory=list[str])  # 먼저 끝나야 하는 할 일 ID
+    size: str = ""
+    started: datetime | None = None
+    finished: datetime | None = None
+    planned_start: date | None = None  # 사람이 적은 시작 예정
+    due: date | None = None  # 사람이 적은 마감 예정
+
+    @property
+    def by_human(self) -> bool:
+        return any(not is_ai(w) for w in self.workers)
+
+    @property
+    def by_ai(self) -> bool:
+        return any(is_ai(w) for w in self.workers)
+
+    @property
+    def who(self) -> str:
+        if not self.workers:
+            return "기록 없음"
+        if self.by_human and self.by_ai:
+            return "함께"
+        return "사람" if self.by_human else "AI만"
+
+
+@dataclass
+class Project:
+    root: Path
+    name: str
+    source: str
+    debts: list[Debt] = field(default_factory=list[Debt])
+    tasks: list[Task] = field(default_factory=list[Task])
+
+
+@dataclass
+class Event:
+    """사건 하나: 시각 · 누가 · 무엇을 · 어디서 → 어디로 · 왜 (P10에서 채운다)."""
+
+    at: datetime
+    who: str
+    what: str
+    src: str = ""
+    dst: str = ""
+    why: str = ""
+    concepts: list[str] = field(default_factory=list[str])

@@ -2,31 +2,29 @@
 
 | 근거 | 뜻 |
 |---|---|
-| 🔗 직접 링크 | 위키 링크 · Notion 언급으로 이었다 |
+| 🔗 직접 링크 | 문서에서 링크 · 언급으로 이었다 |
 | 🗂 같은 묶음 | 같은 MOC에 걸렸거나 같은 태그다 (너무 큰 묶음은 뺀다) |
 | 👻 드문 말이 겹침 | 다른 문서에는 잘 없는 말을 함께 쓴다 — **추정** |
-| 🛠 함께 쓰임 | 같은 작업에서 함께 물었다 (LanternSpec 부채 카드) |
+| 🛠 함께 쓰임 | 같은 작업에서 함께 물었다 (부채) |
 | 🌀 함께 틀림 | 같은 때에 헷갈렸다 (복습 기록, P4에서 채움) |
 
 - 세기 = **서로 다른 근거가 몇 가지인지**. 두 가지 이상이면 "강한 연결".
   한 근거가 많아도 강하지 않다.
 - 👻 하나뿐인 선은 추정이다.
-- 부채 카드(LanternSpec)도 점이다 (F-002): 카드의 `note`가 열린 범위의 문서면 🔗,
-  같은 작업의 카드끼리 🛠, 카드의 맥락 · 설명 글로 👻.
+- 부채도 점이다 (F-002): 부채에 이어 둔 노트가 열린 범위의 문서면 🔗,
+  같은 작업의 부채끼리 🛠, 부채의 맥락 · 설명 글로 👻.
 """
 
 from __future__ import annotations
 
 import math
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 
-from brainware.graph.concepts import Concept, card_ref, concept_key
-from brainware.sources.lanternspec import DebtCard
-from brainware.sources.notion import NotionPage
-from brainware.sources.obsidian import WIKILINK, WORD, Note, nfc
+from brainware.core.model import Debt, Doc
+from brainware.core.text import nfc
+from brainware.graph.concepts import Concept, concept_key
 
 MAX_GROUP = 40  # 이보다 큰 MOC · 태그 묶음은 근거로 쓰지 않는다 (너무 넓다)
 RARE_MIN_SHARED = 3  # 드문 말이 이만큼 겹쳐야 👻
@@ -105,9 +103,11 @@ class Edge:
 class Graph:
     concepts: dict[str, Concept]
     edges: dict[tuple[str, str], Edge]
-    doc_concept: dict[str, str]  # 문서(ref) → 개념 키
+    doc_concept: dict[str, str]  # 문서 · 부채(ref) → 개념 키
     unresolved: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
     # 개념 키 → 문서가 없는 링크 대상 (🕳 빈 개념 후보)
+    docs: dict[str, Doc] = field(default_factory=dict[str, Doc])  # ref → 문서 (제목줄 등)
+    debts: dict[str, Debt] = field(default_factory=dict[str, Debt])  # ref → 부채
 
     def neighbors(self, key: str) -> list[Edge]:
         out = [e for (a, b), e in self.edges.items() if key in (a, b)]
@@ -122,33 +122,10 @@ class _Doc:
     tags: list[str]
     terms: list[str]
     is_moc: bool
-    card: bool = False
-
-
-_LANTERN_ID = re.compile(r"^(?:w|d|t|ac|idea|adr)-\d", re.IGNORECASE)
-
-
-def _card_terms(card: DebtCard) -> list[str]:
-    """카드 이름 · 별칭 · 맥락 · 설명의 낱말. 작업 · 카드 ID(W-001-T04 등)는 낱말이 아니다."""
-    text = WIKILINK.sub(" ", " ".join([card.name, *card.aliases, card.text]))
-    return sorted({w.casefold() for w in WORD.findall(text) if not _LANTERN_ID.match(w)})
-
-
-def _docs(notes: dict[str, Note], pages: dict[str, NotionPage] | None) -> list[_Doc]:
-    out: list[_Doc] = []
-    for path, n in notes.items():
-        is_moc = n.meta.get("type", "").casefold() == "moc" or "moc" in n.title.casefold()
-        out.append(_Doc(path, n.title, n.links, n.tags, n.terms, is_moc))
-    for pid, p in (pages or {}).items():
-        out.append(_Doc(pid, p.title, p.links, p.tags, p.terms, "moc" in p.title.casefold()))
-    return out
 
 
 def build_graph(
-    concepts: dict[str, Concept],
-    notes: dict[str, Note],
-    pages: dict[str, NotionPage] | None = None,
-    cards: list[tuple[str, DebtCard]] | None = None,
+    concepts: dict[str, Concept], docs: list[Doc], debts: list[Debt] | None = None
 ) -> Graph:
     name_to_concept: dict[str, str] = {}
     doc_concept: dict[str, str] = {}
@@ -171,16 +148,14 @@ def build_graph(
         if not any(old.kind == ev.kind and old.text == ev.text for old in e.evidence):
             e.evidence.append(ev)
 
-    docs = _docs(notes, pages)
-    for project, card in cards or []:
-        docs.append(
-            _Doc(card_ref(project, card), card.id, [], [], _card_terms(card), False, card=True)
-        )
+    debts = debts or []
+    nodes = [_Doc(d.ref, d.title, d.links, d.tags, d.terms, d.is_moc) for d in docs]
+    nodes += [_Doc(b.ref, b.id, [], [], b.terms, False) for b in debts]
 
     # 🔗 직접 링크
     moc_members: dict[str, list[str]] = {}
     unresolved: dict[str, list[str]] = defaultdict(list)
-    for d in docs:
+    for d in nodes:
         src = doc_concept.get(d.ref)
         if src is None:
             continue
@@ -194,22 +169,22 @@ def build_graph(
             if d.is_moc:
                 moc_members.setdefault(d.title, []).append(dst)
 
-    # 🔗 부채 카드의 노트 (LanternSpec이 이어 둔 경로). 색인에 있는 문서일 때만 — 닫힌 범위의
+    # 🔗 부채에 이어 둔 노트. 색인에 있는 문서일 때만 — 닫힌 범위의
     #    경로는 색인에 없으므로 이어지지도, 보이지도 않는다
-    for project, card in cards or []:
-        src = doc_concept.get(card_ref(project, card))
-        dst = doc_concept.get(nfc(card.note)) if card.note else None
+    for b in debts:
+        src = doc_concept.get(b.ref)
+        dst = doc_concept.get(nfc(b.note)) if b.note else None
         if src is not None and dst is not None:
             title = concepts[dst].names[0]
-            add(src, dst, Evidence(Kind.LINK, f"부채 카드 {card.id}의 노트 「{title}」"))
+            add(src, dst, Evidence(Kind.LINK, f"부채 카드 {b.id}의 노트 「{title}」"))
 
-    # 🛠 함께 쓰임: 같은 작업에서 물은 부채 카드
+    # 🛠 함께 쓰임: 같은 작업에서 물은 부채
     by_work: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for project, card in cards or []:
-        c = doc_concept.get(card_ref(project, card))
+    for b in debts:
+        c = doc_concept.get(b.ref)
         if c is not None:
-            for w in card.works:
-                by_work[(project, w)].append(c)
+            for w in b.works:
+                by_work[(b.project, w)].append(c)
     for (project, w), cs in by_work.items():
         uniq = sorted(set(cs))
         for i, x in enumerate(uniq):
@@ -221,7 +196,7 @@ def build_graph(
         (f"MOC「{t}」", sorted(set(m))) for t, m in moc_members.items()
     ]
     by_tag: dict[str, set[str]] = defaultdict(set)
-    for d in docs:
+    for d in nodes:
         c = doc_concept.get(d.ref)
         if c is not None:
             for t in d.tags:
@@ -235,10 +210,10 @@ def build_graph(
                 add(x, y, Evidence(Kind.GROUP, label))
 
     # 👻 드문 말이 겹침
-    n_docs = max(1, len(docs))
+    n_docs = max(1, len(nodes))
     rare_max = max(2, math.ceil(n_docs * 0.01))
     df: dict[str, list[str]] = defaultdict(list)
-    for d in docs:
+    for d in nodes:
         c = doc_concept.get(d.ref)
         if c is None:
             continue
@@ -261,5 +236,10 @@ def build_graph(
             add(x, y, Evidence(Kind.RARE, text))
 
     return Graph(
-        concepts=concepts, edges=edges, doc_concept=doc_concept, unresolved=dict(unresolved)
+        concepts=concepts,
+        edges=edges,
+        doc_concept=doc_concept,
+        unresolved=dict(unresolved),
+        docs={d.ref: d for d in docs},
+        debts={b.ref: b for b in debts},
     )

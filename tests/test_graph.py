@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 
 from brainware import index
+from brainware.adapters import load_graph
+from brainware.adapters.obsidian import docs as obs_docs
 from brainware.config import VaultConfig
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import MAX_GROUP, Edge, Graph, Kind, build_graph
-from brainware.graph.show import load_graph, render
+from brainware.graph.show import render
 from brainware.sources.obsidian import Note
 from brainware.surfaces.cli import main
 from leak import find_leaks
@@ -52,7 +54,7 @@ def sample() -> dict[str, Note]:
 @pytest.fixture
 def graph() -> Graph:
     notes = sample()
-    return build_graph(build_concepts(notes), notes)
+    return build_graph(build_concepts(obs_docs(notes)), obs_docs(notes))
 
 
 def edge(g: Graph, a: str, b: str) -> Edge:
@@ -96,13 +98,13 @@ def test_many_of_one_kind_is_not_strong() -> None:
             note("B", links=["A"], tags=["t1", "t2", "t3"]),
         ]
     }
-    g = build_graph(build_concepts(notes), notes)
+    g = build_graph(build_concepts(obs_docs(notes)), obs_docs(notes))
     e = edge(g, "A", "B")
     assert len(e.evidence) == 5 and e.strength == 2  # 링크 2개 + 태그 3개 → 근거 2가지
     notes2 = {
         n.path: n for n in [note("A", tags=["t1", "t2", "t3"]), note("B", tags=["t1", "t2", "t3"])]
     }
-    g2 = build_graph(build_concepts(notes2), notes2)
+    g2 = build_graph(build_concepts(obs_docs(notes2)), obs_docs(notes2))
     e2 = edge(g2, "A", "B")
     assert len(e2.evidence) == 3 and not e2.strong
 
@@ -120,7 +122,7 @@ def test_common_words_do_not_link(graph: Graph) -> None:
 
 def test_big_group_ignored() -> None:
     notes = {n.path: n for n in [note(f"n{i}", tags=["study/ai"]) for i in range(MAX_GROUP + 1)]}
-    g = build_graph(build_concepts(notes), notes)
+    g = build_graph(build_concepts(obs_docs(notes)), obs_docs(notes))
     assert g.edges == {}
 
 

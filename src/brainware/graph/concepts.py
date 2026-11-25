@@ -8,35 +8,24 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
-from brainware.sources.lanternspec import DebtCard
-from brainware.sources.notion import NotionPage
-from brainware.sources.obsidian import Note, nfc
+from brainware.core.model import Debt, Doc
+from brainware.core.text import concept_key, loose_key
 
-DOC_SOURCES = ("obsidian", "notion")  # 노트(문서)인 원천. "lanternspec"은 부채 카드
+__all__ = ["Concept", "Member", "build_concepts", "concept_key", "loose_key", "similar_pairs"]
 
-_LEAD = re.compile(r"^[^\w가-힣]*(?:\d+[\s.\-_)]+)?[^\w가-힣]*")
-_SEP = re.compile(r"[\s\-_]+")
-
-
-def concept_key(name: str) -> str:
-    """똑같은 이름인지 보는 열쇠: NFC로 맞추고 공백만 정리한다."""
-    return " ".join(nfc(name).split())
-
-
-def loose_key(name: str) -> str:
-    """비슷한 이름 열쇠: 앞 이모지 · 번호를 떼고, 소문자, 구분자 통일."""
-    s = _LEAD.sub("", concept_key(name), count=1)
-    return _SEP.sub(" ", s.casefold()).strip()
+DOC = "doc"  # 지식 문서
+DEBT = "debt"  # 부채 (물은 것)
 
 
 @dataclass
 class Member:
-    source: str  # "obsidian" | "notion" | "lanternspec"
-    ref: str  # 볼트 경로 · Notion 페이지 id · "프로젝트:D-NNN"
+    kind: str  # DOC | DEBT
+    source: str  # 표시용 원천 이름 (어댑터가 정함)
+    ref: str  # 문서 ref · 부채 ref
     title: str
+    area: str = ""
 
 
 @dataclass
@@ -51,36 +40,27 @@ class Concept:
 
     @property
     def has_doc(self) -> bool:
-        """볼트 · Notion 문서가 하나라도 있나 (부채 카드만 있는 점은 아니다)."""
-        return any(m.source in DOC_SOURCES for m in self.members)
+        """지식 문서가 하나라도 있나 (부채만 있는 점은 아니다)."""
+        return any(m.kind == DOC for m in self.members)
 
     @property
     def merged(self) -> bool:
-        return self.sources == {"obsidian", "notion"}
+        """서로 다른 원천의 문서가 한 점으로 합쳐졌나."""
+        return len({m.source for m in self.members if m.kind == DOC}) >= 2
 
 
-def card_ref(project: str, card: DebtCard) -> str:
-    return f"{project}:{card.id}"
+def build_concepts(docs: list[Doc], debts: list[Debt] | None = None) -> dict[str, Concept]:
+    """문서들과 부채를 개념 점으로 묶는다. 돌려주는 값: 대표 키 → 개념.
 
-
-def build_concepts(
-    notes: dict[str, Note],
-    pages: dict[str, NotionPage] | None = None,
-    cards: list[tuple[str, DebtCard]] | None = None,
-) -> dict[str, Concept]:
-    """문서들과 부채 카드를 개념 점으로 묶는다. 돌려주는 값: 대표 키 → 개념.
-
-    부채 카드도 같은 규칙(이름 · 별칭이 똑같을 때만)으로 합친다 (F-002).
+    부채도 같은 규칙(이름 · 별칭이 똑같을 때만)으로 합친다 (F-002).
     """
-    docs: list[tuple[Member, list[str]]] = []
-    for path, n in notes.items():
-        docs.append((Member("obsidian", path, n.title), [n.title, *n.aliases]))
-    for pid, p in (pages or {}).items():
-        if p.title:
-            docs.append((Member("notion", pid, p.title), [p.title, *p.aliases]))
-    for project, card in cards or []:
-        ref = card_ref(project, card)
-        docs.append((Member("lanternspec", ref, card.name), [card.name, *card.aliases]))
+    items: list[tuple[Member, list[str]]] = []
+    for d in docs:
+        if d.title:
+            items.append((Member(DOC, d.source, d.ref, d.title, d.area), [d.title, *d.aliases]))
+    for b in debts or []:
+        area = f"{b.source} {b.project}"
+        items.append((Member(DEBT, b.source, b.ref, b.name, area), [b.name, *b.aliases]))
 
     parent: dict[str, str] = {}
 
@@ -97,14 +77,14 @@ def build_concepts(
             parent[max(ra, rb)] = min(ra, rb)
 
     doc_keys: list[list[str]] = []
-    for _, names in docs:
+    for _, names in items:
         keys = [k for k in dict.fromkeys(concept_key(n) for n in names) if k]
         doc_keys.append(keys)
         for k in keys[1:]:
             union(keys[0], k)
 
     out: dict[str, Concept] = {}
-    for (member, names), keys in zip(docs, doc_keys, strict=True):
+    for (member, names), keys in zip(items, doc_keys, strict=True):
         if not keys:
             continue
         root = find(keys[0])

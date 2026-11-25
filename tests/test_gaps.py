@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from brainware import index
+from brainware.adapters.obsidian import docs as obs_docs
 from brainware.config import VaultConfig
 from brainware.gaps import Asked, Mark, Review, Signals, TaskUse, find_gaps, summary, today_list
 from brainware.graph.concepts import build_concepts
@@ -32,7 +33,7 @@ def graph() -> Graph:
         n("Island Note"),
     ]
     d = {x.path: x for x in notes}
-    return build_graph(build_concepts(d), d)
+    return build_graph(build_concepts(obs_docs(d)), obs_docs(d))
 
 
 def signals() -> Signals:
@@ -99,7 +100,7 @@ def test_old_mistake_not_confused() -> None:
 
 def test_today_fewer_and_none() -> None:
     d = {"a.md": Note(path="a.md", title="A", links=["B"]), "b.md": Note(path="b.md", title="B")}
-    g = build_graph(build_concepts(d), d)
+    g = build_graph(build_concepts(obs_docs(d)), obs_docs(d))
     assert today_list(find_gaps(g, today=TODAY)) == []
     assert summary([], []).startswith("오늘 할 것: 없음")
 

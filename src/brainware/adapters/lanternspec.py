@@ -1,0 +1,57 @@
+"""LanternSpec 어댑터: 프로젝트 문서 → 핵심 `Project` (부채 · 할 일).
+
+LanternSpec의 내부 형식(카드 폴더 · 한국어 소제목 · 작업 ID)은 `sources/lanternspec.py`와
+여기에만 있다.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from brainware.core.model import Debt, Project
+from brainware.sources import lanternspec as ls
+from brainware.sources.obsidian import WIKILINK, WORD
+
+SOURCE = "LanternSpec"
+
+# 작업 · 카드 · 수락 기준 ID(W-001-T04 등)는 낱말이 아니다
+_ID = re.compile(r"^(?:w|d|t|ac|idea|adr)-\d", re.IGNORECASE)
+
+
+def terms(card: ls.DebtCard) -> list[str]:
+    """카드 이름 · 별칭 · 맥락 · 설명의 낱말 (드문 말 근거용)."""
+    text = WIKILINK.sub(" ", " ".join([card.name, *card.aliases, card.text]))
+    return sorted({w.casefold() for w in WORD.findall(text) if not _ID.match(w)})
+
+
+def debt(project: str, card: ls.DebtCard) -> Debt:
+    return Debt(
+        ref=f"{project}:{card.id}",
+        id=card.id,
+        name=card.name,
+        project=project,
+        source=SOURCE,
+        status=card.status,
+        kind=card.kind,
+        aliases=list(card.aliases),
+        works=list(card.works),
+        ask_count=card.ask_count,
+        explained=card.explained,
+        note=card.note,
+        terms=terms(card),
+        created=card.created,
+        last_asked=card.last_asked,
+        path=card.path,
+    )
+
+
+def read_project(root: Path) -> Project:
+    raw = ls.read_project(root)
+    return Project(
+        root=raw.root,
+        name=raw.name,
+        source=SOURCE,
+        debts=[debt(raw.name, c) for c in raw.cards],
+        tasks=list(raw.tasks),
+    )

@@ -132,12 +132,14 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
         elif path == "/api/map" and self.server.home is not None:
-            from brainware.graph.show import load_graph, map_data
+            from brainware.adapters import load_graph
+            from brainware.graph.show import map_data
 
             area = parse_qs(urlsplit(self.path).query).get("area", [""])[0]
             self._json(HTTPStatus.OK, map_data(load_graph(self.server.home), area))
         elif path == "/api/concept" and self.server.home is not None:
-            from brainware.graph.show import load_graph, render
+            from brainware.adapters import load_graph
+            from brainware.graph.show import render
 
             name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
             self._json(
@@ -187,12 +189,14 @@ class _Handler(BaseHTTPRequestHandler):
         if body is None:
             return
         from brainware import review
+        from brainware.adapters import load_graph
 
         try:
             if path == "/api/review/start":
                 q = review.start_for_concept(
                     self.server.home,
                     str(body.get("concept", "")),
+                    load_graph(self.server.home),
                     surface="web",
                     knowledge_roots=self.server.knowledge_roots,
                 )
