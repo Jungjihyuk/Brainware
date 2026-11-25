@@ -279,7 +279,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-B5 | ✅ | 일곱 가지 표시 · 이유 한 줄 · 오늘 최대 3개, 가짜 데이터로 일곱 가지 발생, 실제 🏝 80 · 🕳 34. 마크다운 링크 인코딩 문제 고침 (`trial/증거/AC-B5.md`) |
 | AC-B6 | 🧑 | 질문 고정 → 답 → 힌트 → 판정 → 1·7·30일, 잠금 안 덧붙이기 기록. 테스트 11개 + 실제 색인 시연. 사람이 `brainware review "01-LangGraph 개요 및 아키텍처"`로 실제 1회 하면 ✅ (`trial/증거/AC-B6.md`) |
 | AC-B7 | ✅ | 로컬 화면 복습 카드 → 내 판정 + ⏳ 채점 대기, AI 채점은 따로 한 줄(같음/다름 표시). 테스트 10개 + 실제 색인 HTTP 시연 (`trial/증거/AC-B7.md`) |
-| AC-B8 | 🔄 | 실제 시험 프로젝트로 출력 · AI만 함 계산 맞음. 그러나 D-001 분류 틀림(F-001) (`trial/증거/AC-B8.md`) |
+| AC-B8 | ✅ | 실제 시험 프로젝트(trial-2): 📝 앎 1 · 🌱 물음 1, 노트 연결 반영, AI만 함이 할 일 작업자와 맞음 (`trial/증거/AC-B8.md`) |
 | AC-B9 | ✅ | MCP 도구 5개(정의서 7-7), 글만으로 복습 끝내기 테스트, 실제 stdio 실행, MCP Apps 화면은 덧붙임 (`trial/증거/AC-B9.md`) |
 | AC-C1 | 🧑 | 실제 Claude Code(headless)로 MCP 연결 · 오늘 할 것 · 질문 고정 확인, 기록에 `mcp:claude-code`. `.mcp.json` 준비. 사람이 열어서 답하면 ✅ (`trial/증거/AC-C1.md`) |
 | AC-C2 | 🧑 | Codex CLI 0.167.2가 MCP 서버를 알아봄(`-c`로만, 설정 안 고침). 기본 모델 `gpt-6.1-sol`이 ChatGPT 계정에서 안 됨 → 사람이 모델 · 로그인 정하고 설정 한 줄 추가 (`trial/증거/AC-C2.md`) |
@@ -290,14 +290,14 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T1 | 🔄 | 0.4.0(PATH). `/l-init` → `/l-idea` → `/l-plan` → `/l-design` → `/l-task` → `/l-build` W-001 진행 중(AI 할 일 7/7, 사람 할 일 T03 · T05 남음). W-002는 기획만. 설계 승인 · ADR-001 채택은 🧑 (`trial/증거/AC-T1.md`) |
 | AC-T2 | 🔄 | W-001 · W-002 AI 할 일 모두 끝, 키 없이 36 passed. 7장 기능: 기록 · 가격(다시 시도) · 돌아보기(구조화) · 사람 확인(interrupt) · 주간 요약(Send · 리듀서) · SQLite 체크포인터 · 가짜 LLM. 남은 것: 등락률(W-001-T05 사람) |
 | AC-T3 | 🔄 | 실제로 막힌 것 2개: D-001 StateGraph 노드 함수 타입(T01 · T04 pyright 오류), D-002 노드 다시 시도와 대체 경로(T04, AC-3). 5개 이상 필요 |
-| AC-T4 | 🔄 | 판정 불가 — 부채 카드가 지도의 점이 아님(결함 F-002), 카드의 note를 안 읽음(F-001) (`trial/증거/AC-T4.md`) |
-| AC-T5 | 🔄 | `today`가 D-001 · D-002를 🌱로 짚음. 그러나 이유가 틀림(F-001)이고 `brainware review <카드 이름>`은 개념 없음(F-002) |
+| AC-T4 | 🔄 | trial-2에서 부채가 지도의 점이 됨. 볼트 문서와 근거 있는 선: 1/2 (D-001 🔗 노트). 4개 이상 필요 — 부채가 더 쌓여야 (`trial/증거/AC-T4.md`) |
+| AC-T5 | 🧑 | 짚기 ✅ (D-002 🌱 · D-001 🤖). 카드 이름으로 질문 고정까지 임시 폴더에서 확인. 실제 복습은 사람이 답한다 (`trial/증거/AC-T5.md`) |
 | AC-T6 | 🧑 | 0.4.0 `task --by`로 작업자 기록됨: 끝난 7개 AI만. 사람 할 일 W-001-T03 · T05 남음 → 사람이 `lantern task done … --by 지혁` |
-| AC-T7 | 🔄 | 1회차(trial-1) 끝에 `git diff trial-1 -- src tests pyproject.toml` 0줄 (`trial/증거/AC-T7.md`). P8 뒤 새 태그로 다시 |
+| AC-T7 | 🔄 | trial-1 · trial-2 모두 시험 중 `git diff <태그> -- src tests pyproject.toml` 0줄. 시험 끝에 다시 (`trial/증거/AC-T7.md`) |
 | AC-Q1 | ✅ | 2026-11-25 바퀴 18 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
 | AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
-| AC-Q4 | ⬜ | 열린 결함 2개 (F-001 · F-002) |
+| AC-Q4 | ✅ | F-001 · F-002 고침(P8, trial-2), 열린 결함 0 (`trial/결함.md`, `trial/증거/P8-1.md`) |
 
 ---
 
@@ -330,6 +330,8 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 시험 (P7) | IDEA-001 → W-001(AC 7) · W-002(AC 3) 기획, W-001 설계(LangGraph 그래프 · SQLite, ADR-001 제안) · 할 일 9개(T03 · T05 사람). 승인 게이트는 `--by auto`로만 기록(사람 승인 🧑) | AC-T1 🔄 |
 | 2026-11-25 | 시험 (P7) | `/l-build` W-001: AI 할 일 7개(틀 · 검증 · 가격(다시 시도 · error_handler) · 돌아보기(구조화된 출력) · 사람 확인(interrupt) · 저장 · SqliteSaver CLI · 테스트), 29 passed, 실제로 막힌 것 부채 2개. Brainware 확인 → 결함 F-001(카드 note 안 읽음) · F-002(부채가 지도의 점이 아님) | AC-T2 · T3 · T4 · T5 ⬜→🔄, AC-T6 ⬜→🧑, AC-Q4 열린 결함 2 |
 | 2026-11-25 | 시험 (P7) | W-002 주간 요약 설계 · 할 일 3개 · 구현(Send로 기록마다 나누고 리듀서로 합침), 36 passed. 새로 막힌 것 없음(부채 그대로 2개). 1회차 끝 점검: audit compare 변경 0, R2 diff 0. 다음: P8에서 F-001 · F-002를 고치고 새 태그로 Brainware 확인(7장 6 · 9)을 다시 | AC-T2 · AC-T7 🔄 |
+| 2026-11-25 | 구현 (P8) | F-001 · F-002 고침: 부채 카드를 개념 점으로(🔗 카드 note · 🛠 같은 작업 · 👻 맥락), 카드 note를 노트로 셈, 닫힌 범위 note는 잇지 않음, 색인 경로 NFD ↔ 카드 NFC 맞춤(실제 데이터에서 발견). 185 passed, AC-Q1 통과. 태그 trial-2 | AC-Q4 ⬜→✅ |
+| 2026-11-25 | 시험 (P7, trial-2) | Brainware 확인 다시: D-001이 볼트 노트와 🔗로 이어짐 · 📝 앎, D-002 🌱. audit compare 변경 0, R2 diff 0. AI가 할 수 있는 시험 일은 끝 — 남은 것은 사람 할 일(T03 · T05 · 복습)과 부채가 더 쌓이는 것 | AC-B8 🔄→✅, AC-T5 🔄→🧑 |
 
 ### 🌅 아침 요약 (2026-11-25 04:55, 루프 멈춤)
 
@@ -338,3 +340,10 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 **남은 🧑 (사람 몫, 자세한 건 각 증거 파일):** ① **LanternSpec을 0.4.0으로 올릴지 결정** — 이게 풀려야 시험(P7, AC-T1~T7)이 이어진다 (`trial/증거/P7-시작.md`) ② AC-B4 강한 연결 30개 판정표 채우기 (`trial/증거/AC-B4.md`) ③ AC-B2 Notion 읽기 전용 통합 + `security add-generic-password -s brainware-notion -a brainware -w` ④ AC-B6 · C1: 이 폴더에서 `claude`를 열어(`.mcp.json` 허용) 복습 하나 ⑤ AC-C2: Codex에서 쓸 수 있는 모델 고르기 + 설정 한 줄 ⑥ AC-C3: Claude Desktop 설정 승인 · 복습 ⑦ AC-C4: Codex 데스크톱 설치 ⑧ AC-C5: Hide에 폴더 등록 ⑨ AC-C6: ④~⑧이 모이면 확인 ⑩ 시험에서 할 일 2개 직접 구현(AC-T6).
 
 **막힌 것:** P7 — 설치된 LanternSpec 0.2.2에는 지식 저장소 allow/deny가 없어, 볼트를 연결하면 `4. Work` · `1. Life Canvas`까지 읽게 된다(R1). 그래서 지식 저장소를 연결하기 전에 멈췄다(위반 없음). 그 밖에: Claude in Chrome 확장은 127.0.0.1이 사이트 권한에서 막혀 있어 헤드리스 Chrome으로 대신 확인했다. 알아 둔 품질 문제: 👻 드문 말에 한국어 조사가 붙은 말이 섞인다(AC-B4 판정 때 볼 것).
+
+### 🌅 요약 (2026-11-25 11:30, 루프 멈춤 — 남은 일이 모두 사람 몫)
+
+**한 일:** 사람이 정한 대로 이 루프에서만 PATH로 LanternSpec 0.4.0을 써서 P7을 다시 시작했다. `/l-init`(지식 저장소 = 볼트, `propose_only`, allow/deny = R1, 닫힌 폴더를 건너뜀을 코드 · 검색으로 확인) → `/l-idea` IDEA-001 → `/l-plan` W-001 · W-002 → `/l-design`(ADR-001 제안) → `/l-task` → `/l-build`. 주식 일지: 매매 검증 · 가격 CSV(3번 다시 시도 후 가격 없음) · AI 돌아보기(구조화된 출력, 형식 틀리면 한 번 더) · 사람 확인(interrupt) · 저장 · `journal add/resume`(SqliteSaver로 끊고 잇기) · `journal week`(Send · 리듀서). 키 없이 36 passed. 실제로 막힌 것 부채 2개(D-001 · D-002). Brainware 확인에서 결함 2개 → P8에서 고침(부채 카드가 지도의 점, 카드 note를 노트로) → 태그 `trial-2`로 다시 확인. audit compare 변경 0 (두 번), R2 diff 0. 로컬 커밋만, push 없음.
+
+**남은 🧑:** ① **W-001-T03 · T05를 직접 구현**(원칙 `principles.md` · 샘플 CSV, 등락률 함수와 테스트) → `lantern task done W-001-T0N --by 지혁` — AC-T6 · AC-T2(등락률) · W-001 마무리 ② 설계 W-001 · W-002 승인과 ADR-001 채택 (지금은 `--by auto`, `제안`) ③ 복습: `brainware review "노드 다시 시도와 대체 경로"` (AC-T5) · 이 폴더에서 `claude`로 하나 (AC-B6 · C1) ④ D-002 노트 초안(`trial/stock-journal/docs/📒 부채/노트 초안/`)을 볼트에 옮길지 — 옮기면 AC-T4에 도움 ⑤ 그 밖의 앞선 🧑 (B2 Notion · B4 판정표 · C2~C6)
+**막힌 것 · 판단:** AC-T3(부채 5개 이상) · AC-T4(볼트와 이어진 부채 4개 이상)는 **실제로 막힌 것만** 적는 기준이라, 계획한 기능을 다 만든 지금은 더 늘릴 수 없다 — 사람이 T03 · T05를 하거나, 실제 LLM을 붙이거나(키), 기능을 더하면 생긴다. 지어내지 않았다. 시험 프로젝트에서 직접 `claude`를 열 때는 `export PATH=/Users/jihyeok/Documents/GitHub/LanternSpec/.venv/bin:$PATH`가 필요하다(hook이 0.2.2를 부르지 않게). W-002는 W-001 위에서 만든 브랜치(`work/W-002`)라 W-001을 먼저 마친다. LanternSpec 쪽에서 본 것: `task add --size 1h`와 커밋 검사의 S·M·L 기대가 다름, `--ac`를 두 번 주면 하나만 남음(`trial/증거/AC-T1.md`).
