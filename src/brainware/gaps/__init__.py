@@ -72,6 +72,7 @@ class Asked:
     on: date
     where: str  # 예: "LanternSpec 부채 D-003"
     aliases: list[str] = field(default_factory=list[str])
+    note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것, F-001)
 
 
 @dataclass
@@ -112,7 +113,8 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
     today = today or date.today()
     gaps: list[Gap] = []
     names = {_k(n): c.names[0] for c in graph.concepts.values() for n in c.names}
-    has_doc = set(names)
+    # 노트가 있는 이름: 볼트 · Notion 문서가 있는 개념만 (부채 카드만 있는 점은 노트가 아니다)
+    has_doc = {_k(n) for c in graph.concepts.values() if c.has_doc for n in c.names}
     current = {_k(c) for c in s.current}
 
     def show(name: str) -> str:
@@ -150,6 +152,8 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
         k = _k(a.concept)
         if any(_k(n) in has_doc for n in [a.concept, *a.aliases]):
             continue
+        if a.note and a.note in graph.doc_concept:
+            continue
         if k not in seen_asked:
             seen_asked.add(k)
             gaps.append(
@@ -170,7 +174,7 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
     for a, b in graph.edges:
         linked.update((a, b))
     for key, c in graph.concepts.items():
-        if key not in linked and c.members:
+        if key not in linked and c.has_doc:
             gaps.append(Gap(Mark.ISLAND, c.names[0], "이어진 문서가 하나도 없다"))
 
     # 🕳 빈 개념: 여러 문서가 링크하지만 자기 문서가 없다

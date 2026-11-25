@@ -5,8 +5,10 @@
 읽는 것 (LanternSpec 0.2.x 문서 형식):
 - `lantern.yaml`의 `docs.root` (없으면 `docs/`)
 - 부채 카드: `<docs>/📒 부채/카드/D-NNN 이름.md`
-  frontmatter `id · status · kind · aliases · work · ask_count`,
-  본문 `## 지금 이해한 것` (내 말로 쓴 설명이 있나)
+  frontmatter `id · status · kind · aliases · work · ask_count · note`,
+  본문 `## 지금 이해한 것` (내 말로 쓴 설명이 있나) · `## 어디서 나왔나` (물은 맥락)
+  `note`는 LanternSpec `/l-learn`이 이어 둔 지식 저장소 노트 경로다. Brainware는 그 경로를
+  **열지 않고**, 색인에 있는(열린 범위의) 문서와 같은지만 본다 (F-001)
 - 할 일: `<docs>/2. 작업/W-NNN …/할 일.md` (보관 폴더 포함)
   `- [x] W-012-T02 무엇 [한 사람:: 이름, claude-…]`
 """
@@ -24,6 +26,7 @@ WORK_DIRS = ("2. 작업", "2. Work")
 TASK_FILES = ("할 일.md", "Tasks.md")
 WORKER_KEYS = ("한 사람", "by")
 EXPLAIN_HEADINGS = ("지금 이해한 것", "What I understand now")
+CONTEXT_HEADINGS = ("어디서 나왔나", "Where it came from")
 
 TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] (W-\d{3,}-T\d{2,})\b\s*(.*)$")
 ATTR = re.compile(r"\[([^\[\]:]+?)::\s*([^\[\]]*?)\s*\]")
@@ -59,6 +62,8 @@ class DebtCard:
     ask_count: int
     explained: bool  # '지금 이해한 것'에 내 말이 있나
     path: str
+    note: str = ""  # 지식 저장소 노트 경로 (저장소 기준 상대 경로, NFC)
+    text: str = ""  # 맥락 · 내 설명 (안내 · 빈칸 뺌) — 드문 말 근거에 쓴다
 
 
 @dataclass
@@ -130,14 +135,16 @@ def _section(body: str, titles: tuple[str, ...]) -> str:
     return "\n".join(out)
 
 
-def _explained(body: str) -> bool:
-    text = _section(body, EXPLAIN_HEADINGS)
-    kept = [
+def _kept(text: str) -> list[str]:
+    return [
         ln
         for ln in text.splitlines()
         if ln.strip() and not ln.lstrip().startswith(">") and "{{" not in ln
     ]
-    return bool(kept)
+
+
+def _explained(body: str) -> bool:
+    return bool(_kept(_section(body, EXPLAIN_HEADINGS)))
 
 
 def _list(v: str | list[str] | None) -> list[str]:
@@ -174,6 +181,10 @@ def read_card(path: Path) -> DebtCard:
         ask_count=asks,
         explained=_explained(body),
         path=str(path),
+        note=nfc(str(fm.get("note") or "")).strip().lstrip("/"),
+        text="\n".join(
+            _kept(_section(body, CONTEXT_HEADINGS)) + _kept(_section(body, EXPLAIN_HEADINGS))
+        ),
     )
 
 

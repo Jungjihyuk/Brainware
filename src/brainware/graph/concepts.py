@@ -11,8 +11,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from brainware.sources.lanternspec import DebtCard
 from brainware.sources.notion import NotionPage
 from brainware.sources.obsidian import Note, nfc
+
+DOC_SOURCES = ("obsidian", "notion")  # 노트(문서)인 원천. "lanternspec"은 부채 카드
 
 _LEAD = re.compile(r"^[^\w가-힣]*(?:\d+[\s.\-_)]+)?[^\w가-힣]*")
 _SEP = re.compile(r"[\s\-_]+")
@@ -31,8 +34,8 @@ def loose_key(name: str) -> str:
 
 @dataclass
 class Member:
-    source: str  # "obsidian" | "notion"
-    ref: str  # 볼트 경로 또는 Notion 페이지 id
+    source: str  # "obsidian" | "notion" | "lanternspec"
+    ref: str  # 볼트 경로 · Notion 페이지 id · "프로젝트:D-NNN"
     title: str
 
 
@@ -47,20 +50,37 @@ class Concept:
         return {m.source for m in self.members}
 
     @property
+    def has_doc(self) -> bool:
+        """볼트 · Notion 문서가 하나라도 있나 (부채 카드만 있는 점은 아니다)."""
+        return any(m.source in DOC_SOURCES for m in self.members)
+
+    @property
     def merged(self) -> bool:
         return self.sources == {"obsidian", "notion"}
 
 
+def card_ref(project: str, card: DebtCard) -> str:
+    return f"{project}:{card.id}"
+
+
 def build_concepts(
-    notes: dict[str, Note], pages: dict[str, NotionPage] | None = None
+    notes: dict[str, Note],
+    pages: dict[str, NotionPage] | None = None,
+    cards: list[tuple[str, DebtCard]] | None = None,
 ) -> dict[str, Concept]:
-    """문서들을 개념 점으로 묶는다. 돌려주는 값: 대표 키 → 개념."""
+    """문서들과 부채 카드를 개념 점으로 묶는다. 돌려주는 값: 대표 키 → 개념.
+
+    부채 카드도 같은 규칙(이름 · 별칭이 똑같을 때만)으로 합친다 (F-002).
+    """
     docs: list[tuple[Member, list[str]]] = []
     for path, n in notes.items():
         docs.append((Member("obsidian", path, n.title), [n.title, *n.aliases]))
     for pid, p in (pages or {}).items():
         if p.title:
             docs.append((Member("notion", pid, p.title), [p.title, *p.aliases]))
+    for project, card in cards or []:
+        ref = card_ref(project, card)
+        docs.append((Member("lanternspec", ref, card.name), [card.name, *card.aliases]))
 
     parent: dict[str, str] = {}
 

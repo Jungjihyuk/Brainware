@@ -44,8 +44,9 @@ def _names(card: DebtCard) -> set[str]:
 def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[ConceptView]:
     note_of: dict[str, str] = {}
     for c in graph.concepts.values():
-        for n in c.names:
-            note_of.setdefault(concept_key(n), c.names[0])
+        if c.has_doc:  # 볼트 · Notion 문서가 있는 개념만 노트다 (카드 자신은 아니다)
+            for n in c.names:
+                note_of.setdefault(concept_key(n), c.names[0])
     last: dict[str, Review] = {}
     for r in sorted(reviews, key=lambda r: r.on):
         last[concept_key(r.concept)] = r
@@ -61,6 +62,8 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
         human = [t for t in done if t.who == "사람"]  # 사람이 직접 (AI와 함께는 🚀가 아니다)
         ai_only = bool(done) and all(not t.by_human and t.by_ai for t in done)
         note = next((note_of[k] for k in keys if k in note_of), None)
+        if note is None and card.note in graph.doc_concept:  # 카드에 이어 둔 노트 (F-001)
+            note = graph.concepts[graph.doc_concept[card.note]].names[0]
         rev = next((last[k] for k in keys if k in last), None)
         if human:
             stage, group = "🚀 씀", "아는 것"
@@ -91,7 +94,9 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
 def project_signals(project: Project, on: date | None = None) -> tuple[list[Asked], list[TaskUse]]:
     """부족한 곳(🌱 🤖)용 신호."""
     when = on or date.today()
-    asked = [Asked(c.name, when, f"{project.name} {c.id}", c.aliases) for c in project.cards]
+    asked = [
+        Asked(c.name, when, f"{project.name} {c.id}", c.aliases, note=c.note) for c in project.cards
+    ]
     uses: list[TaskUse] = []
     by_work: dict[str, list[Task]] = {}
     for t in project.tasks:

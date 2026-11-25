@@ -314,6 +314,18 @@ def start_for_concept(
     for m in concept.members:
         if m.source == "obsidian" and m.ref in entries:
             headings += entries[m.ref]["note"]["headings"]
+    if not headings:
+        # 부채 카드만 있는 개념: 카드가 🔗로 이은 노트의 제목줄로 기준을 만든다 (F-002)
+        from brainware.graph.edges import Kind
+
+        for e in graph.neighbors(concept.key):
+            if Kind.LINK in e.kinds:
+                other = graph.concepts[e.other(concept.key)]
+                for m in other.members:
+                    if m.source == "obsidian" and m.ref in entries:
+                        headings += [
+                            h for h in entries[m.ref]["note"]["headings"] if h not in other.names
+                        ]
     question, rubric = default_question(concept.names[0], headings)
     return start_question(
         home,

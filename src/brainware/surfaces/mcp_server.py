@@ -28,7 +28,7 @@ from brainware.config import Config, start
 from brainware.gaps import Signals, find_gaps, summary, today_list
 from brainware.graph.edges import Graph
 from brainware.graph.project import project_signals, registered_projects
-from brainware.graph.show import find, load_graph, render
+from brainware.graph.show import area_of, find, load_graph, render
 from brainware.secret import install_log_filter, redact
 from brainware.sources.lanternspec import read_project
 
@@ -57,11 +57,7 @@ def _areas(graph: Graph) -> Counter[str]:
     c: Counter[str] = Counter()
     for concept in graph.concepts.values():
         for m in concept.members:
-            if m.source == "obsidian":
-                parts = m.ref.split("/")
-                c["/".join(parts[:2]) if len(parts) > 2 else parts[0]] += 1
-            else:
-                c["Notion"] += 1
+            c[area_of(m.source, m.ref)] += 1
     return c
 
 
