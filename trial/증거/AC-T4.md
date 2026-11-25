@@ -23,3 +23,22 @@ $ uv run brainware show "노드 다시 시도와 대체 경로"
   (볼트 · Notion 문서와 이어진 선 없음 — 볼트에 RetryPolicy · error_handler 노트가 없다. 그래서 🌱)
 ```
 - 볼트 문서와 근거 있는 선으로 이어진 부채: **1 / 2** (D-001). 기준은 4개 이상 → 부채가 더 쌓여야 판정 가능 (AC-T3)
+
+## 2026-11-25 W-003 · W-004 뒤 (trial-2)
+```
+$ uv run brainware project
+자라는 중 3
+  📝 앎 StateGraph 노드 함수 타입 (D-001)  — 노트「01-LangGraph 개요 및 아키텍처」
+  📝 앎 채팅 모델의 구조화된 출력 (D-003) — 노트「Tool Calling 지원 모델과 미지원 모델의 차이점」
+  📝 앎 체크포인트 되돌아가기 (D-004)    — 노트「01-LangGraph 개요 및 아키텍처」
+모르는 것 1
+  🌱 물음 노드 다시 시도와 대체 경로 (D-002)
+$ uv run brainware show "채팅 모델의 구조화된 출력"
+  ─ 근거 1가지  Tool Calling 지원 모델과 미지원 모델의 차이점
+      🔗 직접 링크: 부채 카드 D-003의 노트 「Tool Calling 지원 모델과 미지원 모델의 차이점」
+$ uv run brainware show "체크포인트 되돌아가기"
+  ─ 근거 1가지  01-LangGraph 개요 및 아키텍처
+      🔗 직접 링크: 부채 카드 D-004의 노트 「01-LangGraph 개요 및 아키텍처」
+```
+- 볼트 문서와 근거 있는 선: **3 / 4** (D-001 · D-003 · D-004). 기준 4개 이상까지 하나 더
+- 노트는 LanternSpec `/l-learn` 순서대로 `lantern knowledge search`에서 찾은 것을 카드에 이었다 (볼트는 읽기만)
