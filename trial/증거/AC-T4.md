@@ -42,3 +42,7 @@ $ uv run brainware show "체크포인트 되돌아가기"
 ```
 - 볼트 문서와 근거 있는 선: **3 / 4** (D-001 · D-003 · D-004). 기준 4개 이상까지 하나 더
 - 노트는 LanternSpec `/l-learn` 순서대로 `lantern knowledge search`에서 찾은 것을 카드에 이었다 (볼트는 읽기만)
+
+## 2026-11-25 W-005 뒤 (trial-2) — 3 / 5
+- 볼트 노트와 🔗: D-001 · D-003 · D-004. D-002 · D-005는 볼트에 맞는 노트가 없다 (`lantern knowledge search`로 찾지 못함) → LanternSpec이 노트 **초안**을 시험 프로젝트 안에 만들었다 (`docs/📒 부채/노트 초안/노드 다시 시도와 대체 경로.md` · `노드에 장기 기억 넣기.md`, `propose_only`)
+- 기준 4개까지 하나 모자람. 🧑 사람이 초안 하나 이상을 볼트에 옮기고(`2. Study/…`) 카드 `note`에 그 경로를 적으면 → `brainware index` 뒤 🔗로 이어진다. 루프는 볼트에 쓰지 않는다 (R1)
