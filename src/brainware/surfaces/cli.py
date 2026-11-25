@@ -182,6 +182,16 @@ def _cmd_link(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_tui(args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from brainware.surfaces import tui
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    tui.run(cfg.home, date.fromisoformat(args.on) if args.on else None, cfg.knowledge_roots)
+    return 0
+
+
 def _cmd_defer(args: argparse.Namespace) -> int:
     from datetime import date, timedelta
 
@@ -327,6 +337,11 @@ def main(argv: list[str] | None = None) -> int:
         "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
     )
     p_today.set_defaults(func=_cmd_today)
+    p_tui = sub.add_parser(
+        "tui", help="터미널 상황판: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
+    )
+    p_tui.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
+    p_tui.set_defaults(func=_cmd_tui)
     p_link = sub.add_parser("link", help="💡 연결 제안 보기 · 승인(--yes) · 거절(--no)")
     g_link = p_link.add_mutually_exclusive_group()
     g_link.add_argument("--yes", metavar="번호", help="이 제안을 승인 (L-xxxxxx)")

@@ -121,6 +121,14 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 ```
 첫 화면은 상황판, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
 
+### 터미널 상황판 (`brainware tui`)
+```sh
+uv run brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux · 새 탭)
+```
+칸 나뉜 상황판: 따라가고 있나 · 오늘 · 이해 흐름도 · 지나온 길 · 언제까지(💡 연결 제안). 기록이나 프로젝트 문서가 바뀌면 저절로 다시 그린다. 키: ↑↓ · Enter 고르기 · `v` 그 자리에서 복습(내 판정, AI 채점 대기) · `r` 새로 고침 · `q` 끝.
+
+Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은 그릴 수 없다). 그래서 터미널에서 그림을 보려면 이 TUI를 옆 칸에 띄우거나 `board.html`을 연다.
+
 ### 상황판 (서버 없이)
 `brainware today` · MCP `today`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `today`를 부르면 같은 상황판이 채팅 안에 뜬다.
 
@@ -149,6 +157,7 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
 | `brainware today [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
+| `brainware tui [--on 날짜]` | 터미널 상황판 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) + 지나온 길 (생김 · 물음 · 초안 · 옮김 · 연결 · 복습) |
 | `brainware project [폴더]` | LanternSpec 프로젝트: 아는 것 / 자라는 중 / 모르는 것, 🤖 AI만 함 |

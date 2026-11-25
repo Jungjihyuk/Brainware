@@ -65,3 +65,9 @@ $ uv run ruff format --check . && uv run ruff check . && uv run pyright && uv ru
 - 할 일이 끝날 때 \`brainware today --line\`을 부르도록 LanternSpec hook 또는 자동화에 한 줄 더하기 (사용자 설정 — 바꿀 내용을 먼저 보여 드린다)
 - 사람이 상황판을 열고 **10초 안에 오늘 할 것 하나를 말한다** (정의서 10장 성공 기준 2)
 - Claude Desktop 등 MCP Apps를 띄우는 앱에서 `what_to_grow`의 채팅 안 화면이 실제로 뜨는지 (AC-C3과 함께). 프로토콜(`ui/initialize` · `tool-result`)은 스펙대로 썼지만 실제 앱으로는 확인하지 못했다
+
+## 2026-11-25 터미널 상황판 `brainware tui` (사람 결정)
+- Claude Code 대화창은 MCP 결과를 글로만 그린다 → 칸 나뉜 화면은 별도 프로그램이 터미널 칸을 차지해야 한다 (devserver-mcp와 같은 방식)
+- `brainware tui` (Textual 8.2.8): 따라가고 있나(막대) · 오늘(↑↓) · 이해 흐름도(트리) · 지나온 길 · 언제까지 · 💡. 기록 · 프로젝트 문서가 바뀌면 3초 안에 다시 그림. `v` 복습: 질문 고정 → 답 → 힌트(기준 한 줄씩) → 기준 보기 → 맞음 · 일부 · 틀림 = 내 판정(surface `tui`, AI 채점 대기)
+- 실제 데이터 캡처: `AC-D1/tui.png`
+- 테스트 `tests/test_tui.py` 2개 (Textual pilot: 칸 · 지나온 길 · 언제까지, 고르기, `v` → 답 → 일부 → reviews.jsonl에 내 판정 · 채점 대기 / 프로젝트 없음 안내) → 242 passed
