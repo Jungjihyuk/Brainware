@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
-from brainware.core.model import Doc
+from brainware.core.model import Doc, Event
 from brainware.index import load as load_index
 from brainware.sources.obsidian import Note
 
@@ -40,3 +41,29 @@ def docs(notes: dict[str, Note]) -> list[Doc]:
 def load(home: Path) -> list[Doc]:
     raw = load_index(home)
     return docs({k: Note.from_dict(v["note"]) for k, v in raw.get("entries", {}).items()})
+
+
+def born_events(home: Path, docs: list[Doc]) -> list[Event]:
+    """노트가 볼트에 생긴 시각 (파일 정보만 본다, 내용은 읽지 않는다 · 닫힌 범위는 열지 않는다)."""
+    from brainware.config import load_config
+    from brainware.events import DOC_BORN, PLACED
+
+    vault = load_config(home).vault
+    if vault is None:
+        return []
+    scope = vault.scope()
+    out: list[Event] = []
+    for d in docs:
+        try:
+            st = scope.stat(d.ref)
+        except (OSError, PermissionError):
+            continue
+        born = getattr(st, "st_birthtime", None)  # macOS · BSD만 안다. 모르면 사건을 만들지 않는다
+        if born is None:
+            continue
+        at = datetime.fromtimestamp(born)
+        out.append(Event(at, DOC_BORN, "", d.title, dst=d.ref, why=area(d.ref), refs=[d.ref]))
+        # 지금 자리에 놓인 때(ctime): 옮기거나 고쳐도 바뀐다. 같은 제목의 초안이 있을 때만 쓰인다
+        placed = datetime.fromtimestamp(st.st_ctime)
+        out.append(Event(placed, PLACED, "", d.title, dst=d.ref, refs=[d.ref]))
+    return out

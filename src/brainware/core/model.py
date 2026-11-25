@@ -22,6 +22,14 @@ def is_ai(worker: str) -> bool:
     return bool(MODEL.match(worker.strip()))
 
 
+def local(dt: datetime) -> datetime:
+    """시간대가 있으면 이 컴퓨터의 현지 시각으로, 없으면 그대로. 돌려주는 값은 시간대 없음."""
+    if dt.tzinfo is None:
+        return dt
+    x = dt.astimezone()
+    return datetime.combine(x.date(), x.time())
+
+
 @dataclass
 class Doc:
     """지식 문서 (노트 · 페이지)."""
@@ -102,12 +110,18 @@ class Project:
 
 @dataclass
 class Event:
-    """사건 하나: 시각 · 누가 · 무엇을 · 어디서 → 어디로 · 왜 (P10에서 채운다)."""
+    """사건 하나: 시각 · 무엇이 · 누가 · 어디서 → 어디로 · 왜.
+
+    `at`은 이 컴퓨터의 현지 시각(시간대 없음)으로 맞춘다. `exact`가 False면 날짜만 안다.
+    `refs`는 이 사건이 닿는 것들(부채 ref · 문서 ref · 할 일 ID · 개념 이름)이다.
+    """
 
     at: datetime
+    kind: str  # events.KINDS 중 하나
     who: str
     what: str
     src: str = ""
     dst: str = ""
     why: str = ""
-    concepts: list[str] = field(default_factory=list[str])
+    refs: list[str] = field(default_factory=list[str])
+    exact: bool = True

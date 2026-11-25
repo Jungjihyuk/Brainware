@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from brainware.adapters import lanternspec, notion, obsidian
-from brainware.core.model import Doc, Project
+from brainware.core.model import Doc, Event, Project
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 
@@ -50,3 +50,28 @@ def load_graph(home: Path) -> Graph:
     docs = load_docs(home)
     debts = [d for p in load_projects(home) for d in p.debts]
     return build_graph(build_concepts(docs, debts), docs, debts)
+
+
+def load_events(home: Path, graph: Graph) -> list[Event]:
+    """사건을 원천에서 다시 모은다: 할 일 · 막힌 것 · 물음 · 초안 · 노트가 생긴 때 · 복습 · 제안."""
+    from brainware import events as ev
+    from brainware.review import read_log
+
+    out: list[Event] = []
+    for root in registered_projects(home):
+        if not root.is_dir():
+            continue
+        p = read_project(root)
+        out += ev.from_project(p) + lanternspec.events(root, p)
+    # 노트가 생긴 때는 막힌 것과 닿은 노트 · 초안과 같은 제목의 노트만 본다 (전부 훑지 않는다)
+    titles = {e.what for e in out if e.kind == ev.DRAFTED}
+    near: set[str] = set()
+    for c in graph.concepts.values():
+        if any(m.kind == "debt" for m in c.members):
+            near |= {m.ref for m in c.members}
+            for m in c.members:
+                near |= set(ev.noted_docs(graph, m.ref))
+    docs = [d for r, d in graph.docs.items() if r in near or d.title in titles]
+    out += obsidian.born_events(home, [d for d in docs if d.source == obsidian.SOURCE])
+    out += ev.from_reviews(read_log(home)) + ev.from_own(home)
+    return out + ev.derive(out, graph)

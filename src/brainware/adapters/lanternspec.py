@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from brainware.core.model import Debt, Project
+from brainware.core.model import Debt, Event, Project
 from brainware.sources import lanternspec as ls
 from brainware.sources.obsidian import WIKILINK, WORD
 
@@ -55,3 +55,28 @@ def read_project(root: Path) -> Project:
         debts=[debt(raw.name, c) for c in raw.cards],
         tasks=list(raw.tasks),
     )
+
+
+def events(root: Path, project: Project) -> list[Event]:
+    """LanternSpec에서만 알 수 있는 사건: 카드의 '어디서 나왔나' 줄 · 노트 초안의 git 기록."""
+    from brainware.events import ASKED, DRAFT_GONE, DRAFTED, on_day
+
+    workers = {t.id: ", ".join(t.workers) for t in project.tasks if t.workers}
+    raw = ls.read_project(root)
+    out: list[Event] = []
+    for card in raw.cards:
+        ref = f"{project.name}:{card.id}"
+        for a in card.asks:
+            refs = [ref] + ([a.task] if a.task else [])
+            out.append(Event(on_day(a.on), ASKED, workers.get(a.task, "기록 없음"), a.text,
+                             why=a.task, refs=refs, exact=False))  # fmt: skip
+    names = {d.name: d.ref for d in project.debts}
+    for d in ls.draft_history(root):
+        task = ls.TASK_ID.search(d.subject)
+        who = workers.get(task.group(0), d.author) if task else d.author
+        kind = {"A": DRAFTED, "D": DRAFT_GONE}.get(d.change)
+        if kind is None:
+            continue
+        refs = [names[d.title]] if d.title in names else []
+        out.append(Event(d.at, kind, who, d.title, src=d.path, why=d.subject, refs=refs))
+    return out

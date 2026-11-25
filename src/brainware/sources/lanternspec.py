@@ -19,11 +19,12 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+import subprocess
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from brainware.core.model import Task, is_ai
+from brainware.core.model import Task, is_ai, local
 from brainware.sources.obsidian import WIKILINK, nfc, parse_frontmatter
 
 __all__ = ["DebtCard", "Project", "Task", "is_ai", "read_card", "read_project"]
@@ -34,6 +35,9 @@ TASK_FILES = ("할 일.md", "Tasks.md")
 WORKER_KEYS = ("한 사람", "by")
 EXPLAIN_HEADINGS = ("지금 이해한 것", "What I understand now")
 CONTEXT_HEADINGS = ("어디서 나왔나", "Where it came from")
+DRAFT_DIRS = ("📒 부채/노트 초안", "📒 Debt/Note drafts")
+ASK_LINE = re.compile(r"^\s*-\s+(\d{4}-\d{2}-\d{2})\b(.*)$")
+TASK_ID = re.compile(r"W-\d{3,}-T\d{2,}")
 
 TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] (W-\d{3,}-T\d{2,})\b\s*(.*)$")
 ATTR = re.compile(r"\[([^\[\]:]+?)::\s*([^\[\]]*?)\s*\]")
@@ -57,6 +61,27 @@ STATUS_ROLE = {
 
 
 @dataclass
+class Ask:
+    """부채 카드 '어디서 나왔나'의 한 줄: 언제 · 어느 할 일에서 · 무엇을 하다가 물었나."""
+
+    on: date
+    task: str  # W-NNN-TNN (없으면 작업 ID 또는 "")
+    text: str
+
+
+@dataclass
+class Draft:
+    """노트 초안 파일의 git 기록 한 건 (LanternSpec `/l-learn`이 프로젝트 안에 만든 초안)."""
+
+    at: datetime  # 커밋 시각 (현지 시각, 시간대 없음)
+    change: str  # "A" 생김 · "D" 프로젝트에서 빠짐 · "M" 고침
+    title: str
+    path: str  # 프로젝트 기준 상대 경로
+    author: str
+    subject: str
+
+
+@dataclass
 class DebtCard:
     id: str
     name: str
@@ -71,6 +96,7 @@ class DebtCard:
     text: str = ""  # 맥락 · 내 설명 (안내 · 빈칸 뺌) — 드문 말 근거에 쓴다
     created: date | None = None
     last_asked: date | None = None
+    asks: list[Ask] = field(default_factory=list["Ask"])  # '어디서 나왔나'의 줄마다 하나
 
 
 @dataclass
@@ -193,7 +219,79 @@ def read_card(path: Path) -> DebtCard:
         ),
         created=_date(fm.get("created")),
         last_asked=_date(fm.get("last_asked")),
+        asks=_asks(_section(body, CONTEXT_HEADINGS)),
     )
+
+
+def _asks(section: str) -> list[Ask]:
+    out: list[Ask] = []
+    for line in _kept(section):
+        m = ASK_LINE.match(line)
+        on = _date(m.group(1)) if m else None
+        if m is None or on is None:
+            continue
+        rest = WIKILINK.sub(lambda w: w.group(0).rsplit("|", 1)[-1].strip("[]"), m.group(2))
+        task = TASK_ID.search(rest)
+        work = WORK_ID.search(rest)
+        # "[[작업]] · W-005-T02: 무엇을 하다가" → 앞의 작업 · 할 일 표시는 떼고 본문만
+        head, sep, tail = rest.partition(" · ")
+        if sep and WORK_ID.search(head):
+            rest = tail
+        t = re.match(r"\s*W-\d{3,}-T\d{2,}\s*:\s*(.*)$", rest)
+        text = t.group(1) if t else rest
+        out.append(
+            Ask(on, task.group(0) if task else (work.group(0) if work else ""), text.strip())
+        )
+    return out
+
+
+def _git_env() -> dict[str, str]:
+    """git이 다른 저장소를 가리키게 하는 환경 값(GIT_DIR 등)은 넘기지 않는다."""
+    import os
+
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def draft_history(root: Path) -> list[Draft]:
+    """노트 초안 폴더의 git 기록 (읽기만: `git log`). git 저장소가 아니면 빈 목록."""
+    root = root.expanduser().resolve()
+    docs = docs_root(root)
+    out: list[Draft] = []
+    for d in DRAFT_DIRS:
+        folder = docs / d
+        rel = folder.relative_to(root).as_posix() if folder.is_relative_to(root) else ""
+        if not rel:
+            continue
+        try:
+            proc = subprocess.run(
+                ["git", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false",
+                 "-C", str(root), "log", "--no-ext-diff",
+                 "--format=%x1e%aI%x1f%an%x1f%s", "--name-status", "--", rel],
+                capture_output=True, text=True, timeout=20, check=False, env=_git_env(),
+            )  # fmt: skip
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if proc.returncode != 0:
+            continue
+        for block in reversed(proc.stdout.split("\x1e")):  # git log는 새것부터 → 옛것부터
+            lines = [ln for ln in block.splitlines() if ln.strip()]
+            if not lines:
+                continue
+            head = lines[0].split("\x1f")
+            if len(head) != 3:
+                continue
+            try:
+                at = local(datetime.fromisoformat(head[0]))
+            except ValueError:
+                continue
+            for ln in lines[1:]:
+                parts = ln.split("\t")
+                if len(parts) < 2 or not parts[1].endswith(".md"):
+                    continue
+                change, path = parts[0][:1], nfc(parts[-1])
+                title = Path(path).stem
+                out.append(Draft(at, change, title, path, head[1], head[2]))
+    return sorted(out, key=lambda x: x.at)
 
 
 def parse_tasks(text: str) -> list[Task]:
