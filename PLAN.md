@@ -287,7 +287,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-C4 | ⬜ | 🧑 설치 필요 |
 | AC-C5 | 🧑 | 로컬 화면에 지도 추가. 헤드리스 Chrome으로 지도 → 개념 → 질문 → 답 · 힌트 → 내 판정 → 기록까지 확인, 캡처 4장. Hide는 사람이 폴더 등록 (`trial/증거/AC-C5.md`) |
 | AC-C6 | 🧑 | 동시 쓰기 확인 끝(프로세스 6개가 섞여 써도 326줄 모두 온전), `log --by-surface`. C1~C5 사람 복습이 모이면 ✅ (`trial/증거/AC-C6.md`) |
-| AC-T1 | 🧑 | P7 시작(사전 지문 · 태그 `trial-1` · `trial/stock-journal` + `lantern install`) 후 **멈춤**: 설치된 LanternSpec 0.2.2에 지식 저장소 allow/deny가 없어 볼트를 연결하면 R1 위반. LanternSpec을 올릴지 사람이 정함 (`trial/증거/P7-시작.md`) |
+| AC-T1 | 🔄 | 사람 결정: 이 루프에서만 PATH로 LanternSpec 0.4.0. `/l-init` 끝(propose_only · allow/deny = R1, 범위 확인, 루프 AI의 볼트 Edit/Write 막음). 다음 /l-idea (`trial/증거/AC-T1.md`) |
 | AC-T2 | ⬜ | |
 | AC-T3 | ⬜ | |
 | AC-T4 | ⬜ | |
@@ -326,6 +326,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P1) | 동시 쓰기 시험(프로세스 6개, 섞여 쓴 비율 8할 넘음, 깨진 줄 0) · `brainware log --by-surface` | AC-C6 ⬜→🧑 (사람 복습 모이기) |
 | 2026-11-25 | 구현 | 8장 순서로는 AC-T1(시험 시작)이 다음이지만, 시험을 시작하면 R2로 이 폴더가 고정되므로 구현 모드 일인 Q2 · Q3을 먼저 함. 네트워크 · 실제 데이터를 막은 sandbox에서 pytest 179 passed. README 작성 | AC-Q2 ⬜→✅, AC-Q3 ⬜→✅ |
 | 2026-11-25 | 시험 (P7) | 사전 지문 · 태그 `trial-1` · `trial/stock-journal`(git init · lantern install). 설치된 LanternSpec 0.2.2에 지식 저장소 allow/deny가 없어 R1을 지킬 수 없음 → 지식 저장소 연결 전에 **멈춤** | AC-T1 ⬜→🧑 |
+| 2026-11-25 | 시험 (P7) | 사람이 PATH로 LanternSpec 0.4.0을 쓰게 함 → 다시 시작. `/l-init`: 지식 저장소 볼트 · propose_only · allow/deny를 R1과 같게, LanternSpec 걷기가 닫힌 폴더를 건너뜀을 코드 · 검색으로 확인. 두 `.claude/settings.json`에 볼트 Edit/Write 막음. 0.4.0에는 `task --by`도 있음 | AC-T1 🧑→🔄 |
 
 ### 🌅 아침 요약 (2026-11-25 04:55, 루프 멈춤)
 
