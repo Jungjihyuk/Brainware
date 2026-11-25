@@ -4,7 +4,7 @@ Obsidian · Notion 문서와 LanternSpec 기록을 **읽기만** 해서 뇌 지�
 MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 기록을 쓴다.
 
 > 무엇을 왜 만드는지: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md`
-> 만드는 순서와 수락 기준: [PLAN.md](PLAN.md)
+> 개발 문서(현재 상태 · 결정 기록 · 작업)는 LanternSpec 방식으로 `docs/`에 두며, 이 저장소에는 올리지 않는다
 
 ---
 
