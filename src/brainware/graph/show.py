@@ -86,3 +86,40 @@ def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]
         "areas": [{"name": k, "count": v} for k, v in areas.most_common(12)],
         "hubs": hubs,
     }
+
+
+NEAR_LIMIT = 12
+
+
+def neighborhood(graph: Graph, key: str, limit: int = NEAR_LIMIT) -> dict[str, object]:
+    """깊이 보기 지도 (P15): 개념 하나와 그 주변만 (뇌 전체는 그리지 않는다).
+
+    이름 · 근거 종류 · 세기 · 근거 글(한 줄씩)만 — 노트 본문은 없다 (정의서 7-8).
+    """
+    from brainware.graph.concepts import DEBT
+    from brainware.graph.edges import Kind
+
+    c = graph.concepts[key]
+    every = graph.neighbors(key)
+    near: list[dict[str, object]] = []
+    for e in every[:limit]:
+        o = graph.concepts[e.other(key)]
+        near.append(
+            {
+                "name": o.names[0],
+                "debt": any(m.kind == DEBT for m in o.members),
+                "doc": o.has_doc,
+                "kinds": [k.icon for k in Kind if k in e.kinds],  # 선언 순서로 (늘 같은 순서)
+                "strength": e.strength,
+                "strong": e.strong,
+                "guess": e.guess,
+                "why": [line if len(line) <= 90 else line[:89] + "…" for line in e.lines()],
+            }
+        )
+    return {
+        "center": c.names[0],
+        "debt": any(m.kind == DEBT for m in c.members),
+        "doc": c.has_doc,
+        "total": len(every),
+        "near": near,
+    }

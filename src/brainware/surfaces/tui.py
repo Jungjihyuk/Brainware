@@ -300,6 +300,13 @@ class BrainwareTUI(App[None]):
             if who:
                 t.append(f"  · {who}", style="dim")
             t.append("\n")
+        near = cast("list[dict[str, Any]]", (b.maps.get(self.selected) or {}).get("near", []))
+        if near:
+            t.append("\n이어진 것 (주변 지도)\n", style="bold")
+            for x in near[:6]:
+                strong = " 💪" if x.get("strong") else ""
+                kinds = "".join(str(k) for k in x.get("kinds", []))
+                t.append(f"  {kinds} {x.get('name')}{strong}\n")
         trail.update(t)
 
     # ---- 고르기 · 복습 ----

@@ -48,6 +48,11 @@ def test_board_and_review_in_terminal(home: Path, tmp_path: Path) -> None:
             walk = _text(app, "#walk")
             assert app.board.pace.walk.label in walk and "진행" in walk and "이해" in walk
             assert "생김" in _text(app, "#trail")  # 고른 막힌 것의 지나온 길
+            app.selected = "Structured Output"  # 같은 작업의 Prompt Template과 🛠로 이어져 있다
+            app._draw_trail()  # pyright: ignore[reportPrivateUsage]
+            await pilot.pause()
+            trail = _text(app, "#trail")
+            assert "이어진 것 (주변 지도)" in trail and "Prompt Template" in trail
             assert "생긴 지 7일 안에 확인" in _text(app, "#dl")
             # 오늘 목록에서 다른 것을 고르면 지나온 길이 그 개념으로
             first = app.selected

@@ -411,6 +411,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P13) | 지나온 길을 `show` · MCP `show_concept` · 로컬 `/api/concept` · 상황판(막힌 것 고르기 + 가로 타임라인, 오늘 · 흐름도에서 누르면 바뀜)에 붙임. `Board.timelines` · `to_dict()["timelines"]`. dev-review 지적 반영: 사건 글이 화면에 나가므로 `concept_text`에서 토큰 가림(로컬 `/api/concept`가 빠져 있었음, AC-S6), MCP 그래프 한 번만 읽기, 타임라인 없는 오늘 항목은 누를 수 없게, 범례 ● · ◌와 점 모양 맞춤, README · 도움말. 234 passed | AC-E1 🔄→🧑 (복습 1회 뒤) |
 | 2026-11-25 | 구현 (P14) | `links/`(초안 ↔ 문서: 내용 해시 · 제목, 아직 안 이어진 것만 제안, 승인 · 거절은 `links.jsonl`), 초안 판 해시(지금 파일 + git 기록), 문서 sha256은 색인에서. 승인한 연결 → 🔗 · 📝 · 👍. 상황판 💡, `brainware link`, MCP `today(link_yes/no)`. dev-review(진행) 반영: 승인 되돌리기 `--undo`, 제목 일치 길 지움(이미 한 점), 💡는 지금 프로젝트만 · ⏳를 가리지 않음, NFD 시험. 240 passed | AC-E2 ⬜→🧑 |
 | 2026-11-25 | 구현 (P12 덧: TUI) | 사람: 일반 터미널에서도 devserver-mcp처럼 칸 나뉜 화면을 기대 → Claude Code 대화창은 MCP 결과를 글로만 그리므로(Claude Code의 plan 화면 등은 Claude Code 자체 TUI, MCP Apps는 GUI 앱용) 별도 프로그램 `brainware tui`(Textual)를 만듦: 같은 상황판 데이터, 저절로 다시 그림, ↑↓ 고르기 · `v` 복습(내 판정 · 채점 대기). 의존성 textual 추가. 242 passed | AC-D1 진전 |
+| 2026-11-25 | 구현 (P15) | 주변 지도: `neighborhood`(개념 하나 + 이어진 것 ≤12, 이름 · 근거만), 상황판 칸(가운데 = 고른 막힌 것, 근거별 선 모양, 마우스 · 글로 근거), TUI "이어진 것". `Board.maps`. 프로젝트 주변 지도는 P12 **이해 흐름도**(프로젝트 → 작업 → 막힌 것 → 노트)가 맡아 따로 만들지 않음. dev-review 반영: 점선은 추정일 때만 · 🌀 함께 틀림은 점점선, 근거 아이콘 순서 고정, 이웃 이름 · 12개 자르기 · 이웃 0 · 토큰 가림 시험. 245 passed (`trial/증거/P15.md`) | — |
 
 ---
 

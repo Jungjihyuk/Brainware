@@ -102,7 +102,21 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     sugs = [x for x in suggestions(home, graph) if x.debt_ref in mine]
     b = board(current, graph, reviews, gaps, today, defers(home), sugs)
     b.timelines = timelines(home, graph, [d.ref for d in current.debts])
+    b.maps = maps(graph, [d.ref for d in current.debts])
     return b, list(gaps)
+
+
+def maps(graph: Graph, refs: list[str]) -> dict[str, dict[str, object]]:
+    """막힌 것마다 주변 지도 (P15). 열쇠는 막힌 것의 이름."""
+    from brainware.graph.show import neighborhood
+
+    out: dict[str, dict[str, object]] = {}
+    for ref in refs:
+        key = graph.doc_concept.get(ref)
+        debt = graph.debts.get(ref)
+        if key is not None and debt is not None:
+            out.setdefault(debt.name, neighborhood(graph, key))
+    return out
 
 
 def suggestions(home: Path, graph: Graph) -> list[Suggestion]:

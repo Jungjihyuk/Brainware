@@ -113,8 +113,10 @@ class Board:
     works: list[WorkView] = field(default_factory=list[WorkView])
     today_date: date | None = None
     timelines: dict[str, list[Event]] = field(default_factory=dict[str, list[Event]])
-    suggestions: list[Suggestion] = field(default_factory=list["Suggestion"])  # 💡 연결 제안 (P14)
     # 막힌 것 이름 → 지나온 길 (P13, 그리는 쪽이 채운다)
+    suggestions: list[Suggestion] = field(default_factory=list["Suggestion"])  # 💡 연결 제안 (P14)
+    maps: dict[str, dict[str, object]] = field(default_factory=dict[str, dict[str, object]])
+    # 막힌 것 이름 → 주변 지도 (P15, 그리는 쪽이 채운다)
 
 
 # --- 무엇이 무엇을 쓰나 ---------------------------------------------------------
@@ -495,6 +497,7 @@ def to_dict(b: Board) -> dict[str, object]:
             for w in b.works
         ],
         "timelines": {name: [_event(e) for e in line] for name, line in b.timelines.items()},
+        "maps": b.maps,
         "suggestions": [
             {
                 "id": x.id,

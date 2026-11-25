@@ -269,3 +269,78 @@ def test_trail_text_is_redacted(home: Path, tmp_path: Path) -> None:
     Secret(token)
     text = board.concept_text(home, "Checkpoint")
     assert "지나온 길" in text and token not in text and "설정하다가" in text
+
+
+# --- P15 주변 지도 ----------------------------------------------------------------
+
+
+def test_near_map_is_only_the_neighborhood(home: Path) -> None:
+    from brainware.adapters import load_graph
+    from brainware.graph.show import NEAR_LIMIT, find, neighborhood
+
+    g = load_graph(home)
+    c, _ = find(g, "Checkpoint")
+    assert c is not None
+    m = neighborhood(g, c.key)
+    near: list[dict[str, Any]] = m["near"]  # type: ignore[assignment]
+    assert m["center"] == "Checkpoint" and len(near) <= NEAR_LIMIT
+    assert len(near) == min(m["total"], NEAR_LIMIT)  # type: ignore[call-overload]
+    for x in near:
+        assert set(x) == {"name", "debt", "doc", "kinds", "strength", "strong", "guess", "why"}
+        assert x["kinds"] and all(len(w) <= 90 for w in x["why"])
+    b, _ = board.load(home, TODAY)
+    assert b is not None and "Checkpoint" in b.maps
+    d = pace.to_dict(b)
+    assert "Checkpoint" in d["maps"]  # type: ignore[operator]
+    html = board.html(b)
+    assert "nearMap" in html and "주변 지도" in html
+    assert find_leaks(json.dumps(d["maps"], ensure_ascii=False)) == []
+
+
+def _docs_graph() -> Any:
+    from brainware.core.model import Doc
+    from brainware.graph.concepts import build_concepts
+    from brainware.graph.edges import build_graph
+
+    docs = [Doc(ref="A.md", title="A", source="노트", area="n", tags=["t"],
+                links=[f"B{i}" for i in range(15)])]  # fmt: skip
+    docs += [Doc(ref=f"B{i}.md", title=f"B{i}", source="노트", area="n") for i in range(15)]
+    docs[1].tags = ["t"]  # B0은 A와 🔗 + 🗂 (같은 태그)
+    docs.append(Doc(ref="Z.md", title="Z", source="노트", area="n"))  # 아무와도 안 이어짐
+    return build_graph(build_concepts(docs), docs)
+
+
+def test_near_map_exact_neighbors_limit_and_order() -> None:
+    from brainware.graph.show import NEAR_LIMIT, find, neighborhood
+
+    g = _docs_graph()
+    a, _ = find(g, "A")
+    assert a is not None
+    m = neighborhood(g, a.key)
+    near: list[dict[str, Any]] = m["near"]  # type: ignore[assignment]
+    names = [x["name"] for x in near]
+    assert m["total"] == 15 and len(near) == NEAR_LIMIT  # 12에서 자른다
+    assert names[0] == "B0" and set(names) <= {f"B{i}" for i in range(15)}  # 강한 연결이 먼저
+    assert "Z" not in names
+    assert near[0]["kinds"] == ["🔗", "🗂"] and near[0]["strong"]  # 늘 선언 순서
+    z, _ = find(g, "Z")
+    assert z is not None and neighborhood(g, z.key)["near"] == []  # 이웃 0개
+
+
+def test_near_map_data_is_redacted(tmp_path: Path) -> None:
+    token = "ntn_FAKE_TOKEN_near_9f8e7d6c"
+    root = tmp_path / "vault"
+    (root / "2. Study").mkdir(parents=True)
+    (root / "2. Study" / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
+    (root / "2. Study" / f"{token}.md").write_text("[[Checkpoint]]\n", encoding="utf-8")
+    proj = make_project(tmp_path / "proj")
+    h = tmp_path / "home"
+    index.build(h, VaultConfig(root), (root,))
+    (h / "config.toml").write_text(
+        f'[vault]\npath = "{root}"\n\n[projects]\npaths = ["{proj}"]\n', encoding="utf-8"
+    )
+    Secret(token)
+    b, _ = board.load(h, TODAY)
+    assert b is not None
+    assert any(token in str(x) for x in b.maps.get("Checkpoint", {}).get("near", []))  # type: ignore[union-attr]
+    assert token not in board.data_json(b)
