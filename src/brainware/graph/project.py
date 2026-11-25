@@ -40,6 +40,33 @@ def _names(card: Debt) -> set[str]:
     return {concept_key(n) for n in [card.name, *card.aliases]}
 
 
+def remembered_on(debt: Debt, reviews: list[Review], until: date | None = None) -> date | None:
+    """🔁 기억함에 닿은 날 (정의서 6장 "시간이 지난 뒤 노트를 안 보고 답했다"). 없으면 None.
+
+    기억함 = 막힌 것이 **생긴 다음 날 이후**에 본 복습 중 **가장 최근 것**이 힌트 없이 맞음.
+    돌려주는 날은 그 맞힘이 끊기지 않고 이어진 첫 날이다. 뒤에 틀리면 다시 None (잊었다).
+    `until`을 주면 그날까지의 복습만 본다. 생긴 날을 모르면 어느 날의 복습이든 센다.
+    """
+    keys = _names(debt)
+    born = debt.created
+    rs = sorted(
+        (r for r in reviews if concept_key(r.concept) in keys and (until is None or r.on <= until)),
+        key=lambda r: r.on,
+    )
+
+    def good(r: Review) -> bool:
+        return r.correct and not r.hint_used and (born is None or r.on > born)
+
+    if not rs or not good(rs[-1]):
+        return None
+    start = rs[-1].on
+    for r in reversed(rs):
+        if not good(r):
+            break
+        start = r.on
+    return start
+
+
 def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[ConceptView]:
     note_of: dict[str, str] = {}
     for c in graph.concepts.values():
@@ -69,7 +96,7 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
             why = "사람이 직접 한 할 일: " + ", ".join(
                 f"{t.id}({', '.join(t.workers)})" for t in human
             )
-        elif rev and rev.correct and not rev.hint_used:
+        elif rev and remembered_on(card, reviews) is not None:
             stage, group = "🔁 기억함", "아는 것"
             why = f"{rev.on.isoformat()} 복습을 힌트 없이 맞혔다"
         elif card.status == "practicing":

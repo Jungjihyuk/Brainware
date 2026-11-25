@@ -106,6 +106,7 @@ class Project:
     source: str
     debts: list[Debt] = field(default_factory=list[Debt])
     tasks: list[Task] = field(default_factory=list[Task])
+    works: dict[str, str] = field(default_factory=dict[str, str])  # 작업 ID → 제목
 
 
 @dataclass

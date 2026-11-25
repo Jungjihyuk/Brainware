@@ -166,8 +166,9 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
         by_concept[_k(u.concept)].append(u)
     for us in by_concept.values():
         if us and all(u.worker != "human" for u in us):
-            tasks = ", ".join(sorted({u.task for u in us}))
-            gaps.append(Gap(Mark.AI_ONLY, show(us[0].concept), f"{tasks}에서 AI만 했다"))
+            ids = sorted({u.task for u in us})
+            tasks = ", ".join(ids[:2]) + (f" 외 {len(ids) - 2}개" if len(ids) > 2 else "")
+            gaps.append(Gap(Mark.AI_ONLY, show(us[0].concept), f"할 일 {tasks}에서 AI만 했다"))
 
     # 🏝 외딴 문서
     linked: set[str] = set()

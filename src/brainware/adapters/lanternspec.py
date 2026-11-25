@@ -54,6 +54,7 @@ def read_project(root: Path) -> Project:
         source=SOURCE,
         debts=[debt(raw.name, c) for c in raw.cards],
         tasks=list(raw.tasks),
+        works=dict(raw.works),
     )
 
 

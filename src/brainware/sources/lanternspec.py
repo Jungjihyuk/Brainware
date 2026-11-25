@@ -105,6 +105,7 @@ class Project:
     name: str
     cards: list[DebtCard]
     tasks: list[Task]
+    works: dict[str, str] = field(default_factory=dict[str, str])  # W-NNN → 제목 (폴더 이름)
 
 
 def docs_root(root: Path) -> Path:
@@ -345,6 +346,7 @@ def read_project(root: Path) -> Project:
         if folder.is_dir():
             cards += [read_card(p) for p in sorted(folder.glob("D-*.md"))]
     tasks: list[Task] = []
+    works: dict[str, str] = {}
     for d in WORK_DIRS:
         folder = docs / d
         if not folder.is_dir():
@@ -352,4 +354,7 @@ def read_project(root: Path) -> Project:
         for name in TASK_FILES:
             for p in sorted(folder.glob(f"*/{name}")) + sorted(folder.glob(f"*/*/{name}")):
                 tasks += parse_tasks(p.read_text(encoding="utf-8"))
-    return Project(root=root, name=root.name, cards=cards, tasks=tasks)
+                m = re.match(r"^(W-\d{3,})\s+(.+)$", nfc(p.parent.name))
+                if m:
+                    works.setdefault(m.group(1), m.group(2).strip())
+    return Project(root=root, name=root.name, cards=cards, tasks=tasks, works=works)
