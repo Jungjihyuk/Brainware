@@ -3,7 +3,7 @@
 | 도구 | 하는 일 |
 |---|---|
 | `show_map` | 지도 요약 (분야 · 연결이 많은 개념). 화면이 되는 앱에는 `ui://brainware/map.html` |
-| `what_to_grow` | 상황판 (지금 · 따라가나 · 오늘 · 언제까지) · 미룸. 화면 `ui://…/board.html` |
+| `today` | 상황판 (지금 · 따라가나 · 오늘 · 언제까지) · 미룸. 화면 `ui://…/board.html` |
 | `show_concept` | 개념 하나: 문서 · 이어진 것과 근거 · 복습 기록 |
 | `start_question` | 질문과 채점 기준을 **답하기 전에** 고정 |
 | `record_answer` | 답 · 힌트 · 판정 기록. 채점 대기인 내 판정을 AI가 채점할 때도 이것 |
@@ -36,7 +36,7 @@ from brainware.surfaces import board
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"
 BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠
-TOOL_NAMES = ("show_map", "what_to_grow", "show_concept", "start_question", "record_answer")
+TOOL_NAMES = ("show_map", "today", "show_concept", "start_question", "record_answer")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
 뇌 지도 · 부족한 곳 · 복습을 돕는다. 노트를 고치지 않는다.
@@ -114,7 +114,8 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @apps.tool(
         resource_uri=BOARD_URI,
-        name="what_to_grow",
+        name="today",
+        title="오늘 상황판",
         description=(
             "상황판: 지금 프로젝트 · 따라가고 있나(🤝 나란히 · 🐢 뒤처짐 · 🛑 멈추고 복습) · "
             "오늘 할 것 최대 3개 · 언제까지(마감과 이유) · 앞으로 막힐 곳. "
@@ -122,7 +123,7 @@ def build_server(home: Path | None = None) -> MCPServer:
             "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다."
         ),
     )
-    def what_to_grow(
+    def today_tool(
         defer_concept: str = "",
         defer_why: str = "",
         defer_until: str = "",
@@ -263,10 +264,14 @@ def build_server(home: Path | None = None) -> MCPServer:
     )
     def today_prompt() -> str:
         return (
-            "Brainware의 what_to_grow 도구를 불러 상황판을 받은 뒤, 결과 글을 고치지 말고 그대로 "
-            "보여 줘. 이 화면에 상황판 그림이 뜨지 않는 환경(터미널 등)이면, 결과 끝의 "
-            "'그림 상황판 파일'을 옆에 열어 줘: ADE의 브라우저 탭을 여는 명령이 있으면 그것으로 "
-            "(예: Hide는 `hide browser open <경로>`), 없으면 기본 브라우저로(macOS `open <경로>`). "
+            "Brainware의 today 도구를 불러 상황판을 받아.\n"
+            "- 화면에 상황판 그림(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
+            "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '그림 상황판 파일'을 옆에 열어 줘 — "
+            "ADE의 브라우저 탭을 여는 명령이 있으면 그것으로"
+            "(예: Hide는 `hide browser open <경로>`), "
+            "없으면 기본 브라우저로(macOS `open <경로>`). 열었으면 글 상황판을 다시 쓰지 말고 "
+            "판정 한 줄(예: 🐢 이해가 뒤처지는 중 — 이유)과 '오늘' 첫 항목만 말해. "
+            "열지 못했을 때만 결과 글을 고치지 말고 그대로 보여 줘.\n"
             "그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
         )
 
@@ -286,7 +291,7 @@ def build_server(home: Path | None = None) -> MCPServer:
     def defer_prompt(concept: str, why: str, until: str = "") -> str:
         when = f", defer_until={until}" if until.strip() else ""
         return (
-            f"Brainware의 what_to_grow를 defer_concept={concept}, defer_why={why}{when}로 불러 "
+            f"Brainware의 today를 defer_concept={concept}, defer_why={why}{when}로 불러 "
             "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
         )
 

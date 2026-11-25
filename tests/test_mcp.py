@@ -87,7 +87,7 @@ def test_review_done_with_text_only(home: Path) -> None:
     """화면 없이: 오늘 할 것 → 개념 보기 → 질문 고정 → 답 기록 → 다시 오늘 할 것."""
 
     async def body(c: Any) -> list[str]:
-        out = [text(await c.call_tool("what_to_grow", {}))]
+        out = [text(await c.call_tool("today", {}))]
         out.append(text(await c.call_tool("show_concept", {"name": "Checkpoint"})))
         q = text(await c.call_tool("start_question", {"concept": "Checkpoint"}))
         out.append(q)
@@ -107,7 +107,7 @@ def test_review_done_with_text_only(home: Path) -> None:
                 )  # fmt: skip
             )
         )
-        out.append(text(await c.call_tool("what_to_grow", {})))
+        out.append(text(await c.call_tool("today", {})))
         out.append(text(await c.call_tool("show_concept", {"name": "Checkpoint"})))
         return out
 
@@ -178,7 +178,7 @@ def test_no_denied_and_no_token_in_responses(home: Path) -> None:
 
     async def body(c: Any) -> str:
         parts = [text(await c.call_tool("show_map", {}))]
-        parts.append(text(await c.call_tool("what_to_grow", {})))
+        parts.append(text(await c.call_tool("today", {})))
         for n in ("Checkpoint", "State", "MOC", "Secret"):
             parts.append(text(await c.call_tool("show_concept", {"name": n})))
         parts.append(text(await c.call_tool("start_question", {"concept": "State"})))

@@ -3,7 +3,7 @@
 - 글과 그림용 데이터에 네 가지(지금 · 따라가나 · 오늘 ≤3 · 언제까지)가 같은 내용으로
 - `board.html`은 기록 폴더에만, 바깥 스크립트 · 글꼴 없음, 데이터가 스크립트를 끊지 않음,
   토큰 · 닫힌 범위 없음
-- MCP `what_to_grow`는 글 + `structuredContent.board`, `_meta.ui.resourceUri` = 상황판,
+- MCP `today`는 글 + `structuredContent.board`, `_meta.ui.resourceUri` = 상황판,
   도구는 다섯 개
 - 미룸(이유): 판정은 그대로, 그날까지 오늘 목록에서만 빠지고 마감 옆에 이유가 보인다
 - 가짜 어댑터(마크다운 할 일 목록)만으로 상황판이 돈다 (AC-A1)
@@ -137,16 +137,16 @@ def _run(home: Path, body: Any) -> Any:
     return asyncio.run(go())
 
 
-def test_mcp_what_to_grow_carries_board(home: Path) -> None:
+def test_mcp_today_carries_board(home: Path) -> None:
     async def body(c: Any) -> tuple[Any, Any, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
-        res = await c.call_tool("what_to_grow", {})
+        res = await c.call_tool("today", {})
         ui = await c.read_resource(BOARD_URI)
         return tools, res, ui
 
     tools, res, ui = _run(home, body)
     assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) <= 5
-    meta: dict[str, Any] = dict(tools["what_to_grow"].meta or {})
+    meta: dict[str, Any] = dict(tools["today"].meta or {})
     ui_meta: dict[str, Any] = meta.get("ui") or {}
     assert ui_meta.get("resourceUri") == BOARD_URI
     text = "\n".join(getattr(x, "text", "") for x in res.content)
@@ -165,7 +165,7 @@ def test_mcp_what_to_grow_carries_board(home: Path) -> None:
 def test_mcp_defer(home: Path) -> None:
     async def body(c: Any) -> Any:
         return await c.call_tool(
-            "what_to_grow", {"defer_concept": "Checkpoint", "defer_why": "오늘은 회의"}
+            "today", {"defer_concept": "Checkpoint", "defer_why": "오늘은 회의"}
         )
 
     res = _run(home, body)
@@ -197,7 +197,7 @@ def test_prompts_are_slash_commands(home: Path) -> None:
     names, got, tools = _run(home, body)
     assert set(names) == {"today", "review", "defer"} and tools <= 5
     msg = got.messages[0].content
-    assert "what_to_grow" in getattr(msg, "text", "")
+    assert "today" in getattr(msg, "text", "")
 
 
 def test_apps_host_gets_structured_and_no_repeat(
@@ -212,7 +212,7 @@ def test_apps_host_gets_structured_and_no_repeat(
     monkeypatch.setattr(mcp_server, "client_supports_apps", always)
 
     async def body(c: Any) -> Any:
-        return await c.call_tool("what_to_grow", {})
+        return await c.call_tool("today", {})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)

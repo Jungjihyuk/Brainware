@@ -69,7 +69,7 @@ uv run brainware show "Checkpoint"
 ## 세 앱에 연결하기 (MCP)
 
 MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
-`show_map` · `what_to_grow` · `show_concept` · `start_question` · `record_answer`.
+`show_map` · `today` · `show_concept` · `start_question` · `record_answer`.
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
 ### 1. Claude Code
@@ -122,7 +122,7 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 첫 화면은 상황판, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
 
 ### 상황판 (서버 없이)
-`brainware today` · MCP `what_to_grow`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `what_to_grow`를 부르면 같은 상황판이 채팅 안에 뜬다.
+`brainware today` · MCP `today`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `today`를 부르면 같은 상황판이 채팅 안에 뜬다.
 
 | 칸 | 보이는 것 |
 |---|---|
@@ -134,7 +134,7 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 
 할 일이 끝날 때 한 줄만 보려면 `brainware today --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
 
-미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `what_to_grow`의 `defer_concept` · `defer_why`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
+미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `today`의 `defer_concept` · `defer_why`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
 
 ---
 
