@@ -11,7 +11,8 @@
 | 언제까지 | 기한과 이유, 💡 연결 제안 |
 
 키: ↑↓ · Enter 고르기 · `v` 복습 · `r` 새로 고침 · `q` 끝. 기록(`~/.brainware`)이나 등록한
-프로젝트 문서가 바뀌면 저절로 다시 그린다. 복습은 AI가 없으니 "내 판정"으로 남고 채점 대기가 된다.
+프로젝트 문서가 바뀌면 저절로 다시 그린다. 복습은 AI가 없으니 "내 판정"으로 남고 채점 대기가 된다
+(노트의 그 절을 보며 말한 항목에 표시하면 판정이 정해진다).
 """
 
 from __future__ import annotations
@@ -23,10 +24,11 @@ from typing import Any, ClassVar, cast
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
+    Checkbox,
     Footer,
     Header,
     Input,
@@ -38,7 +40,9 @@ from textual.widgets import (
 )
 
 from brainware import review
+from brainware.core.model import Section
 from brainware.pace import Board
+from brainware.secret import redact
 from brainware.surfaces import board as boards
 
 WATCH_SECONDS = 3.0
@@ -65,84 +69,175 @@ def _signature(home: Path) -> tuple[float, ...]:
     return (max(times, default=0.0), float(len(times)))
 
 
+class Said(Checkbox):
+    """고르지 않은 칸은 비어 보이고, 고르면 ✓."""
+
+    BUTTON_INNER = "✓"
+
+
 class ReviewScreen(ModalScreen[str]):
-    """복습 한 번: 질문(먼저 고정) → 답 → 힌트(채점 기준 한 줄씩) → 기준 보기 → 내 판정."""
+    """복습 한 번: 질문(먼저 고정) → 답 또는 모르겠어요 → 노트와 견주어 항목마다 표시 → 판정 저장.
+
+    판정은 단추로 고르지 않고 "말했다"고 표시한 항목 수로 정한다 (전부 · 일부 · 없음).
+    """
 
     BINDINGS: ClassVar[list[Binding | tuple[str, str] | tuple[str, str, str]]] = [
         Binding("escape", "dismiss('')", "닫기"),
     ]
-    DEFAULT_CSS = """
-    ReviewScreen { align: center middle; }
-    #card { width: 84; max-width: 95%; height: auto; border: round $accent; padding: 1 2;
-            background: $surface; }
-    #card Label { width: 100%; }
-    #rubric { color: $text-muted; margin: 1 0; }
-    .row { height: auto; margin-top: 1; }
-    .row Button { margin-right: 1; }
-    """
 
-    def __init__(self, home: Path, q: dict[str, Any], roots: tuple[Path, ...]) -> None:
+    def __init__(
+        self,
+        home: Path,
+        q: dict[str, Any],
+        roots: tuple[Path, ...],
+        sections: list[Section] | None = None,
+    ) -> None:
         super().__init__()
         self.home, self.q, self.roots = home, q, roots
+        self.sections = sections or []
+        self.answer = ""
         self.hints: list[str] = []
-        self.answered = False
+        self.recorded = False
 
     def compose(self) -> ComposeResult:
         with Vertical(id="card"):
-            yield Label(Text(f"🎯 {self.q['concept']}", style="bold"))
-            yield Label(self.q["question"])
-            yield Input(placeholder="노트를 보지 않고 답을 적고 Enter", id="answer")
-            yield Static("", id="rubric")
+            with VerticalScroll(id="body", can_focus=False):
+                yield Label(Text(redact(f"🎯 {self.q['concept']}"), style="bold"))
+                yield Label(Text(redact(str(self.q["question"]))))
+                yield Input(placeholder="노트를 보지 않고 답을 적고 Enter", id="answer")
+                yield Label("", id="say")
+                with VerticalScroll(id="note"):
+                    yield Static("", id="note_text")
+                with Vertical(id="checks"):
+                    for i, r in enumerate(self.q["rubric"]):
+                        yield Said(Text(redact(f"말했다: {r}")), id=f"c{i}", compact=True)
             with Horizontal(classes="row", id="ask"):
+                yield Button("답 제출", id="submit", variant="primary")
                 yield Button("힌트", id="hint")
-                yield Button("답 제출 · 기준 보기", id="submit", variant="primary")
-            with Horizontal(classes="row", id="judge"):
-                yield Button("맞음", id="correct", variant="success")
-                yield Button("일부", id="partial", variant="warning")
-                yield Button("틀림", id="wrong", variant="error")
+                yield Button("모르겠어요", id="dunno")
+            with Horizontal(classes="row", id="done"):
+                yield Button("판정 저장", id="save", variant="primary")
 
     def on_mount(self) -> None:
-        self.query_one("#judge").display = False
+        for wid in ("#note", "#checks", "#done"):
+            self.query_one(wid).display = False
+        self._fit()
         self.query_one("#answer", Input).focus()
 
-    def _show_rubric(self, items: list[str], title: str) -> None:
-        body = "\n".join(f"  {i}. {r}" for i, r in enumerate(items, 1))
-        self.query_one("#rubric", Static).update(f"{title}\n{body}")
+    def on_resize(self) -> None:
+        self._fit()
+
+    def _fit(self) -> None:
+        """단추 줄은 늘 화면 안에: 내용이 길면 그 위만 스크롤한다 (F-003)."""
+        h = self.screen.size.height
+        self.query_one("#body").styles.max_height = max(4, h - 10)
+        self.query_one("#note").styles.max_height = max(3, min(12, h - 18))
 
     def on_input_submitted(self, _: Input.Submitted) -> None:
         self._submit()
 
-    def _submit(self) -> None:
-        self.answered = True
-        self._show_rubric(self.q["rubric"], "채점 기준 (스스로 판정)")
-        self.query_one("#ask").display = False
-        self.query_one("#judge").display = True
-        self.query_one("#correct", Button).focus()
+    def _say(self, msg: str) -> None:
+        self.query_one("#say", Label).update(Text(msg))
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        bid = event.button.id or ""
-        if bid == "hint":
-            rubric: list[str] = self.q["rubric"]
-            if len(self.hints) < len(rubric):
-                self.hints.append(rubric[len(self.hints)])
-            self._show_rubric(self.hints, f"힌트 {len(self.hints)}/{len(rubric)}")
-        elif bid == "submit":
-            self._submit()
-        elif bid in review.RESULTS:
-            answer = self.query_one("#answer", Input).value
-            v = review.record_answer(
-                self.home, self.q["id"], answer, bid, hints=self.hints, judged_by="self",
+    def _show_note(self) -> None:
+        t = Text()
+        for s in self.sections:
+            t.append(f"📄 {s.doc} › {s.heading}\n", style="bold")
+            t.append(s.text + "\n\n")
+        self.query_one("#note_text", Static).update(
+            t if self.sections else "정리한 노트가 없습니다"
+        )
+        self.query_one("#note").display = True
+        self.query_one("#ask").display = False
+        self.query_one("#done").display = True
+
+    def _submit(self) -> None:
+        answer = self.query_one("#answer", Input).value.strip()
+        if self.answer:
+            return
+        if not answer:
+            self._say("답이 비어 있습니다. 모르면 「모르겠어요」를 누르세요.")
+            return
+        self.answer = answer
+        self.query_one("#answer").display = False
+        self._say(f"내 답: {answer}\n노트와 견주어 말한 것에 표시하세요.")
+        self._show_note()
+        self.query_one("#checks").display = True
+        self.query_one("#c0", Checkbox).focus()
+
+    def _record(self, answer: str, result: str) -> dict[str, Any] | None:
+        """판정을 한 번만 남긴다 (두 번 눌러도 한 번)."""
+        if self.recorded:
+            return None
+        self.recorded = True
+        try:
+            return review.record_answer(
+                self.home, self.q["id"], answer, result, hints=self.hints, judged_by="self",
                 surface="tui", knowledge_roots=self.roots,
             )  # fmt: skip
-            self.dismiss(
-                f"🧑 내 판정 {review.RESULT_KO[bid]} · 다음 {v['next_due']} · AI 채점 대기"
-            )
+        except review.ReviewError as e:
+            self._say(str(e))
+            return None
+
+    def _dunno(self) -> None:
+        if self.answer:
+            return
+        self.answer = review.DONT_KNOW
+        v = self._record(review.DONT_KNOW, "wrong")
+        self.query_one("#answer").display = False
+        if v is not None:
+            self._say(f"노트를 읽어 두세요. 다음 복습은 {v['next_due']}입니다.")
+        self._show_note()
+        self.query_one("#save", Button).label = "닫기"
+        self.query_one("#save", Button).focus()
+
+    def _save(self) -> None:
+        if self.answer == review.DONT_KNOW:
+            self.dismiss("모르겠어요로 기록했습니다")
+            return
+        if self.recorded:
+            return
+        boxes = list(self.query(Checkbox))
+        result = review.verdict_from_checks(sum(b.value for b in boxes), len(boxes))
+        v = self._record(self.answer, result)
+        if v is not None:
+            self.dismiss(f"🧑 내 판정 {review.RESULT_KO[v['result']]} · 다음 복습 {v['next_due']}")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        match event.button.id:
+            case "submit":
+                self._submit()
+            case "hint":
+                got = review.next_hint(self.sections, self.hints)
+                self._say(f"💡 {got}" if got else "힌트가 더 없습니다")
+            case "dunno":
+                self._dunno()
+            case "save":
+                self._save()
+            case _:
+                pass
 
 
 class BrainwareTUI(App[None]):
     TITLE = "Brainware"
     CSS = """
-    Screen { layout: grid; grid-size: 2 3; grid-rows: 9 1fr 9; grid-columns: 1fr 1fr; }
+    #board { layout: grid; grid-size: 2 3; grid-rows: 9 1fr 9; grid-columns: 1fr 1fr; }
+    ReviewScreen { align: center middle; }
+    ReviewScreen #card { width: 88; max-width: 96%; height: auto; max-height: 96%;
+                         border: round $accent; padding: 1 2; background: $surface; }
+    ReviewScreen #body { height: auto; }
+    ReviewScreen #card Label { width: 100%; height: auto; }
+    ReviewScreen #answer { height: 3; margin-top: 1; }
+    ReviewScreen #note { height: auto; max-height: 12; margin-top: 1; padding: 0 1;
+                         border-left: thick $panel-lighten-2; }
+    ReviewScreen #note_text { height: auto; }
+    ReviewScreen #checks { height: auto; margin-top: 1; }
+    Said > .toggle--button { color: $panel; background: $panel; }
+    Said:focus > .toggle--button { color: $panel; background: $panel; }
+    Said.-on > .toggle--button { color: $text; background: $success; }
+    Said.-on:focus > .toggle--button { color: $text; background: $success; }
+    ReviewScreen .row { height: 3; margin-top: 1; }
+    ReviewScreen .row Button { margin-right: 1; }
     .panel { border: round $panel-lighten-2; padding: 0 1; height: 100%; }
     .panel:focus-within { border: round $accent; }
     #deadlines { column-span: 2; }
@@ -166,14 +261,15 @@ class BrainwareTUI(App[None]):
     # ---- 그리기 ----
     def compose(self) -> ComposeResult:
         yield Header()
-        yield Static(id="walk", classes="panel")
-        with VerticalScroll(id="today_box", classes="panel"):
-            yield ListView(id="today")
-        yield Tree[str]("🏗", id="flow", classes="panel")
-        with VerticalScroll(id="trail_box", classes="panel"):
-            yield Static(id="trail")
-        with VerticalScroll(id="deadlines", classes="panel"):
-            yield Static(id="dl")
+        with Container(id="board"):
+            yield Static(id="walk", classes="panel")
+            with VerticalScroll(id="today_box", classes="panel"):
+                yield ListView(id="today")
+            yield Tree[str]("🏗", id="flow", classes="panel")
+            with VerticalScroll(id="trail_box", classes="panel"):
+                yield Static(id="trail")
+            with VerticalScroll(id="deadlines", classes="panel"):
+                yield Static(id="dl")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -326,10 +422,14 @@ class BrainwareTUI(App[None]):
         if not self.selected:
             self.notify("고른 막힌 것이 없다", severity="warning")
             return
-        from brainware.adapters import load_graph
+        from brainware.adapters import load_graph, material
+        from brainware.graph.show import find
 
+        graph = load_graph(self.home)
+        c, _ = find(graph, self.selected)
+        sections = material.read(self.home, graph, c) if c is not None else []
         try:
-            q = review.start_for_concept(self.home, self.selected, load_graph(self.home),
+            q = review.start_for_concept(self.home, self.selected, graph, sections=sections,
                                          surface="tui", knowledge_roots=self.roots)  # fmt: skip
         except review.ReviewError as e:
             self.notify(str(e), severity="error")
@@ -340,7 +440,7 @@ class BrainwareTUI(App[None]):
                 self.notify(msg)
             self.action_refresh()
 
-        self.push_screen(ReviewScreen(self.home, q, self.roots), done)
+        self.push_screen(ReviewScreen(self.home, q, self.roots, sections), done)
 
 
 def run(home: Path, on: date | None = None, roots: tuple[Path, ...] = ()) -> None:

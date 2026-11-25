@@ -31,6 +31,7 @@ def home(tmp_path: Path) -> Path:
     p.write_text("# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8")
     h = tmp_path / "home"
     index.build(h, VaultConfig(root), (root,))
+    (h / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
     return h
 
 
@@ -78,6 +79,23 @@ def test_screen_review_is_self_and_pending(srv: BrainwareServer, home: Path) -> 
     assert "AI 채점: ⏳ 채점 대기" in text
 
 
+def test_screen_shows_note_after_answer_and_dont_know(srv: BrainwareServer, home: Path) -> None:
+    from brainware.surfaces.web import server as web
+
+    st, m = call(srv, "POST", "/api/review/material", {"concept": "Checkpoint"})
+    assert st == 200 and [x["heading"] for x in m["sections"]] == [
+        "Checkpoint", "SqliteSaver", "thread_id",
+    ]  # fmt: skip
+    st, m = call(srv, "POST", "/api/review/material", {"concept": "없는 것"})
+    assert st == 200 and m["sections"] == []
+    _, q = call(srv, "POST", "/api/review/start", {"concept": "Checkpoint"})
+    st, v = call(srv, "POST", "/api/review/answer",
+                 {"qid": q["id"], "answer": "(모르겠어요)", "result": "correct"})  # fmt: skip
+    assert st == 200 and v["result"] == "wrong" and v["pending_ai"] is False
+    page = (Path(web.__file__).parent / "index.html").read_text("utf-8")
+    assert "모르겠어요" in page and "data-result" not in page  # 판정 단추가 없다
+
+
 def test_screen_cannot_claim_ai(srv: BrainwareServer, home: Path) -> None:
     """화면에서 judged_by를 ai로 보내도 내 판정으로 남는다."""
     _, q = call(srv, "POST", "/api/review/start", {"concept": "Checkpoint"})
@@ -100,7 +118,7 @@ def test_ai_grade_shown_separately(home: Path) -> None:
     assert not view.pending
     text = review.format_view(view)
     assert "내 판정: 맞음" in text
-    assert "AI 채점: 부분 (내 판정과 다름) — thread_id를 빠뜨림" in text
+    assert "AI 채점: 일부 (내 판정과 다름) — thread_id를 빠뜨림" in text
     assert "채점 대기" not in text
     assert "다음 복습 2026-11-26 (1일 뒤)" in text  # AI 채점(부분)으로 간격이 정해짐
 

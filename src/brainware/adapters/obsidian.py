@@ -71,3 +71,16 @@ def born_events(home: Path, docs: list[Doc]) -> list[Event]:
         placed = datetime.fromtimestamp(st.st_ctime)
         out.append(Event(placed, PLACED, "", d.title, dst=d.ref, refs=[d.ref]))
     return out
+
+
+def text(home: Path, ref: str) -> str:
+    """노트 하나의 본문 (복습할 때만, 읽기 모드 · `Scope`를 거쳐). 못 읽으면 빈 글."""
+    from brainware.config import load_config
+
+    vault = load_config(home).vault
+    if vault is None:
+        return ""
+    try:
+        return vault.scope().read_bytes(ref).decode("utf-8", errors="replace")
+    except (OSError, PermissionError):
+        return ""

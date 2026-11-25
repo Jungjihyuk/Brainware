@@ -48,12 +48,12 @@
   <p id="q-text"></p>
   <p class="muted" id="q-fixed"></p>
   <textarea id="answer" placeholder="노트를 보지 않고 답해 보세요"></textarea>
-  <div><button id="hint">힌트 (채점 기준 하나 보기)</button></div>
-  <ol id="hints"></ol>
-  <div>내 판정:
-    <button data-result="correct">맞음</button>
-    <button data-result="partial">부분</button>
-    <button data-result="wrong">틀림</button>
+  <div><button id="submit">답 제출</button> <button id="dunno">모르겠어요</button></div>
+  <div id="judge" hidden>
+    <p class="muted">노트와 견주어 말한 것에 표시하세요.</p>
+    <div id="note"></div>
+    <div id="checks"></div>
+    <button id="save">판정 저장</button>
   </div>
 </section>
 
@@ -69,7 +69,6 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let current = null;
-let shown = [];
 
 async function api(path, body) {
   const opt = body === undefined
@@ -98,42 +97,78 @@ async function loadLog() {
 $("ask").onclick = async () => {
   try {
     current = await api("/api/review/start", { concept: $("concept").value });
-    shown = [];
     say($("q-concept"), "🧩 " + current.concept);
     say($("q-text"), current.question);
     say($("q-fixed"), "질문 고정 " + current.fixed.slice(0, 8) + " · 채점 기준 " + current.rubric.length + "개");
     $("answer").value = "";
-    $("hints").replaceChildren();
+    $("answer").disabled = $("submit").disabled = $("dunno").disabled = false;
+    $("judge").hidden = true;
     $("card").hidden = false;
     $("done").hidden = true;
   } catch (e) { say($("status"), "오류: " + e.message); }
 };
 
-$("hint").onclick = () => {
-  if (!current || shown.length >= current.rubric.length) return;
-  const item = current.rubric[shown.length];
-  shown.push(item);
-  const li = document.createElement("li");
-  li.textContent = item;
-  $("hints").appendChild(li);
+async function showNote() {
+  const j = await api("/api/review/material", { concept: current.concept });
+  $("note").replaceChildren();
+  for (const x of j.sections) {
+    const h = document.createElement("b"), p = document.createElement("pre");
+    h.textContent = "📄 " + x.doc + " › " + x.heading;
+    p.textContent = x.text;
+    $("note").append(h, p);
+  }
+  if (!j.sections.length) say($("note"), "정리한 노트가 없습니다");
+  $("judge").hidden = false;
+}
+
+async function finish(answer, result) {
+  const v = await api("/api/review/answer", { qid: current.id, answer, result });
+  const ko = { correct: "맞음", partial: "일부", wrong: "틀림" }[v.result];
+  say($("done-text"), "내 판정: " + ko + (v.pending_ai ? " · ⏳ AI 채점 대기" : "") + " · 다음 복습 " + v.next_due + " (" + v.interval_days + "일 뒤)");
+  $("done").hidden = false;
+  loadLog();
+}
+
+$("submit").onclick = async () => {
+  if (!current) return;
+  if (!$("answer").value.trim()) { say($("status"), "답이 비어 있습니다. 모르면 「모르겠어요」를 누르세요."); return; }
+  try {
+    $("checks").replaceChildren();
+    for (const r of current.rubric) {
+      const l = document.createElement("label"), c = document.createElement("input");
+      c.type = "checkbox";
+      l.append(c, " 말했다: " + r);
+      const d = document.createElement("div");
+      d.append(l);
+      $("checks").append(d);
+    }
+    $("answer").disabled = $("submit").disabled = $("dunno").disabled = true;
+    $("save").hidden = false;
+    await showNote();
+  } catch (e) { say($("status"), "오류: " + e.message); }
 };
 
-for (const b of document.querySelectorAll("button[data-result]")) {
-  b.onclick = async () => {
-    if (!current) return;
-    try {
-      const v = await api("/api/review/answer", {
-        qid: current.id, answer: $("answer").value, hints: shown, result: b.dataset.result,
-      });
-      const ko = { correct: "맞음", partial: "부분", wrong: "틀림" }[v.result];
-      say($("done-text"), "내 판정: " + ko + (v.pending_ai ? " · ⏳ AI 채점 대기" : "") + " · 다음 복습 " + v.next_due + " (" + v.interval_days + "일 뒤)");
-      $("card").hidden = true;
-      $("done").hidden = false;
-      current = null;
-      loadLog();
-    } catch (e) { say($("status"), "오류: " + e.message); }
-  };
-}
+$("dunno").onclick = async () => {
+  if (!current) return;
+  try {
+    $("answer").disabled = $("submit").disabled = $("dunno").disabled = true;
+    await finish("(모르겠어요)", "wrong");
+    $("checks").replaceChildren();
+    $("save").hidden = true;
+    await showNote();
+    current = null;
+  } catch (e) { say($("status"), "오류: " + e.message); }
+};
+
+$("save").onclick = async () => {
+  if (!current) return;
+  const boxes = [...$("checks").querySelectorAll("input")], n = boxes.filter((b) => b.checked).length;
+  try {
+    await finish($("answer").value, n === boxes.length ? "correct" : n ? "partial" : "wrong");
+    $("card").hidden = true;
+    current = null;
+  } catch (e) { say($("status"), "오류: " + e.message); }
+};
 
 $("refresh").onclick = loadLog;
 

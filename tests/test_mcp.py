@@ -89,7 +89,16 @@ def test_review_done_with_text_only(home: Path) -> None:
     async def body(c: Any) -> list[str]:
         out = [text(await c.call_tool("today", {}))]
         out.append(text(await c.call_tool("show_concept", {"name": "Checkpoint"})))
-        q = text(await c.call_tool("start_question", {"concept": "Checkpoint"}))
+        q = text(
+            await c.call_tool(
+                "start_question",
+                {
+                    "concept": "Checkpoint",
+                    "question": "스레드가 둘일 때 상태는 어디에 남나?",
+                    "rubric": ["SqliteSaver에 thread_id별로 남는다"],
+                },
+            )
+        )
         out.append(q)
         qid = re.search(r"id (q-[0-9a-f]+)", q)
         assert qid
@@ -114,12 +123,12 @@ def test_review_done_with_text_only(home: Path) -> None:
     grow, concept, q, rec, grow2, concept2 = run(home, body)
     assert grow.startswith("오늘 할 것")
     assert "🧩 Checkpoint" in concept and "강한 연결" in concept
-    assert "질문:" in q and "1. SqliteSaver" in q
-    assert rec.startswith("기록: 부분 (AI 판정) · 힌트 1개 · 다음 복습")
+    assert "질문:" in q and "1. SqliteSaver에 thread_id별로" in q
+    assert rec.startswith("기록: 일부 (AI 판정) · 힌트 1개 · 다음 복습")
     assert "⚠ 헷갈림 · Checkpoint" in grow2
-    assert "복습 1번" in concept2 and "AI 판정: 부분" in concept2
+    assert "복습 1번" in concept2 and "AI 판정: 일부" in concept2
     (v,) = review.history(home)
-    assert v.question["asked_by"] == "brainware" and v.verdict is not None
+    assert v.question["asked_by"] == "ai" and v.verdict is not None
     assert v.verdict["judged_by"] == "ai" and v.verdict["surface"].startswith("mcp")
 
 

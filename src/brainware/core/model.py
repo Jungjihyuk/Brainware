@@ -48,6 +48,15 @@ class Doc:
 
 
 @dataclass
+class Section:
+    """문서의 절 하나 (복습 재료). 저장하지 않고 복습할 때만 들고 있다."""
+
+    doc: str  # 문서 제목
+    heading: str
+    text: str
+
+
+@dataclass
 class Debt:
     """부채: 모르는 것 · 물은 것 (이해 · 역량)."""
 

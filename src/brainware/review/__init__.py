@@ -23,15 +23,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from brainware import store
+from brainware.core.model import local
 from brainware.graph.concepts import concept_key, loose_key
 
 if TYPE_CHECKING:
+    from brainware.core.model import Section
     from brainware.graph.edges import Graph
 
 LOG_REL = "reviews.jsonl"
 INTERVALS = (1, 7, 30)
+DONT_KNOW = "(모르겠어요)"  # 답 대신 이것 — 틀림으로 남고 채점을 기다리지 않는다
 RESULTS = ("correct", "partial", "wrong")
-RESULT_KO = {"correct": "맞음", "partial": "부분", "wrong": "틀림"}
+RESULT_KO = {"correct": "맞음", "partial": "일부", "wrong": "틀림"}
 
 
 class ReviewError(ValueError):
@@ -113,6 +116,10 @@ def next_interval(stage_before: int, result: str, hints: list[str]) -> int:
     return INTERVALS[min(stage_before, len(INTERVALS) - 1)]
 
 
+def is_dont_know(answer: str) -> bool:
+    return answer.strip().strip("()（） .·!") in ("모르겠어요", "모르겠습니다", "모르겠음")
+
+
 def record_answer(
     home: Path,
     qid: str,
@@ -128,6 +135,10 @@ def record_answer(
 ) -> dict[str, Any]:
     if result not in RESULTS:
         raise ReviewError(f"판정은 {RESULTS} 중 하나: {result}")
+    if not answer.strip():
+        raise ReviewError("답이 비어 있다 — 모르면 「모르겠어요」로 남긴다")
+    if is_dont_know(answer):
+        answer, result = DONT_KNOW, "wrong"
     hints = hints or []
 
     def build(events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -149,7 +160,7 @@ def record_answer(
             "hints": hints,
             "result": result,
             "judged_by": judged_by,
-            "pending_ai": judged_by == "self",
+            "pending_ai": judged_by == "self" and answer != DONT_KNOW,
             "note": note,
             "surface": surface,
             "on": today.isoformat(),
@@ -231,12 +242,17 @@ def history(home: Path, concept: str | None = None) -> list[ReviewView]:
     return out
 
 
+GENERIC = ["무엇인가", "왜 쓰나", "어떻게 동작하나"]
+
+
 def default_question(concept: str, headings: list[str]) -> tuple[str, list[str]]:
-    """AI 없이 노트의 제목줄로 질문과 채점 기준을 만든다 (터미널 · 로컬 화면용)."""
-    items = [h for h in headings if loose_key(h) != loose_key(concept)][:4]
-    rubric = items or ["핵심 뜻을 한 문장으로", "언제 · 왜 쓰는지 예 하나"]
-    q = f"「{concept}」를 노트를 보지 않고 설명해 보세요. 채점 기준에 있는 것을 말하면 됩니다."
-    return q, rubric
+    """AI 없이 노트의 제목줄로 질문과 채점 기준을 만든다 (터미널 · 로컬 화면용).
+
+    무엇을 말해야 하는지 질문에 다 밝힌다 (기준을 숨기고 "기준에 있는 것을 말하라"고 하지 않는다).
+    """
+    items = [h for h in dict.fromkeys(headings) if loose_key(h) != loose_key(concept)][:4]
+    rubric = items or list(GENERIC)
+    return f"「{concept}」에 대해 노트를 보지 않고 설명해 보세요: " + " / ".join(rubric), rubric
 
 
 def signals_reviews(home: Path) -> list[Any]:
@@ -258,10 +274,39 @@ def signals_reviews(home: Path) -> list[Any]:
     return out
 
 
+def _when(at: str) -> str:
+    """기록 시각(UTC)을 이 컴퓨터의 시각으로."""
+    try:
+        return local(datetime.fromisoformat(at)).strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return at
+
+
+def verdict_from_checks(checked: int, total: int) -> str:
+    """기준마다 "말했다" 표시 → 판정: 전부 맞음 · 하나라도 일부 · 하나도 없으면 틀림."""
+    if total and checked >= total:
+        return "correct"
+    return "partial" if checked else "wrong"
+
+
+HINT_CHARS = 60
+
+
+def next_hint(sections: list[Section], used: list[str]) -> str:
+    """다음 힌트: 아직 안 본 절의 첫머리. 기록(`used`)에는 절 제목만 남긴다 (본문은 저장 안 함)."""
+    for s in sections:
+        first = next((ln.lstrip("-> *\t").strip() for ln in s.text.splitlines()
+                      if ln.strip() and "[!" not in ln), "")  # fmt: skip
+        if s.heading not in used and first:
+            used.append(s.heading)
+            return f"{s.heading} — {first[:HINT_CHARS]}…"
+    return ""
+
+
 def format_view(v: ReviewView) -> str:
     q = v.question
     lines = [
-        f"[{q['at']}] {q['concept']} · 질문 고정({q['fixed'][:8]})"
+        f"[{_when(q['at'])}] {q['concept']} · 질문 고정({q['fixed'][:8]})"
         f" · {q['asked_by']} · {q['surface']}",
         f"  질문: {q['question']}",
         "  채점 기준: " + " / ".join(q["rubric"]),
@@ -273,7 +318,8 @@ def format_view(v: ReviewView) -> str:
     hint = f" · 힌트 {len(d['hints'])}개" if d["hints"] else ""
     lines.append(f"  답: {d['answer']}")
     who = "내 판정" if d["judged_by"] == "self" else "AI 판정"
-    lines.append(f"  {who}: {RESULT_KO[d['result']]}{hint} ({d['surface']})")
+    why = f" — {d['note']}" if d.get("note") else ""
+    lines.append(f"  {who}: {RESULT_KO[d['result']]}{hint} ({d['surface']}){why}")
     if v.grade is not None:
         g = v.grade
         same = "같음" if g["result"] == d["result"] else "다름"
@@ -297,33 +343,27 @@ def start_for_concept(
     name: str,
     graph: Graph,
     *,
+    sections: list[Section] | None = None,
     asked_by: str = "brainware",
     surface: str = "cli",
     knowledge_roots: tuple[Path, ...] = (),
 ) -> dict[str, Any]:
-    """개념 이름으로 질문을 만들어 고정한다 (터미널 · 로컬 화면 · MCP가 같이 쓴다).
+    """개념 이름으로 질문을 만들어 고정한다 (터미널 · 로컬 화면이 같이 쓴다).
 
-    개념이 없으면 ReviewError (메시지에 비슷한 개념).
+    `sections`(복습 재료)를 주면 그 절의 제목이 기준이다. 개념이 없으면 ReviewError.
+    이어 둔 **다른** 노트의 제목줄은 기준으로 쓰지 않는다 — 개요 노트의 엉뚱한 절이 기준이 되었다.
     """
-    from brainware.graph.edges import Kind
     from brainware.graph.show import find
 
     concept, cands = find(graph, name)
     if concept is None:
         hint = (" 비슷한 개념: " + ", ".join(c.names[0] for c in cands)) if cands else ""
         raise ReviewError(f"「{name}」 개념이 없다.{hint}")
-    headings: list[str] = []
-    for m in concept.members:
-        if m.ref in graph.docs:
-            headings += graph.docs[m.ref].headings
-    if not headings:
-        # 부채만 있는 개념: 부채가 🔗로 이은 노트의 제목줄로 기준을 만든다 (F-002)
-        for e in graph.neighbors(concept.key):
-            if Kind.LINK in e.kinds:
-                other = graph.concepts[e.other(concept.key)]
-                for m in other.members:
-                    if m.ref in graph.docs:
-                        headings += [h for h in graph.docs[m.ref].headings if h not in other.names]
+    if sections is not None:
+        headings = [s.heading for s in sections]
+    else:
+        headings = [h for m in concept.members if m.ref in graph.docs
+                    for h in graph.docs[m.ref].headings]  # fmt: skip
     question, rubric = default_question(concept.names[0], headings)
     return start_question(
         home,

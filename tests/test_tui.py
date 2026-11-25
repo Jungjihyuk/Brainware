@@ -11,10 +11,11 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from textual.widgets import Button, Input, Static
+from textual.widgets import Button, Checkbox, Input, Label, Static
 
 from brainware import index, review
 from brainware.config import VaultConfig
+from brainware.core.model import Section
 from brainware.surfaces.tui import BrainwareTUI, ReviewScreen
 from fake_lantern import make_project
 
@@ -24,7 +25,8 @@ def home(tmp_path: Path) -> Path:
     root = tmp_path / "vault"
     (root / "2. Study" / "LangGraph").mkdir(parents=True)
     (root / "2. Study" / "LangGraph" / "Checkpoint.md").write_text(
-        "# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8"
+        "# Checkpoint\n## SqliteSaver\n파일에 저장한다.\n## thread_id\nthread_id별로 남긴다.\n",
+        encoding="utf-8",
     )
     proj = make_project(tmp_path / "proj")
     h = tmp_path / "home"
@@ -67,11 +69,17 @@ def test_board_and_review_in_terminal(home: Path, tmp_path: Path) -> None:
             screen = app.screen
             assert isinstance(screen, ReviewScreen)
             qid = screen.q["id"]
+            await pilot.press("enter")  # 빈 답은 받지 않는다
+            await pilot.pause()
+            assert "답이 비어 있습니다" in str(screen.query_one("#say", Label).render())
             screen.query_one("#answer", Input).value = "체크포인터로 상태를 저장해 이어 쓴다"
             await pilot.press("enter")
             await pilot.pause()
-            assert "채점 기준" in str(screen.query_one("#rubric", Static).render())
-            screen.query_one("#partial", Button).press()
+            assert "thread_id별로 남긴다" in str(screen.query_one("#note_text", Static).render())
+            # 처음 포커스는 판정이 아니라 체크 — Enter 한 번으로 맞음이 남지 않는다
+            assert isinstance(app.focused, Checkbox) and not app.focused.value
+            screen.query_one("#c0", Checkbox).value = True
+            screen.query_one("#save", Button).press()
             await pilot.pause()
             assert not isinstance(app.screen, ReviewScreen)
             app.save_screenshot("tui.svg", str(tmp_path))
@@ -98,3 +106,99 @@ def test_no_project_message(tmp_path: Path) -> None:
             return _text(app, "#walk")
 
     assert "등록한 프로젝트가 없다" in asyncio.run(go())
+
+
+@pytest.mark.parametrize("size", [(120, 40), (90, 30), (100, 24), (80, 24)])
+def test_review_dialog_buttons_are_visible(home: Path, size: tuple[int, int]) -> None:
+    """F-003: 기준이 넷이고 노트가 길어도 단추 · 답칸이 창과 화면 안에 다 들어온다."""
+    from textual.geometry import Region
+
+    async def go() -> None:
+        app = BrainwareTUI(home)
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            sections = [Section("Checkpoint", f"절 {i}", "긴 글 " * 120) for i in range(4)]
+            q = {"id": "q-x", "concept": "Checkpoint",
+                 "rubric": ["SqliteSaver", "thread_id", "이어 쓰기", "되돌아가기"],
+                 "question": "「Checkpoint」에 대해 노트를 보지 않고 설명하세요." * 2}  # fmt: skip
+            app.push_screen(ReviewScreen(home, q, (), sections))
+            await pilot.pause()
+            s = app.screen
+            box = Region(0, 0, *size)
+
+            def seen(wid: str) -> bool:
+                r, card = s.query_one(wid).region, s.query_one("#card").region
+                return r.height > 0 and card.contains_region(r) and box.contains_region(r)
+
+            for wid in ("#answer", "#submit", "#hint", "#dunno"):
+                assert seen(wid), wid
+            s.query_one("#answer", Input).value = "답"
+            await pilot.press("enter")
+            await pilot.pause()
+            for wid in ("#save", "#note"):
+                assert s.query_one(wid).region.height > 0
+            assert seen("#save")
+            for i in range(4):  # 체크는 고르면 보이는 데로 온다
+                s.query_one(f"#c{i}", Checkbox).focus()
+                await pilot.pause(0.4)
+                assert seen(f"#c{i}") and seen("#save"), i
+
+    asyncio.run(go())
+
+
+def test_double_press_records_once(home: Path) -> None:
+    async def go() -> None:
+        app = BrainwareTUI(home)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            app.selected = "Checkpoint"
+            await pilot.press("v")
+            await pilot.pause()
+            app.screen.query_one("#hint", Button).press()
+            app.screen.query_one("#dunno", Button).press()
+            app.screen.query_one("#dunno", Button).press()
+            await pilot.pause()
+            app.screen.query_one("#save", Button).press()
+            await pilot.pause()
+
+    asyncio.run(go())
+    (v,) = [x for x in review.history(home, "Checkpoint") if x.verdict]
+    assert v.verdict is not None and v.verdict["hints"] == ["SqliteSaver"]
+
+
+def test_dont_know_shows_note_and_records_wrong(home: Path) -> None:
+    async def go() -> None:
+        app = BrainwareTUI(home)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            app.selected = "Checkpoint"
+            await pilot.press("v")
+            await pilot.pause()
+            app.screen.query_one("#dunno", Button).press()
+            await pilot.pause()
+            assert "파일에 저장한다" in str(app.screen.query_one("#note_text", Static).render())
+            app.screen.query_one("#save", Button).press()
+            await pilot.pause()
+            assert not isinstance(app.screen, ReviewScreen)
+
+    asyncio.run(go())
+    v = review.history(home, "Checkpoint")[-1]
+    assert v.verdict is not None and v.verdict["result"] == "wrong"
+    assert v.verdict["answer"] == review.DONT_KNOW and not v.pending  # AI 채점을 기다리지 않는다
+
+
+def test_closing_dialog_leaves_no_trail(home: Path) -> None:
+    from brainware import events
+
+    async def go() -> None:
+        app = BrainwareTUI(home)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            app.selected = "Checkpoint"
+            await pilot.press("v")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+
+    asyncio.run(go())
+    assert events.from_reviews(review.read_log(home)) == []

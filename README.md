@@ -162,7 +162,7 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) + 지나온 길 (생김 · 물음 · 초안 · 옮김 · 연결 · 복습) |
 | `brainware project [폴더]` | LanternSpec 프로젝트: 아는 것 / 자라는 중 / 모르는 것, 🤖 AI만 함 |
-| `brainware review <개념>` | 질문 고정 → 답 → 힌트 → 판정 → 1 · 7 · 30일 |
+| `brainware review <개념>` | 질문 고정 → 답(힌트 h · 모르면 ?) → 노트와 견주어 말한 항목 표시 → 1 · 7 · 30일 |
 | `brainware log [--pending] [--by-surface]` | 복습 기록 (모든 앱이 한 기록에) |
 | `brainware web` | 로컬 화면 (첫 화면 상황판, `/deep` 지도 · 복습) |
 | `brainware audit snapshot` · `compare` | 원천 지문 — 노트가 바뀌지 않았는지 |

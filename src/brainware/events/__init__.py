@@ -87,8 +87,12 @@ def from_project(p: Project) -> list[Event]:
 
 def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
     """복습 기록(질문 고정 · 내 판정 · AI 채점)을 사건으로."""
+    from brainware.review import RESULT_KO
+
     out: list[Event] = []
+    rows = list(rows)
     concept_of: dict[str, str] = {}
+    answered = {str(r.get("qid")) for r in rows if r.get("type") == "verdict"}
     for r in rows:
         try:
             at = local(datetime.fromisoformat(str(r.get("at", ""))))
@@ -97,11 +101,13 @@ def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
         kind = r.get("type")
         if kind == "question":
             concept_of[str(r.get("id"))] = str(r.get("concept", ""))
+            if str(r.get("id")) not in answered:
+                continue  # 열었다 닫기만 한 질문은 복습이 아니다
             who = f"{r.get('asked_by', '')} · {r.get('surface', '')}".strip(" ·")
             out.append(Event(at, QUESTION, who, str(r.get("question", ""))[:80],
                              refs=[str(r.get("concept", ""))]))  # fmt: skip
         elif kind == "verdict":
-            result = str(r.get("result", ""))
+            result = RESULT_KO.get(str(r.get("result")), str(r.get("result", "")))
             hints = f" · 힌트 {len(r.get('hints') or [])}" if r.get("hints") else ""
             label = VERDICT if r.get("judged_by") == "self" else GRADE
             due = f" → 다음 {r.get('next_due')}" if r.get("next_due") else ""
@@ -109,7 +115,8 @@ def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
                              refs=[str(r.get("concept", ""))]))  # fmt: skip
         elif kind == "grade":
             concept = str(r.get("concept") or concept_of.get(str(r.get("qid")), ""))
-            out.append(Event(at, GRADE, str(r.get("surface", "")), str(r.get("result", "")),
+            out.append(Event(at, GRADE, str(r.get("surface", "")),
+                             RESULT_KO.get(str(r.get("result")), str(r.get("result", ""))),
                              refs=[concept]))  # fmt: skip
     return out
 

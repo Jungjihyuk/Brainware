@@ -141,10 +141,7 @@ def test_default_question_from_headings() -> None:
     )
     assert "Checkpoint" in qtext and rubric == ["SqliteSaver", "thread_id"]
     assert review.default_question("01-LangGraph 개요", ["LangGraph 개요", "배경"])[1] == ["배경"]
-    assert review.default_question("X", [])[1] == [
-        "핵심 뜻을 한 문장으로",
-        "언제 · 왜 쓰는지 예 하나",
-    ]
+    assert review.default_question("X", [])[1] == review.GENERIC
 
 
 def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -154,6 +151,7 @@ def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     p.write_text("# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8")
     home = tmp_path / "home"
     index.build(home, VaultConfig(root), (root,))
+    (home / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
     assert load_graph(home).concepts
     code = main(
         ["--home", str(home), "review", "Checkpoint", "--answer", "상태를 저장",
@@ -162,9 +160,9 @@ def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert code == 0
     out = capsys.readouterr().out
     assert "채점 기준: SqliteSaver / thread_id" in out
-    assert "기록: 내 판정 부분 · ⏳ AI 채점 대기 · 다음 복습" in out
+    assert "기록: 내 판정 일부 · ⏳ AI 채점 대기 · 다음 복습" in out
     assert main(["--home", str(home), "log"]) == 0
-    assert "내 판정: 부분 · 힌트 1개 (cli)" in capsys.readouterr().out
+    assert "내 판정: 일부 · 힌트 1개 (cli)" in capsys.readouterr().out
     log = lines(home)
     assert [e["type"] for e in log] == ["question", "verdict"]
     assert (

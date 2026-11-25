@@ -190,25 +190,39 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._guard():
             return
         path = urlsplit(self.path).path
-        if path not in ("/api/review/start", "/api/review/answer") or self.server.home is None:
+        paths = ("/api/review/start", "/api/review/material", "/api/review/answer")
+        if path not in paths or self.server.home is None:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
         body = self._body()
         if body is None:
             return
         from brainware import review
-        from brainware.adapters import load_graph
+        from brainware.adapters import load_graph, material
+        from brainware.graph.show import find
 
         try:
             if path == "/api/review/start":
+                graph = load_graph(self.server.home)
+                name = str(body.get("concept", ""))
+                c, _ = find(graph, name)
                 q = review.start_for_concept(
                     self.server.home,
-                    str(body.get("concept", "")),
-                    load_graph(self.server.home),
+                    name,
+                    graph,
+                    sections=material.read(self.server.home, graph, c) if c is not None else [],
                     surface="web",
                     knowledge_roots=self.server.knowledge_roots,
                 )
-                out = {k: q[k] for k in ("id", "concept", "question", "rubric", "fixed")}
+                out: dict[str, Any] = {
+                    k: q[k] for k in ("id", "concept", "question", "rubric", "fixed")
+                }
+            elif path == "/api/review/material":  # 답한 뒤 견줄 노트의 절
+                graph = load_graph(self.server.home)
+                c, _ = find(graph, str(body.get("concept", "")))
+                got = material.read(self.server.home, graph, c) if c is not None else []
+                out = {"sections": [{"doc": s.doc, "heading": s.heading, "text": s.text}
+                                    for s in got]}  # fmt: skip
             else:
                 hints = _str_list(body.get("hints", []))
                 v = review.record_answer(

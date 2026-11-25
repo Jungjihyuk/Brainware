@@ -92,3 +92,26 @@ def drafts(root: Path, project: Project) -> list[Draft]:
         Draft(title, path, sha, names.get(concept_key(title), ""))
         for title, path, sha in ls.draft_versions(root)
     ]
+
+
+def draft_texts(root: Path, closed: tuple[Path, ...] = ()) -> list[tuple[str, str]]:
+    """지금 프로젝트에 있는 노트 초안의 (제목, 본문).
+
+    링크를 따라가지 않는다: 실제 경로가 **프로젝트 폴더 안**이고 지식 저장소(`closed`) 밖인 것만.
+    """
+    base = root.expanduser().resolve()
+    stores = [c.expanduser().resolve() for c in closed]
+    out: list[tuple[str, str]] = []
+    for d in ls.DRAFT_DIRS:
+        folder = ls.docs_root(base) / d
+        for f in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+            real = f.resolve()
+            if f.is_symlink() or not real.is_relative_to(base):
+                continue
+            if any(real.is_relative_to(c) for c in stores):
+                continue
+            try:
+                out.append((ls.nfc(f.stem), real.read_text("utf-8", errors="replace")))
+            except OSError:
+                continue
+    return out

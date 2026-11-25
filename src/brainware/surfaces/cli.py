@@ -213,36 +213,54 @@ def _cmd_defer(args: argparse.Namespace) -> int:
 
 def _cmd_review(args: argparse.Namespace) -> int:
     from brainware import review
-    from brainware.adapters import load_graph
+    from brainware.adapters import load_graph, material
+    from brainware.graph.show import find
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     name = " ".join(args.concept)
+    graph = load_graph(cfg.home)
+    concept, _ = find(graph, name)
+    sections = material.read(cfg.home, graph, concept) if concept is not None else []
     try:
         q = review.start_for_concept(
-            cfg.home, name, load_graph(cfg.home), knowledge_roots=cfg.knowledge_roots
+            cfg.home, name, graph, sections=sections, knowledge_roots=cfg.knowledge_roots
         )
     except review.ReviewError as e:
         print(e)
         return 4
     question, rubric = q["question"], q["rubric"]
-    print(f"🧩 {q['concept']}  (질문 고정 {q['fixed'][:8]} · {q['id']})")
+    question, rubric = redact(question), [redact(r) for r in rubric]
+    print(f"🧩 {redact(q['concept'])}  (질문 고정 {q['fixed'][:8]} · {q['id']})")
     print(f"질문: {question}")
     print("채점 기준: " + " / ".join(rubric))
-    answer = args.answer if args.answer is not None else input("답> ")
     hints: list[str] = list(args.hint or [])
+    answer = args.answer if args.answer is not None else ""
+    while not answer.strip() and args.answer is None:
+        answer = input("답 (힌트 h · 모르면 ?)> ")
+        if answer.strip() == "h":
+            answer = ""
+            got = review.next_hint(sections, hints)
+            print(f"힌트: {got}" if got else "힌트가 더 없다")
+    if answer.strip() == "?":
+        answer = review.DONT_KNOW
     if args.answer is None:
-        for item in rubric:
-            if input("힌트가 필요하면 h, 아니면 Enter> ").strip().lower() != "h":
-                break
-            hints.append(item)
-            print(f"힌트: {item}")
-    result = args.result or {"y": "correct", "p": "partial", "n": "wrong"}.get(
-        input("내 판정 (y 맞음 / p 부분 / n 틀림)> ").strip().lower(), "wrong"
-    )
-    v = review.record_answer(
-        cfg.home, q["id"], answer, result, hints=hints, judged_by=args.judged_by,
-        surface="cli", knowledge_roots=cfg.knowledge_roots,
-    )  # fmt: skip
+        for s in sections:
+            print(f"\n📄 {s.doc} › {s.heading}\n{s.text}")
+    if answer == review.DONT_KNOW:
+        result = "wrong"
+    elif args.result:
+        result = args.result
+    else:  # 항목마다 말했는지 → 판정
+        said = sum(input(f"말했다: {r} (y/n)> ").strip().lower() == "y" for r in rubric)
+        result = review.verdict_from_checks(said, len(rubric))
+    try:
+        v = review.record_answer(
+            cfg.home, q["id"], answer, result, hints=hints, judged_by=args.judged_by,
+            surface="cli", knowledge_roots=cfg.knowledge_roots,
+        )  # fmt: skip
+    except review.ReviewError as e:
+        print(e)
+        return 4
     who = "내 판정" if v["judged_by"] == "self" else "AI 판정"
     wait = " · ⏳ AI 채점 대기" if v["pending_ai"] else ""
     print(
