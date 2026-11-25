@@ -37,3 +37,10 @@ knowledge:
 ### LanternSpec 쪽에서 본 것 (Brainware 결함 아님, 참고)
 - `lantern task add --size 1h`는 받지만, 커밋 hook의 양식 검사는 "크기는 S · M · L 중 하나"라고 경고한다 (skill 문서와 검사기가 서로 다름)
 - `lantern task add --ac AC-2 --ac AC-3`는 마지막 하나만 남는다 → 손으로 `[기준:: AC-2, AC-3]`
+
+## /l-build 마무리 (2026-11-25, 사람 요청 "main에 합치고 현재 상태 반영까지")
+- W-001: 현재 상태 반영(기능 목록 4줄 · 시스템 구조 부품 6개와 흐름 · 데이터 schema.dbml에 trades · reflections → `lantern dbml render` ERD · 데이터 사전 · IDEA-001 결과) → `lantern work finish W-001`(main 머지) → `archive` → `close l-build`
+- W-002: main을 받아 합친 뒤 같은 순서 (기능 목록 · 시스템 구조에 주간 요약 그래프) → finish → archive → close
+- `lantern scan` 어긋남 없음, `lantern check` 양식 맞음, `lantern status` 진행 중 없음, main에서 43 passed
+- ADR-001은 `제안` 그대로 (채택은 사람이 정함). 설계 승인은 `--by auto` 그대로
+- 흐름 `/l-init` → `/l-idea` → `/l-plan` → `/l-design` → `/l-task` → `/l-build` 한 바퀴, `lantern.yaml` `knowledge.write: propose_only` → AC-T1 ✅
