@@ -80,6 +80,20 @@ class Debt:
 
 
 @dataclass
+class Topic(Debt):
+    """프로젝트가 쓰는 개념 (기술). 부채처럼 지도의 점이 되지만 **막힌 것으로 세지 않는다**.
+
+    `created` = 처음 쓰인 날 (모르면 None), `works` = 처음 쓰인 작업.
+    """
+
+    part: str = ""  # 쓰인 부품
+    short: list[str] = field(default_factory=list[str])  # 틀 이름을 뗀 짧은 이름 (맞추기에만)
+    family: str = ""  # 속한 라이브러리 · 틀
+    draft: bool = False  # 프로젝트 안에 노트 초안이 있나 (노트는 아니다)
+    known: bool = False  # 원천에 "아는 기술"로 적혀 있나
+
+
+@dataclass
 class Task:
     id: str
     work: str
@@ -128,6 +142,8 @@ class Project:
     debts: list[Debt] = field(default_factory=list[Debt])
     tasks: list[Task] = field(default_factory=list[Task])
     works: dict[str, str] = field(default_factory=dict[str, str])  # 작업 ID → 제목
+    topics: list[Topic] = field(default_factory=list[Topic])  # 프로젝트가 쓰는 개념
+    debt_kinds: tuple[str, ...] = ()  # 원천이 쓰는 부채 종류 이름 (0개여도 보이게)
 
 
 @dataclass

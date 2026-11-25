@@ -29,7 +29,7 @@ from typing import Any
 from brainware import store
 from brainware.core.model import Event, Project, local
 from brainware.core.text import concept_key, nfc
-from brainware.graph.concepts import DEBT, DOC
+from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
 
 LOG_REL = "events.jsonl"
@@ -50,6 +50,8 @@ GRADE = "AI 채점"
 SUGGESTED = "제안"
 APPROVED = "승인"
 DEFERRED = "미룸"
+KNOWN = "이미 앎"  # 사람이 이미 안다고 했다 (P18)
+UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
 PLACED = (
     "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
 )
@@ -57,7 +59,7 @@ PLACED = (
 ICON = {
     BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
     DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
-    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸",
+    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩",
 }  # fmt: skip
 KINDS = tuple(ICON)
 
@@ -227,7 +229,7 @@ def derive(events: list[Event], graph: Graph) -> list[Event]:
                 if e.exact and (r not in first_exact or e.at < first_exact[r].at):
                     first_exact[r] = e
     for c in graph.concepts.values():
-        debts = [m for m in c.members if m.kind == DEBT]
+        debts = [m for m in c.members if m.kind != DOC]
         docs = [m for m in c.members if m.kind == DOC]
         pairs = [(b.ref, d.ref, "이름이 같아 한 점") for b in debts for d in docs]
         for b in debts:
@@ -261,7 +263,7 @@ def for_concept(graph: Graph, key: str, events: list[Event]) -> list[Event]:
     refs = {m.ref for m in c.members} | {nfc(m.ref) for m in c.members}
     refs |= {concept_key(n) for n in c.names}
     for m in c.members:
-        if m.kind == DEBT:
+        if m.kind != DOC:
             refs |= set(noted_docs(graph, m.ref))
             d = graph.debts.get(m.ref)
             refs |= {nfc(x) for x in (d.links if d else [])}  # 승인한 연결의 노트

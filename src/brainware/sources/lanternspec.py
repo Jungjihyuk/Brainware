@@ -37,6 +37,13 @@ EXPLAIN_HEADINGS = ("지금 이해한 것", "What I understand now")
 CONTEXT_HEADINGS = ("어디서 나왔나", "Where it came from")
 DRAFT_DIRS = ("📒 부채/노트 초안", "📒 Debt/Note drafts")
 ASK_LINE = re.compile(r"^\s*-\s+(\d{4}-\d{2}-\d{2})\b(.*)$")
+ARCH_FILES = ("3. 현재 상태/시스템 구조.md", "3. Current State/Architecture.md")
+KNOWN_FILES = ("📒 부채/아는 기술.md", "📒 Debt/Known Tech.md")
+TECH_HEADS = ("기술", "tech", "technology")
+PART_HEADS = ("부품", "part", "component")
+CODE_HEADS = ("코드 위치", "code", "code location")
+KINDS = ("이해", "역량", "기술")
+AI_SESSION = "loop-"  # 무인 반복이 남긴 카드 (사람이 물은 것이 아니다, P18)
 TASK_ID = re.compile(r"W-\d{3,}-T\d{2,}")
 
 TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] (W-\d{3,}-T\d{2,})\b\s*(.*)$")
@@ -98,6 +105,30 @@ class DebtCard:
     created: date | None = None
     last_asked: date | None = None
     asks: list[Ask] = field(default_factory=list["Ask"])  # '어디서 나왔나'의 줄마다 하나
+    sessions: list[str] = field(default_factory=list[str])  # 물은 대화들 (git 기록 + 지금 값)
+
+    @property
+    def by_ai(self) -> bool:
+        """AI가 막혀 남긴 카드: 물은 대화를 **모두** 알고 그 모두가 무인 반복일 때만.
+
+        지금 형식에는 '누가 막혔나' 칸이 없고 `last_session`은 다시 물으면 덮인다. 그래서
+        애매하면(예: 두 번 물었는데 대화를 하나만 앎) 사람의 막힘으로 남긴다.
+        """
+        known = set(self.sessions)
+        return (
+            bool(known)
+            and all(x.startswith(AI_SESSION) for x in known)
+            and len(known) >= self.ask_count
+        )
+
+
+@dataclass
+class TechRow:
+    """시스템 구조의 부품 한 줄: 부품 · 코드 위치 · 쓰는 기술."""
+
+    part: str
+    code: list[str]
+    techs: list[str]
 
 
 @dataclass
@@ -188,7 +219,7 @@ def _list(v: str | list[str] | None) -> list[str]:
 
 
 def read_card(path: Path) -> DebtCard:
-    text = nfc(path.read_text(encoding="utf-8"))
+    text = nfc(path.read_text(encoding="utf-8", errors="replace"))
     fm, body = parse_frontmatter(text)
     stem = nfc(path.stem)
     cid = str(fm.get("id") or stem.split(" ", 1)[0])
@@ -222,6 +253,7 @@ def read_card(path: Path) -> DebtCard:
         created=_date(fm.get("created")),
         last_asked=_date(fm.get("last_asked")),
         asks=_asks(_section(body, CONTEXT_HEADINGS)),
+        sessions=[x for x in [str(fm.get("last_session") or "").strip()] if x],
     )
 
 
@@ -384,7 +416,11 @@ def read_project(root: Path) -> Project:
     for d in CARD_DIRS:
         folder = docs / d
         if folder.is_dir():
-            cards += [read_card(p) for p in sorted(folder.glob("D-*.md"))]
+            cards += [read_card(p) for p in sorted(folder.glob("D-*.md")) if inside(p, root)]
+    asked = card_sessions(root)
+    for c in cards:
+        old = asked.get(nfc(Path(c.path).name), [])
+        c.sessions += [x for x in old if x not in c.sessions]
     tasks: list[Task] = []
     works: dict[str, str] = {}
     for d in WORK_DIRS:
@@ -393,8 +429,170 @@ def read_project(root: Path) -> Project:
             continue
         for name in TASK_FILES:
             for p in sorted(folder.glob(f"*/{name}")) + sorted(folder.glob(f"*/*/{name}")):
-                tasks += parse_tasks(p.read_text(encoding="utf-8"))
+                if not inside(p, root):
+                    continue
+                tasks += parse_tasks(p.read_text(encoding="utf-8", errors="replace"))
                 m = re.match(r"^(W-\d{3,})\s+(.+)$", nfc(p.parent.name))
                 if m:
                     works.setdefault(m.group(1), m.group(2).strip())
     return Project(root=root, name=root.name, cards=cards, tasks=tasks, works=works)
+
+
+def inside(path: Path, base: Path) -> bool:
+    """링크를 따라가지 않는다: 실제 경로가 프로젝트 폴더 안인 파일만 읽는다 (R1 · AC-S4)."""
+    try:
+        return not path.is_symlink() and path.resolve().is_relative_to(base) and path.is_file()
+    except OSError:
+        return False
+
+
+def _safe_text(docs: Path, names: tuple[str, ...], base: Path) -> str:
+    for n in names:
+        if inside(docs / n, base):
+            try:
+                return nfc((docs / n).read_text("utf-8", errors="replace"))
+            except OSError:
+                continue
+    return ""
+
+
+def _git(root: Path, *args: str) -> str:
+    """git 읽기. 실패하면 빈 글 (글자가 깨진 기록도 죽지 않게 바꿔 읽는다)."""
+    try:
+        proc = subprocess.run(
+            ["git", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false", "-C", str(root),
+             *args],
+            capture_output=True, timeout=20, check=False, env=_git_env(),
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return proc.stdout.decode("utf-8", errors="replace") if proc.returncode == 0 else ""
+
+
+_cache: dict[tuple[str, str, str], object] = {}
+
+
+def _head(root: Path) -> str:
+    """지금 커밋. 얕은 복제면 빈 글 (처음 커밋된 날을 믿을 수 없다)."""
+    out = _git(root, "rev-parse", "HEAD", "--is-shallow-repository").split()
+    return out[0] if len(out) == 2 and out[1] == "false" else ""
+
+
+def card_sessions(root: Path) -> dict[str, list[str]]:
+    """카드 파일 이름 → git 기록에 남은 `last_session` 값들."""
+    root = root.expanduser().resolve()
+    head = _head(root)
+    key = ("sessions", str(root), head)
+    if key in _cache:
+        return _cache[key]  # type: ignore[return-value]
+    out: dict[str, list[str]] = {}
+    docs = docs_root(root)
+    for d in CARD_DIRS if head else ():
+        if not (docs / d).is_dir():
+            continue
+        name = ""
+        for line in _git(root, "log", "--no-ext-diff", "-p", "-U0", "--format=", "--",
+                         str(docs / d)).splitlines():  # fmt: skip
+            if line.startswith("+++ "):
+                name = nfc(line.rstrip("\t ").rstrip('"').rsplit("/", 1)[-1])
+            m = re.match(r"^\+last_session:\s*[\"']?([^\"'\s]+)", line)
+            if m and name and m.group(1) not in out.setdefault(name, []):
+                out[name].append(m.group(1))
+    if head:
+        _cache[key] = out
+    return out
+
+
+_EMPTY = ("", "-", "–", "—", "없음", "none", "n/a", "해당 없음")
+
+
+def _techs(cell: str) -> list[str]:
+    """기술 칸을 이름으로 나눈다: 괄호 안의 쉼표 · 점은 나누지 않고, 꾸밈(링크 · 코드)은 뗀다."""
+    cell = WIKILINK.sub(lambda m: m.group(0).strip("[]").rsplit("|", 1)[-1], cell)
+    cell = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", cell)
+    parts, depth, buf = list[str](), 0, ""
+    for i, ch in enumerate(cell):
+        depth += (ch in "(（") - (ch in ")）")
+        if depth <= 0 and (ch == "·" or (ch == "," and cell[i + 1 : i + 2] in (" ", ""))):
+            parts.append(buf)
+            buf = ""
+        else:
+            buf += ch
+    parts.append(buf)
+    clean = (x.strip(" `*") for x in parts)
+    return [x for x in clean if x.casefold() not in _EMPTY]
+
+
+def _cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def tech_rows(root: Path) -> list[TechRow]:
+    """시스템 구조 문서의 표에서 '기술' 칸이 있는 줄들. 문서가 없으면 빈 목록."""
+    base = root.expanduser().resolve()
+    text = _safe_text(docs_root(base), ARCH_FILES, base)
+    out: list[TechRow] = []
+    head: list[str] = []
+    for line in text.splitlines():
+        if not line.lstrip().startswith("|"):
+            head = []
+            continue
+        cells = _cells(line)
+        if not head:
+            head = [c.casefold() for c in cells]
+            continue
+        if all(re.fullmatch(r":?-+:?", c) for c in cells if c) or len(cells) != len(head):
+            continue
+        row = dict(zip(head, cells, strict=True))
+
+        def get(keys: tuple[str, ...], row: dict[str, str] = row) -> str:
+            return next((row[k] for k in keys if k in row), "")
+
+        tech = get(TECH_HEADS)
+        if tech and "{{" not in tech:
+            code = re.findall(r"`([^`]+)`", get(CODE_HEADS))
+            out.append(TechRow(get(PART_HEADS), code, _techs(tech)))
+    return out
+
+
+def known_tech(root: Path) -> list[str]:
+    """'아는 기술' 목록의 이름과 별칭."""
+    base = root.expanduser().resolve()
+    body = _safe_text(docs_root(base), KNOWN_FILES, base).partition("## ")[2]
+    out: list[str] = []
+    for m in re.finditer(r"^- ([^(—\n]+?)\s*(?:\(([^)]*)\))?\s*(?:—.*)?$", body, re.MULTILINE):
+        out.append(m.group(1).strip())
+        out += [a.strip() for a in (m.group(2) or "").split(",") if a.strip()]
+    return out
+
+
+def first_commits(root: Path) -> dict[str, tuple[date, str]]:
+    """파일 경로(프로젝트 기준) → (처음 커밋된 날, 커밋 제목의 작업 ID).
+
+    git 저장소가 아니거나 얕은 복제면 빈 사전 (날짜를 지어내지 않는다). 커밋이 같으면
+    다시 안 읽는다.
+    """
+    root = root.expanduser().resolve()
+    head = _head(root)
+    key = ("commits", str(root), head)
+    if key in _cache:
+        return _cache[key]  # type: ignore[return-value]
+    out: dict[str, tuple[date, str]] = {}
+    log = _git(root, "log", "--no-ext-diff", "--no-renames", "--relative", "--diff-filter=A",
+               "--format=%x1e%aI%x1f%s", "--name-only", "--", ".") if head else ""  # fmt: skip
+    for block in log.split("\x1e"):  # 새것부터: 뒤에 오는 옛것이 덮어쓴다
+        first, _, names = block.partition("\n")
+        at, sep, subject = first.partition("\x1f")
+        if not sep:
+            continue
+        try:
+            day = local(datetime.fromisoformat(at)).date()
+        except ValueError:
+            continue
+        work = WORK_ID.search(subject)
+        for n in names.splitlines():
+            if n.strip():
+                out[nfc(n.strip())] = (day, work.group(0) if work else "")
+    if head:
+        _cache[key] = out
+    return out

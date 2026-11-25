@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from brainware.graph.concepts import Concept, concept_key, loose_key
+from brainware.graph.concepts import TOPIC, Concept, concept_key, loose_key
 from brainware.graph.edges import Graph
 
 
@@ -33,7 +33,10 @@ def render(graph: Graph, query: str, limit: int = 20) -> str:
         f"🧩 {c.names[0]}" + (f"  (별칭: {', '.join(c.names[1:])})" if len(c.names) > 1 else ""),
         "  문서: " + " · ".join(f"{s} {n}" for s, n in counts.items()),
     ]
-    lines += [f"    - [{m.source}] {m.ref}" for m in c.members]
+    lines += [
+        f"    - [{m.source}] " + ("프로젝트가 쓰는 개념" if m.kind == TOPIC else m.ref)
+        for m in c.members
+    ]
     edges = graph.neighbors(c.key)
     strong = sum(1 for e in edges if e.strong)
     guess = sum(1 for e in edges if e.guess)

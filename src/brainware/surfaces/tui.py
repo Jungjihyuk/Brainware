@@ -4,11 +4,11 @@
 
 | 칸 | 보이는 것 |
 |---|---|
-| 따라가고 있나 | 🤝 · 🐢 · 🛑, 진행 막대 · 이해 막대, 이유 한 줄 |
-| 오늘 | 최대 3개 (↑↓로 고르면 지나온 길이 바뀐다) |
-| 이해 흐름도 | 프로젝트 → 작업(진행) → 막힌 것(단계) → 노트 |
-| 지나온 길 | 고른 막힌 것의 생김 · 물음 · 초안 · 옮김 · 연결 · 복습 |
-| 언제까지 | 기한과 이유, 💡 연결 제안 |
+| 따라가고 있나 | 🤝 · 🐢 · 🛑, 이유 한 줄, 근거 셋 (노트 · 부채 · 복습) |
+| 오늘 | 최대 3개 (↑↓로 고르면 고른 개념이 바뀐다) |
+| 개념 지도 | 묶음 → 개념(있음 · 일부 · 없음) → 정리된 노트 |
+| 고른 개념 | 쓰인 곳 · 정리된 곳 · 지난 복습 · 지나온 길 |
+| 언제까지 | 숙지할 개념과 기한, 💡 연결 제안 |
 
 키: ↑↓ · Enter 고르기 · `v` 복습 · `r` 새로 고침 · `q` 끝. 기록(`~/.brainware`)이나 등록한
 프로젝트 문서가 바뀌면 저절로 다시 그린다. 복습은 AI가 없으니 "내 판정"으로 남고 채점 대기가 된다
@@ -41,7 +41,8 @@ from textual.widgets import (
 
 from brainware import review
 from brainware.core.model import Section
-from brainware.pace import Board
+from brainware.pace import Board, due_rows, due_title
+from brainware.pace.topics import RESULT_KO, STATE_KO
 from brainware.secret import redact
 from brainware.surfaces import board as boards
 
@@ -49,9 +50,16 @@ WATCH_SECONDS = 3.0
 BAR = 24
 
 
-def _bar(n: int, scale: int) -> str:
-    filled = round(BAR * n / scale) if scale else 0
-    return "█" * filled + "░" * (BAR - filled)
+def _bar(parts: tuple[tuple[int, str, str], ...]) -> Text:
+    """색 막대 + 글자 이름 (색만으로 말하지 않는다)."""
+    total = sum(n for n, _, _ in parts)
+    t = Text()
+    for n, color, _ in parts:
+        t.append("█" * round(BAR * n / total) if total else "", style=color)
+    if not total:
+        t.append("░" * BAR, style="dim")
+    t.append("  " + " · ".join(f"{name} {n}" for n, _, name in parts) + "\n", style="dim")
+    return t
 
 
 def _signature(home: Path) -> tuple[float, ...]:
@@ -221,7 +229,7 @@ class ReviewScreen(ModalScreen[str]):
 class BrainwareTUI(App[None]):
     TITLE = "Brainware"
     CSS = """
-    #board { layout: grid; grid-size: 2 3; grid-rows: 9 1fr 9; grid-columns: 1fr 1fr; }
+    #board { layout: grid; grid-size: 2 3; grid-rows: 12 1fr 9; grid-columns: 1fr 1fr; }
     ReviewScreen { align: center middle; }
     ReviewScreen #card { width: 88; max-width: 96%; height: auto; max-height: 96%;
                          border: round $accent; padding: 1 2; background: $surface; }
@@ -273,9 +281,9 @@ class BrainwareTUI(App[None]):
         yield Footer()
 
     def on_mount(self) -> None:
-        for wid, title in (("walk", "따라가고 있나"), ("today_box", "오늘 (최대 3) · ↑↓ 고르기"),
-                           ("flow", "이해 흐름도"), ("trail_box", "지나온 길"),
-                           ("deadlines", "언제까지 · 💡 연결 제안")):  # fmt: skip
+        for wid, title in (("walk", "따라가고 있나"), ("today_box", "오늘 먼저 이해할 것 (v 복습)"),
+                           ("flow", "개념 지도"), ("trail_box", "고른 개념"),
+                           ("deadlines", "언제까지")):  # fmt: skip
             self.query_one(f"#{wid}").border_title = title
         self.action_refresh()
         self.set_interval(WATCH_SECONDS, self._watch)
@@ -295,25 +303,37 @@ class BrainwareTUI(App[None]):
         if b is None:
             walk.update("등록한 프로젝트가 없다 — ~/.brainware/config.toml 의 [projects] paths")
             return
-        self.sub_title = (
-            f"{b.project} · 「{b.work}」 {b.work_tag} · 할 일 {b.work_done}/{b.work_total}"
-        )
-        p = b.pace
-        scale = max(p.done, p.opened, p.understood, 1)
+        self.sub_title = f"{b.project} · 지금 「{b.work}」 할 일 {b.work_done}/{b.work_total}"
+        p, e = b.pace, b.evidence
         t = Text()
         t.append(f"{p.walk.icon} {p.walk.label}\n", style="bold")
-        t.append(f"진행 {_bar(p.done, scale)} 할 일 {p.done}개 끝")
-        t.append(f" · AI만 {p.done_ai}\n" if p.done_ai else "\n")
-        t.append(f"이해 {_bar(p.understood, scale)} 기억함 {p.understood} · 새로 막힘 {p.opened}\n")
-        t.append(f"열린 막힌 것 {p.balance_before} → {p.balance_now} (최근 {p.window}일)\n")
-        t.append(f"이유: {p.reason}", style="dim")
+        t.append(f"{p.reason}\n\n")
+        t.append("내 노트에 없는 개념  ")
+        t.append(f"{e.no} / {e.total}\n", style="bold")
+        t.append_text(
+            _bar(((e.ok, "green", "있음"), (e.part, "yellow", "일부"), (e.no, "red", "없음")))
+        )
+        kinds = " · ".join(f"{k} {n}" for k, n in e.debts.items())
+        t.append("내가 남긴 부채  ")
+        t.append(f"{sum(e.debts.values())}개", style="bold")
+        t.append(f"  {kinds}\n", style="dim")
+        t.append("복습에서 맞힌 개념  ")
+        t.append(f"{e.correct} / {e.reviewed}\n", style="bold")
+        t.append_text(
+            _bar(
+                (
+                    (e.correct, "green", "맞음"),
+                    (e.partial, "yellow", "일부"),
+                    (e.wrong, "red", "틀림"),
+                )
+            )
+        )
         walk.update(t)
 
         today = self.query_one("#today", ListView)
         today.clear()
-        for it in b.today:
-            tag = f" [{it.tag}]" if it.tag else ""
-            line = Text(f"{it.icon} {it.label} · {it.concept}{tag}\n", style="bold")
+        for n, it in enumerate(b.today, 1):
+            line = Text(f"{n}. {it.title or it.concept}\n", style="bold")
             line.append(f"   {it.reason} → {it.action}", style="dim")
             item = ListItem(Label(line))
             item.data_concept = it.concept  # type: ignore[attr-defined]
@@ -323,104 +343,107 @@ class BrainwareTUI(App[None]):
 
         tree = cast("Tree[str]", self.query_one("#flow", Tree))
         tree.clear()
-        tree.root.set_label(f"🏗 {b.project}")
-        for w in b.works:
-            mark = " ◀ 지금" if w.tag == b.work_tag else ""
-            frac = (
-                f"{'█' * w.done}{'░' * (w.total - w.done)}"
-                if w.total <= 12
-                else f"{w.done}/{w.total}"
-            )
-            node = tree.root.add(
-                f"{w.title} [{w.tag}] {frac}" + (" · AI만" if w.ai_only else "") + mark,
-                expand=True,
-            )
-            for v in w.debts:
-                leaf = node.add(f"{v.stage.split(' ')[0]} {v.card.name} [{v.card.id}]",
-                                data=v.card.name, expand=True)  # fmt: skip
-                if v.note:
-                    leaf.add_leaf(f"📄 {v.note}")
+        tree.root.set_label(f"필요한 개념 {len(b.topics)}개")
+        groups: dict[str, Any] = {}
+        for v in b.topics:
+            if v.group not in groups:
+                groups[v.group] = tree.root.add(v.group, expand=True)
+            color = {"ok": "green", "part": "yellow", "no": "red"}[v.state]
+            label = Text()
+            label.append(f"{'🙆' if v.known else STATE_KO[v.state]} ", style=color)
+            label.append(v.title)
+            leaf = groups[v.group].add(label, data=v.item.name, expand=True, allow_expand=False)
+            for n in v.notes:
+                leaf.add_leaf(Text(f"📄 {n.title}", style="dim"))
         tree.root.expand()
 
-        if self.selected not in b.timelines:
-            self.selected = next((i.concept for i in b.today if i.concept in b.timelines), None)
-            if self.selected is None and b.timelines:
-                self.selected = next(iter(b.timelines))
+        names = {v.item.name for v in b.topics} | set(b.timelines)
+        if self.selected not in names:
+            self.selected = next((i.concept for i in b.today if i.concept in names), None)
+            if self.selected is None and names:
+                self.selected = b.topics[0].item.name if b.topics else next(iter(b.timelines))
         self._draw_trail()
 
+        rows = due_rows(b)
+        self.query_one("#deadlines").border_title = due_title(b)
         d = Text()
-        for x in b.deadlines:
-            when = x.on.isoformat() if x.on else "날짜 없음"
-            flag = " 지남" if x.overdue else (" 곧" if x.soon else "")
-            d.append(f"{when}{flag}", style="bold red" if x.overdue else "bold")
-            d.append(f"  {x.stage} {x.debt.name} [{x.debt.id}] — {x.why}")
-            if x.deferred:
-                d.append(f" · ⏸ 미룸: {x.deferred.why}", style="dim")
-            d.append("\n")
-        if not b.deadlines:
-            d.append("열린 막힌 것이 없다\n")
+        for r in rows:
+            late = r["flag"] == "지남"
+            d.append(f"{r['on'] or '날짜 모름'} {r['flag']}".ljust(14),
+                     style="bold red" if late else "bold")  # fmt: skip
+            d.append(f" {r['title']}")
+            d.append(f" — 노트 {STATE_KO.get(r['state'], '-')} · 복습 {RESULT_KO[r['review']]}",
+                     style="dim")  # fmt: skip
+            d.append(f" · {r['why']}\n" if r["tag"] else "\n", style="dim")
+        if not rows:
+            d.append("숙지할 것이 없다\n")
         for s in b.suggestions:
             d.append(f"💡 {s.id}  {s.debt_name} ↔ 노트 「{s.doc_title}」 — {s.why}"
                      f" (승인: brainware link --yes {s.id})\n")  # fmt: skip
         self.query_one("#dl", Static).update(d)
 
     def _draw_trail(self) -> None:
+        """고른 개념: 쓰인 곳 · 정리된 곳 · 지난 복습 + 지나온 길."""
         b = self.board
         box = self.query_one("#trail_box")
         trail = self.query_one("#trail", Static)
         if b is None or self.selected is None:
-            box.border_title = "지나온 길"
-            trail.update("막힌 것이 없다")
+            box.border_title = "고른 개념"
+            trail.update("고른 개념이 없다")
             return
-        box.border_title = f"지나온 길: {self.selected}"
-        evs = b.timelines.get(self.selected, [])
-        if not evs:
-            trail.update("시각을 아는 사건이 아직 없다")
-            return
-        from brainware.events import ICON
-
+        v = b.topic(self.selected)
+        box.border_title = f"고른 개념: {v.title if v else self.selected}"
         t = Text()
-        last = None
-        for e in evs:
-            day = e.at.date()
-            stamp = (
-                (day.isoformat()[5:] if day != last else "     ")
-                + " "
-                + (e.at.strftime("%H:%M") if e.exact else "  —  ")
-            )
-            last = day
-            t.append(f"{stamp}  ", style="dim")
-            t.append(f"{ICON.get(e.kind, '·')} {e.kind}  ", style="bold")
-            t.append(e.what if len(e.what) <= 34 else e.what[:33] + "…")
-            who = e.who if len(e.who) <= 18 else e.who[:17] + "…"
-            if who:
-                t.append(f"  · {who}", style="dim")
-            t.append("\n")
+        if v is not None:
+            if v.title != v.item.name:
+                t.append(f"원래 이름  {v.item.name}\n", style="dim")
+            where = " · ".join([*(f"「{w}」" for w in v.works), *([v.part] if v.part else [])])
+            t.append(f"쓰인 곳    {where or '-'}\n")
+            notes = " · ".join(f"「{n.title}」" for n in v.notes)
+            notes = notes or ("초안만 있음" if v.draft else "정리된 곳 없음")
+            t.append(f"정리된 곳  {STATE_KO[v.state]}: {notes}\n")
+            last = f"{v.review.on.isoformat()} {RESULT_KO[v.result]}" if v.review else "-"
+            t.append(f"지난 복습  {last}\n")
+        evs = b.timelines.get(self.selected, [])
+        if evs:
+            from brainware.events import ICON
+
+            t.append("\n지나온 길\n", style="bold")
+            last_day = None
+            for e in evs:
+                day = e.at.date()
+                head = day.isoformat()[5:] if day != last_day else "     "
+                last_day = day
+                stamp = e.at.strftime("%H:%M") if e.exact else "  —  "
+                t.append(f"{head} {stamp}  ", style="dim")
+                t.append(f"{ICON.get(e.kind, '·')} {e.kind}  ", style="bold")
+                t.append((e.what if len(e.what) <= 34 else e.what[:33] + "…") + "\n")
         near = cast("list[dict[str, Any]]", (b.maps.get(self.selected) or {}).get("near", []))
         if near:
-            t.append("\n이어진 것 (주변 지도)\n", style="bold")
+            t.append("\n이어진 것\n", style="bold")
             for x in near[:6]:
                 strong = " 💪" if x.get("strong") else ""
-                kinds = "".join(str(k) for k in x.get("kinds", []))
-                t.append(f"  {kinds} {x.get('name')}{strong}\n")
+                t.append(
+                    f"  {''.join(str(k) for k in x.get('kinds', []))} {x.get('name')}{strong}\n"
+                )
         trail.update(t)
 
     # ---- 고르기 · 복습 ----
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         name = getattr(event.item, "data_concept", None) if event.item else None
-        if name and self.board and name in self.board.timelines:
+        if name and self.board and (self.board.topic(name) or name in self.board.timelines):
             self.selected = name
             self._draw_trail()
 
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted[str]) -> None:
         name = event.node.data
-        if isinstance(name, str) and self.board and name in self.board.timelines:
+        if isinstance(name, str) and self.board and self.board.topic(name):
             self.selected = name
             self._draw_trail()
 
     def action_review(self) -> None:
         if not self.selected:
-            self.notify("고른 막힌 것이 없다", severity="warning")
+            self.notify("고른 개념이 없다", severity="warning")
             return
         from brainware.adapters import load_graph, material
         from brainware.graph.show import find

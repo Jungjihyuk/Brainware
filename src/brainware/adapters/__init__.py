@@ -13,6 +13,8 @@ from brainware.core.model import Doc, Event, Project
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 
+SOURCES = (obsidian.SOURCE, notion.SOURCE)  # 지식 저장소 이름 (화면에 "연결 전"을 보일 때)
+
 
 def registered_projects(home: Path) -> list[Path]:
     """config.toml 의 [projects] paths."""
@@ -49,14 +51,14 @@ def load_projects(home: Path) -> list[Project]:
     ok = approved(home)
     projects = [read_project(r) for r in registered_projects(home) if r.is_dir()]
     for p in projects:
-        for d in p.debts:
+        for d in [*p.debts, *p.topics]:
             d.links = list(ok.get(d.ref, []))
     return projects
 
 
 def load_graph(home: Path) -> Graph:
     docs = load_docs(home)
-    debts = [d for p in load_projects(home) for d in p.debts]
+    debts = [d for p in load_projects(home) for d in [*p.debts, *p.topics]]
     return build_graph(build_concepts(docs, debts), docs, debts)
 
 
@@ -75,7 +77,7 @@ def load_events(home: Path, graph: Graph) -> list[Event]:
     titles = {e.what for e in out if e.kind == ev.DRAFTED}
     near: set[str] = set()
     for c in graph.concepts.values():
-        if any(m.kind == "debt" for m in c.members):
+        if any(m.kind != "doc" for m in c.members):
             near |= {m.ref for m in c.members}
             for m in c.members:
                 near |= set(ev.noted_docs(graph, m.ref))

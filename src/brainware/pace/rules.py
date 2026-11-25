@@ -4,6 +4,7 @@
 |---|---|
 | 🛑 멈추고 복습할 때 | 기한이 지난 막힌 것이 있고, 그것을 쓰는 할 일이 **곧** 시작된다 |
 | 🐢 이해가 뒤처지는 중 | 기한 지남 · 기한이 곧 옴 · 잔고가 늘었고 **그리고** 새로 막힌 것 > 이해 |
+| 🐢 (P18) | 최근 할 일의 절반 넘게 AI만 했고 **그리고** 개념(이미 앎은 뺌)의 절반도 못 맞힘 |
 | 🤝 나란히 가는 중 | 그 밖 |
 
 - **곧** = 사람이 적은 시작 예정이 `SOON_DAYS`일 안, 예정일이 없으면 먼저 할 일이 다 끝남
@@ -46,6 +47,10 @@ def judge(
     understood: int,
     balance_before: int,
     balance_now: int,
+    done: int = 0,
+    done_ai: int = 0,
+    topics: int = 0,
+    understood_topics: int = 0,
 ) -> tuple[Walk, str]:
     """판정과 이유 한 줄. 인자는 모두 이미 센 사실이다."""
     if overdue_used_soon:
@@ -62,6 +67,12 @@ def judge(
             Walk.BEHIND,
             f"{WINDOW_DAYS}일 동안 막힌 것 {opened}개 생김 · 이해 {understood}개 → "
             f"열린 것 {balance_before} → {balance_now}",
+        )
+    if topics and done_ai * 2 > done and understood_topics * 2 < topics:
+        return (
+            Walk.BEHIND,
+            f"최근 {WINDOW_DAYS}일에 끝난 할 일 {done}개 중 {done_ai}개를 AI가 했고, "
+            f"개념 {topics}개 중 {understood_topics}개를 복습에서 맞혔습니다",
         )
     if balance_now == 0:
         return Walk.TOGETHER, "열린 막힌 것이 없다"

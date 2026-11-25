@@ -189,7 +189,7 @@ def test_text_board_has_four_parts() -> None:
     )  # fmt: skip
     text = pace.render(board(p))
     assert text.startswith("🏗 지금: p · 「작업 W-002」 [W-002] (할 일 1/2)")
-    for part in ("따라가나  🛑 멈추고 복습할 때", "오늘 (최대 3)", "언제까지", "앞으로 막힐 곳"):
+    for part in ("따라가나  🛑 멈추고 복습할 때", "오늘 먼저 이해할", "언제까지", "앞으로 막힐 곳"):
         assert part in text
     assert "점수" not in text
 

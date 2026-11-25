@@ -68,7 +68,7 @@ def test_text_and_data_say_the_same(home: Path) -> None:
     assert len(d["items"]) <= 3  # type: ignore[arg-type]
     for it in d["items"]:  # type: ignore[union-attr]
         assert it["concept"] in text
-    for x in d["deadlines"]:  # type: ignore[union-attr]
+    for x in d["dues"]:  # type: ignore[union-attr]
         assert x["concept"] in text and (x["on"] or "날짜 없음") in text
     # 번호는 본문이 아니라 꼬리표: 이유 줄에 D-NNN이 없다
     assert all(not re.search(r"D-\d{3}", it["reason"]) for it in d["items"])  # type: ignore[union-attr]
@@ -180,7 +180,7 @@ def test_fake_adapter_drives_board() -> None:
     g = build_graph(build_concepts(docs, proj.debts), docs, proj.debts)
     b = pace.board(proj, g, [], [], date(2026, 11, 25))
     d = pace.to_dict(b)
-    assert d["project"] == "todo" and d["works"]
+    assert d["project"] == "todo" and d["topics"]
     assert "따라가나" in pace.render(b)
     assert '"project": "todo"' in board.data_json(b)
 
@@ -233,19 +233,12 @@ def test_show_has_trail(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert find_leaks(out) == []
 
 
-def test_board_data_has_timelines(home: Path) -> None:
+def test_board_has_timelines(home: Path) -> None:
     b, _ = board.load(home, TODAY)
     assert b is not None
-    d = pace.to_dict(b)
-    lines: dict[str, Any] = d["timelines"]  # type: ignore[assignment]
-    assert "Checkpoint" in lines
-    kinds = [e["kind"] for e in lines["Checkpoint"]]
+    kinds = [e.kind for e in b.timelines["Checkpoint"]]
     assert "생김" in kinds and "물음" in kinds
-    for e in lines["Checkpoint"]:
-        assert set(e) == {"at", "exact", "kind", "icon", "what", "who", "why"}
-        assert len(e["what"]) <= 60
-    html = board.html(b)
-    assert 'id: "trail"' in html and "지나온 길" in html
+    assert "timelines" not in pace.to_dict(b)  # 첫 화면 데이터에는 넣지 않는다 (P18)
 
 
 def test_mcp_show_concept_has_trail(home: Path) -> None:
@@ -290,11 +283,7 @@ def test_near_map_is_only_the_neighborhood(home: Path) -> None:
         assert x["kinds"] and all(len(w) <= 90 for w in x["why"])
     b, _ = board.load(home, TODAY)
     assert b is not None and "Checkpoint" in b.maps
-    d = pace.to_dict(b)
-    assert "Checkpoint" in d["maps"]  # type: ignore[operator]
-    html = board.html(b)
-    assert "nearMap" in html and "주변 지도" in html
-    assert find_leaks(json.dumps(d["maps"], ensure_ascii=False)) == []
+    assert find_leaks(json.dumps(b.maps, ensure_ascii=False)) == []
 
 
 def _docs_graph() -> Any:

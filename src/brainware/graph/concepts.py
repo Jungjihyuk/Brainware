@@ -10,18 +10,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from brainware.core.model import Debt, Doc
+from brainware.core.model import Debt, Doc, Topic
 from brainware.core.text import concept_key, loose_key
 
 __all__ = ["Concept", "Member", "build_concepts", "concept_key", "loose_key", "similar_pairs"]
 
 DOC = "doc"  # 지식 문서
 DEBT = "debt"  # 부채 (물은 것)
+TOPIC = "topic"  # 프로젝트가 쓰는 개념 (막힌 것은 아니다)
 
 
 @dataclass
 class Member:
-    kind: str  # DOC | DEBT
+    kind: str  # DOC | DEBT | TOPIC
     source: str  # 표시용 원천 이름 (어댑터가 정함)
     ref: str  # 문서 ref · 부채 ref
     title: str
@@ -60,7 +61,8 @@ def build_concepts(docs: list[Doc], debts: list[Debt] | None = None) -> dict[str
             items.append((Member(DOC, d.source, d.ref, d.title, d.area), [d.title, *d.aliases]))
     for b in debts or []:
         area = f"{b.source} {b.project}"
-        items.append((Member(DEBT, b.source, b.ref, b.name, area), [b.name, *b.aliases]))
+        kind = TOPIC if isinstance(b, Topic) else DEBT
+        items.append((Member(kind, b.source, b.ref, b.name, area), [b.name, *b.aliases]))
 
     parent: dict[str, str] = {}
 

@@ -211,6 +211,20 @@ def _cmd_defer(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_known(args: argparse.Namespace) -> int:
+    from brainware.surfaces import board
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    try:
+        name = board.set_known(cfg.home, " ".join(args.concept), not args.undo,
+                               knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+    except ValueError as e:
+        print(e)
+        return 4
+    print(f"{'↩ 다시 배울 것으로' if args.undo else '🙆 이미 아는 것으로'}: {redact(name)}")
+    return 0
+
+
 def _cmd_review(args: argparse.Namespace) -> int:
     from brainware import review
     from brainware.adapters import load_graph, material
@@ -374,6 +388,11 @@ def main(argv: list[str] | None = None) -> int:
     p_gaps = sub.add_parser("gaps", help="부족한 곳 일곱 가지를 이유와 함께")
     p_gaps.add_argument("--limit", type=int, default=5)
     p_gaps.set_defaults(func=_cmd_today)
+    p_known = sub.add_parser("known", help="이미 아는 개념: 숙지할 것에서 뺀다 (기록에만 남는다)")
+    p_known.add_argument("concept", nargs="+")
+    p_known.add_argument("--undo", action="store_true", help="되돌린다")
+    p_known.set_defaults(func=_cmd_known)
+
     p_review = sub.add_parser("review", help="복습: 질문 고정 → 답 → 힌트 → 판정 → 간격")
     p_review.add_argument("concept", nargs="+")
     p_review.add_argument("--answer", help="답 (주면 묻지 않는다)")

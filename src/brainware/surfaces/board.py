@@ -17,15 +17,18 @@ from importlib import resources
 from pathlib import Path
 
 from brainware import events, links, review, store
-from brainware.core.model import Event
+from brainware.core.model import Event, Topic
 from brainware.core.text import concept_key
 from brainware.graph.edges import Graph
 from brainware.links import Suggestion
 from brainware.pace import Board, Defer, board, render, to_dict
+from brainware.pace.topics import Label
 from brainware.secret import redact
 
 TIMELINE_LIMIT = 30  # 개념 하나의 타임라인에 보이는 사건 수 (최근 것부터)
 
+LABELS_REL = "topics.jsonl"  # 사람 · AI가 붙인 쉬운 제목과 묶음 (원천은 그대로)
+MAX_LABELS = 100
 BOARD_REL = "board.html"
 DATA_MARK = "/*__BOARD_DATA__*/null"
 
@@ -68,12 +71,96 @@ def defer(
     events.record(home, ev, knowledge_roots)
 
 
+def known(home: Path) -> set[str]:
+    """사람이 "이미 알아요"라고 한 개념 (마지막 말이 이긴다)."""
+    out: set[str] = set()
+    for e in sorted(events.from_own(home), key=lambda e: e.at):
+        if e.kind == events.KNOWN:
+            out.add(concept_key(e.what))
+        elif e.kind == events.UNKNOWN:
+            out.discard(concept_key(e.what))
+    return out
+
+
+def set_known(
+    home: Path,
+    concept: str,
+    yes: bool = True,
+    *,
+    who: str = "사람",
+    knowledge_roots: tuple[Path, ...] = (),
+) -> str:
+    """이미 안다고 남기거나 되돌린다. 프로젝트의 개념이 아니면 ValueError. 돌려주는 값은 이름."""
+    b, _ = load(home)
+    v = b.topic(concept) if b else None
+    if v is None:
+        raise ValueError(f"이 프로젝트의 개념이 아니다: {concept}")
+    name = v.item.name
+    if not yes and isinstance(v.item, Topic) and v.item.known:
+        raise ValueError(f"프로젝트의 아는 기술 목록에 있어 여기서는 되돌릴 수 없다: {name}")
+    kind = events.KNOWN if yes else events.UNKNOWN
+    events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
+    return name
+
+
+def labels(home: Path, project: str) -> dict[str, Label]:
+    out: dict[str, Label] = {}
+    for r in store.read_lines(home / LABELS_REL):
+        if r.get("project") == project and r.get("concept"):
+            extra = r.get("aliases")
+            al = [str(a) for a in extra] if isinstance(extra, list) else []  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+            k = concept_key(str(r["concept"]))
+            old = out.get(k, Label())  # 이번에 안 준 칸은 전의 것을 그대로
+            out[k] = Label(
+                str(r.get("title") or old.title), str(r.get("group") or old.group),
+                al or old.aliases,
+            )  # fmt: skip
+    return out
+
+
+def unlabelled(home: Path, b: Board) -> list[str]:
+    """쉬운 제목 · 묶음이 아직 없는 개념의 이름."""
+    got = {k for k, v in labels(home, b.project).items() if v.title or v.group}
+    return [v.item.name for v in b.topics if not got & v.keys]
+
+
+def organize(
+    home: Path,
+    rows: list[dict[str, object]],
+    *,
+    who: str = "ai",
+    knowledge_roots: tuple[Path, ...] = (),
+) -> tuple[int, list[str]]:
+    """개념에 쉬운 제목 · 묶음 · 다른 이름을 붙인다 (`~/.brainware`에만).
+
+    이미 뽑힌 개념에만 붙는다 — 새 개념을 만들지 못한다. (붙인 수, 모르는 이름) 을 돌려준다.
+    """
+    b, _ = load(home)
+    n, unknown = 0, list[str]()
+    for r in rows[:MAX_LABELS]:
+        name = str(r.get("concept", "")).strip()
+        v = b.topic(name) if b else None
+        if b is None or v is None:
+            unknown.append(name)
+            continue
+        extra = r.get("aliases")
+        al = [str(a)[:60] for a in extra][:6] if isinstance(extra, list) else []  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        row = {"project": b.project, "concept": v.item.name,
+               "title": str(r.get("title") or "").strip()[:60],
+               "group": str(r.get("group") or "").strip()[:30],
+               "aliases": al, "who": who,
+               "at": datetime.now().isoformat(timespec="seconds")}  # fmt: skip
+        store.append_record(home, LABELS_REL, row, knowledge_roots)
+        n += 1
+    return n, unknown
+
+
 def load(home: Path, today: date | None = None) -> tuple[Board | None, list[object]]:
     """지금 프로젝트의 상황판과 부족한 곳 목록. 등록한 프로젝트가 없으면 상황판은 None.
 
     지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트.
     """
-    from brainware.adapters import load_graph, load_projects
+    from brainware.adapters import SOURCES, load_graph, load_projects
     from brainware.gaps import Signals, find_gaps
     from brainware.graph.project import project_signals
 
@@ -98,11 +185,15 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
         return max(times, default=datetime.min)
 
     current = max(projects, key=last)
-    mine = {d.ref for d in current.debts}  # 지금 프로젝트의 막힌 것만
+    points = [*current.debts, *current.topics]
+    mine = {d.ref for d in points}  # 지금 프로젝트의 막힌 것 · 개념만
     sugs = [x for x in suggestions(home, graph) if x.debt_ref in mine]
-    b = board(current, graph, reviews, gaps, today, defers(home), sugs)
-    b.timelines = timelines(home, graph, [d.ref for d in current.debts])
-    b.maps = maps(graph, [d.ref for d in current.debts])
+    b = board(current, graph, reviews, gaps, today, defers(home), sugs,
+              known(home), labels(home, current.name))  # fmt: skip
+    have = {d.source for d in graph.docs.values()}
+    b.missing = [s for s in SOURCES if s not in have]
+    b.timelines = timelines(home, graph, [d.ref for d in points])
+    b.maps = maps(graph, [d.ref for d in points])
     return b, list(gaps)
 
 

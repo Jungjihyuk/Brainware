@@ -264,7 +264,10 @@ def build_server(home: Path | None = None) -> MCPServer:
             "사용자가 미루고 싶다고 하면 defer_concept와 defer_why(이유 한 줄)를 함께 준다 "
             "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다. "
             "💡 연결 제안(L-xxxxxx)은 사용자가 승인하면 link_yes, 거절하면 link_no에 "
-            "그 번호를 준다 — 사용자의 말 없이 승인하지 않는다."
+            "그 번호를 준다 — 사용자의 말 없이 승인하지 않는다. "
+            "사용자가 어떤 개념을 이미 안다고 하면 known_concept(되돌리려면 unknown_concept). "
+            "organize=[{concept, title, group, aliases}]는 개념에 쉬운 제목 · 묶음(주제 3~5개) · "
+            "노트에서 쓸 법한 다른 이름을 붙인다 (이미 뽑힌 개념에만, 원천은 그대로)."
         ),
     )
     async def today_tool(
@@ -273,6 +276,9 @@ def build_server(home: Path | None = None) -> MCPServer:
         defer_until: str = "",
         link_yes: str = "",
         link_no: str = "",
+        known_concept: str = "",
+        unknown_concept: str = "",
+        organize: list[dict[str, Any]] | None = None,
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         note = ""
@@ -313,6 +319,20 @@ def build_server(home: Path | None = None) -> MCPServer:
                     note += f"{done}: {x.debt_name} ↔ 노트 「{x.doc_title}」\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
+        for name, yes in ((known_concept, True), (unknown_concept, False)):
+            if name.strip():
+                try:
+                    got = board.set_known(cfg.home, name.strip(), yes, who=_client(ctx),
+                                          knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+                    note += f"{'🙆 이미 아는 것으로' if yes else '↩ 다시 배울 것으로'}: {got}\n\n"
+                except ValueError as e:
+                    note += f"{e}\n\n"
+        if organize:
+            n_done, missing = board.organize(cfg.home, organize, who=_client(ctx),
+                                             knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+            note += f"🗂 개념 {n_done}개에 제목 · 묶음을 붙였다" + (
+                f" (모르는 이름: {', '.join(missing)})\n\n" if missing else "\n\n"
+            )
         if defer_concept.strip():
             try:
                 until = (
@@ -331,6 +351,11 @@ def build_server(home: Path | None = None) -> MCPServer:
                 "record_answer를 비워 불러 목록을 받는다)\n\n"
             )
         b, gaps = board.load(cfg.home)
+        if b and (todo := board.unlabelled(cfg.home, b)):
+            note += (
+                "🗂 (AI에게) 쉬운 제목 · 묶음이 없는 개념: " + ", ".join(todo[:20])
+                + " — today(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
+            )  # fmt: skip
         path = board.write(cfg.home, b, cfg.knowledge_roots)
         text = redact(note + board.text(b, gaps) + f"\n\n🖼 그림 상황판 파일: {path}")
         data: dict[str, Any] = {"board": json.loads(board.data_json(b)) if b else None}
@@ -471,7 +496,18 @@ def build_server(home: Path | None = None) -> MCPServer:
         )
 
     @server.prompt(name="review", title="복습", description="개념 하나 복습: 질문 고정 → 답 → 판정")
-    def review_prompt(concept: str = "") -> str:
+    def review_prompt(
+        concept: str = "",
+        w2: str = "",
+        w3: str = "",
+        w4: str = "",
+        w5: str = "",
+        w6: str = "",
+        w7: str = "",
+        w8: str = "",
+    ) -> str:
+        # 슬래시 명령은 띄어쓰기마다 인자를 나눠 주므로 (이름이 여러 낱말이면) 다시 잇는다
+        concept = " ".join(w for w in (concept, w2, w3, w4, w5, w6, w7, w8) if w).strip("\"'「」 ")
         target = f"「{concept}」" if concept.strip() else "상황판 '오늘'의 첫 항목"
         return (
             f"{target}을 복습하자. Brainware의 start_question으로 내 노트의 그 부분을 받아 "

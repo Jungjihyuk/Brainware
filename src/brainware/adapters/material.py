@@ -14,7 +14,7 @@ from pathlib import Path
 
 from brainware.core.model import Section
 from brainware.core.text import concept_key, nfc
-from brainware.graph.concepts import DEBT, DOC, Concept
+from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
 from brainware.secret import redact
 
@@ -92,7 +92,7 @@ def read(home: Path, graph: Graph, concept: Concept) -> list[Section]:
     names = list(concept.names)
     linked: list[str] = []
     for m in concept.members:
-        d = graph.debts.get(m.ref) if m.kind == DEBT else None
+        d = graph.debts.get(m.ref) if m.kind != DOC else None
         if d is not None:
             names += [d.name, *d.aliases]
             for x in [d.note, *d.links]:

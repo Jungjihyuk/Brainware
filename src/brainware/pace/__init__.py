@@ -24,6 +24,7 @@ from brainware.gaps import TODAY_MAX, Gap, Mark, Review, today_list
 from brainware.graph.edges import Graph
 from brainware.graph.project import ConceptView, classify, remembered_on
 from brainware.links import Suggestion
+from brainware.pace import topics as tp
 from brainware.pace.rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
 
 KNOWN = ("🚀 씀", "🔁 기억함")
@@ -76,6 +77,7 @@ class TodayItem:
     reason: str
     action: str
     tag: str = ""  # 도구의 번호 (작은 꼬리표)
+    title: str = ""  # 쉬운 제목 (없으면 concept)
 
 
 @dataclass
@@ -117,6 +119,14 @@ class Board:
     suggestions: list[Suggestion] = field(default_factory=list["Suggestion"])  # 💡 연결 제안 (P14)
     maps: dict[str, dict[str, object]] = field(default_factory=dict[str, dict[str, object]])
     # 막힌 것 이름 → 주변 지도 (P15, 그리는 쪽이 채운다)
+    topics: list[tp.TopicView] = field(default_factory=list[tp.TopicView])  # 개념 지도 (P18)
+    evidence: tp.Evidence = field(default_factory=tp.Evidence)
+    missing: list[str] = field(default_factory=list[str])  # 아직 연결하지 않은 지식 저장소
+
+    def topic(self, concept: str) -> tp.TopicView | None:
+        k = concept_key(concept)
+        hit = next((v for v in self.topics if k in v.keys), None)
+        return hit or next((v for v in self.topics if concept_key(v.title) == k), None)
 
 
 # --- 무엇이 무엇을 쓰나 ---------------------------------------------------------
@@ -215,6 +225,7 @@ def pace(
     reviews: list[Review],
     dls: list[Deadline],
     today: date,
+    vs: list[tp.TopicView] | None = None,
 ) -> Pace:
     since = today - timedelta(days=WINDOW_DAYS - 1)
     before_day = today - timedelta(days=WINDOW_DAYS)
@@ -238,16 +249,24 @@ def pace(
     used_soon = {u.debt.ref for u in uses(project) if not u.guess and _soon(u.task, tasks, today)}
     before = sum(open_on(d, before_day) for d in project.debts)
     now = sum(open_on(d, today) for d in project.debts)
+    mine = [v for v in vs or [] if not v.is_debt]  # 막힌 것은 dls가 맡는다
+    late = [v.title for v in mine if v.overdue]
+    near = [v.title for v in mine if tp.due_soon(v, today)]
+    done_ai = sum(1 for t in done if t.who == "AI만")
+    ev = tp.evidence(project, vs or [])
     walk, reason = judge(
         overdue_used_soon=[x.debt.name for x in dls if x.overdue and x.debt.ref in used_soon],
-        overdue=[x.debt.name for x in dls if x.overdue],
-        soon=[x.debt.name for x in dls if x.soon],
+        overdue=[x.debt.name for x in dls if x.overdue] + late,
+        soon=[x.debt.name for x in dls if x.soon] + near,
         opened=opened,
         understood=understood,
         balance_before=before,
         balance_now=now,
+        done=len(done),
+        done_ai=done_ai,
+        topics=ev.total,
+        understood_topics=ev.correct,
     )
-    done_ai = sum(1 for t in done if t.who == "AI만")
     return Pace(WINDOW_DAYS, len(done), done_ai, opened, understood, before, now, walk, reason)
 
 
@@ -273,6 +292,8 @@ def board(
     today: date,
     defers: dict[str, Defer] | None = None,
     suggestions: list[Suggestion] | None = None,
+    known: set[str] | None = None,
+    labels: dict[str, tp.Label] | None = None,
 ) -> Board:
     """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸."""
     views = classify(project, graph, reviews)
@@ -290,14 +311,18 @@ def board(
 
     for x in dls:
         x.deferred = deferred([x.debt.name, *x.debt.aliases])
-    p = pace(project, views, reviews, dls, today)
+    vs = tp.views(project, graph, reviews, today, known, labels)
+    done_with = {v.item.ref for v in vs if v.known}  # 사람이 이미 안다고 한 막힌 것은 뺀다
+    dls = [x for x in dls if x.debt.ref not in done_with]
+    p = pace(project, views, reviews, dls, today, vs)
     n_def = sum(1 for x in dls if x.deferred and (x.overdue or x.soon))
     if n_def:
         p.reason += f" · ⏸ 미룸 {n_def}개"
     work = current_work(project)
     in_work = [t for t in project.tasks if t.work == work]
     stage = {v.card.ref: v.stage for v in views}
-    ahead = [u for u in uses(project) if stage.get(u.debt.ref) not in KNOWN]  # 아직 모르는 것만
+    ahead = [u for u in uses(project)
+             if stage.get(u.debt.ref) not in KNOWN and u.debt.ref not in done_with]  # fmt: skip
     # 오늘: 지금 작업의 급한 것(마감 · 헷갈림 · 때가 됨 · 노트 없음) → 마감 지남 · 곧 →
     #       부족한 곳의 순서 (최근 틀림 → 날 지남 → 나머지)
     cur = {concept_key(n) for d in project.debts if work in d.works for n in [d.name, *d.aliases]}
@@ -317,8 +342,15 @@ def board(
         ranked.append(
             (0 if keys & cur else 1, len(dls), item, keys)
         )  # 같은 개념의 ⏳를 가리지 않게
+    need = sorted(tp.dues(vs), key=lambda v: tp.priority(v, today, work))
+    for i, v in enumerate(need):
+        item = TodayItem("📖", "숙지할 때", v.item.name, tp.why(v), "복습", title=v.title)
+        ranked.append((1, 1000 + i, item, v.keys))
+    known_keys = {k for v in vs if v.understood for k in v.keys}
     for i, g in enumerate(today_list(gaps, limit=len(gaps))):
         k = concept_key(g.concept)
+        if k in known_keys and g.mark not in (Mark.DUE, Mark.NEVER_MADE):
+            continue
         item = TodayItem(g.mark.icon, g.mark.label, g.concept, g.reason, g.mark.action, g.tag)
         urgent = g.mark in (Mark.CONFUSED, Mark.DUE, Mark.ASKED_NO_NOTE)  # 복습 · 정리가 급한 것만
         ranked.append((0 if urgent and (g.current or k in cur) else 2, len(dls) + i, item, {k}))
@@ -366,42 +398,117 @@ def board(
         works=wviews,
         today_date=today,
         suggestions=list(suggestions or []),
+        topics=vs,
+        evidence=tp.evidence(project, vs, project.debt_kinds),
     )
 
 
+def _evidence_lines(b: Board) -> list[str]:
+    e = b.evidence
+    debts = sum(e.debts.values())
+    kinds = " · ".join(f"{k} {n}" for k, n in e.debts.items())
+    out = [
+        f"  내 노트에 없는 개념  {e.no} / {e.total}개 (있음 {e.ok} · 일부 {e.part} · 없음 {e.no})",
+        f"  내가 남긴 부채  {debts}개" + (f" ({kinds})" if kinds else ""),
+        f"  복습에서 맞힌 개념  {e.correct} / {e.reviewed}개"
+        + (f" (일부 {e.partial} · 틀림 {e.wrong})" if e.reviewed else ""),
+    ]
+    if e.known:
+        out.append(f"  이미 안다고 한 개념 {e.known}개는 뺐다")
+    tail = "실력이 아니라 남은 기록으로 판단한다."
+    if b.missing:
+        tail += f" {' · '.join(b.missing)}은 연결 전이다."
+    return [*out, f"  ({tail})"]
+
+
+def due_title(b: Board) -> str:
+    rows = due_rows(b)
+    end = ((b.today_date or date.min) + timedelta(days=CHECK_DAYS)).isoformat()
+    near = [r["on"] for r in rows if r["on"] and r["on"] <= end]
+    out = f"{CHECK_DAYS}일 안에 숙지할 개념 {len(near)}개" + (f" ({max(near)}까지)" if near else "")
+    rest = len(rows) - len(near)
+    return out + (f" · 그 밖 {rest}개" if rest else "")
+
+
+def due_rows(b: Board) -> list[dict[str, str]]:
+    """숙지할 것 한 줄씩: 사람이 남긴 막힌 것(마감) + 프로젝트가 쓰는 개념."""
+    out: list[dict[str, str]] = []
+    for x in b.deadlines:
+        v = b.topic(x.debt.name)
+        why_ = x.why + (f" · {x.before}" if x.before else "")
+        if x.deferred:
+            why_ += f" · ⏸ 미룸: {x.deferred.why} (~{x.deferred.until.isoformat()})"
+        out.append({
+            "concept": x.debt.name, "title": v.title if v else x.debt.name, "tag": x.debt.id,
+            "state": v.state if v else "", "review": v.result if v else "",
+            "on": x.on.isoformat() if x.on else "", "why": why_,
+            "flag": "지남" if x.overdue else ("곧" if x.soon else ""),
+        })  # fmt: skip
+    today = b.today_date or date.min
+    for v in tp.dues(b.topics):
+        soon = tp.due_soon(v, today)
+        out.append({
+            "concept": v.item.name, "title": v.title, "tag": "", "state": v.state,
+            "review": v.result, "on": v.due.isoformat() if v.due else "",
+            "why": f"처음 쓴 지 {CHECK_DAYS}일 안에" if v.due else "처음 쓴 날을 모름",
+            "flag": "지남" if v.overdue else ("곧" if soon else ""),
+        })  # fmt: skip
+    return out
+
+
+def _alt(title: str, name: str) -> str:
+    """쉬운 제목 옆의 원래 이름 (명령에 쓸 이름). 제목에 이미 들어 있으면 안 붙인다."""
+    return f" ({name})" if title and name not in title else ""
+
+
 def render(b: Board) -> str:
-    """상황판의 글 그림 (터미널 · MCP 글 결과)."""
+    """상황판의 글 그림: 지금 → 따라가나와 근거 → 오늘 → 개념 지도 → 언제까지."""
     p = b.pace
     tag = f" [{b.work_tag}]" if b.work_tag else ""
     lines = [
         f"🏗 지금: {b.project} · 「{b.work}」{tag} (할 일 {b.work_done}/{b.work_total})",
         "",
         f"따라가나  {p.walk.icon} {p.walk.label}",
-        f"  진행  할 일 {p.done}개 끝 (최근 {p.window}일"
-        + (f", AI만 {p.done_ai}" if p.done_ai else "")
-        + ")",
-        f"  이해  막힌 것 {p.understood}개 기억함 (최근 {p.window}일) · 새로 막힌 것 {p.opened}개",
-        f"  이유: {p.reason}",
+        f"  {p.reason}",
+        *_evidence_lines(b),
         "",
-        "오늘" + (" (최대 3)" if b.today else ": 없음"),
+        f"오늘 먼저 이해할 {len(b.today)}가지" if b.today else "오늘: 없음",
     ]
-    for it in b.today:
+    for n, it in enumerate(b.today, 1):
         t = f" [{it.tag}]" if it.tag else ""
-        lines.append(f"  {it.icon} {it.label} · {it.concept}{t} — {it.reason} → {it.action}")
-    lines += ["", "언제까지" + ("" if b.deadlines else ": 열린 막힌 것 없음")]
-    for x in b.deadlines:
-        when = x.on.isoformat() if x.on else "날짜 없음"
-        flag = " ⚠ 지남" if x.overdue else (" · 곧" if x.soon else "")
-        extra = f" · {x.before}" if x.before else ""
-        if x.deferred:
-            extra += f" · ⏸ 미룸: {x.deferred.why} (~{x.deferred.until.isoformat()})"
-        lines.append(f"  {when}{flag}  {x.stage} {x.debt.name} [{x.debt.id}] — {x.why}{extra}")
+        alt = _alt(it.title, it.concept)
+        lines.append(
+            f"  {n}. {it.icon} {it.title or it.concept}{alt}{t} — {it.reason} → {it.action}"
+        )
+    if b.topics:
+        lines += ["", f"개념 지도: 필요한 개념 {len(b.topics)}개와 정리된 곳 (제목으로 맞춘 추정)"]
+        group = ""
+        for v in b.topics:
+            if v.group != group:
+                group = v.group
+                lines.append(f"  [{group}]")
+            where = " · ".join(f"「{n.title}」" for n in v.notes)
+            if not where:
+                where = "초안만 있음" if v.draft else "정리된 곳 없음"
+            mark = "🙆" if v.known else {"ok": "●", "part": "◐", "no": "○"}[v.state]
+            alt = _alt(v.title, v.item.name)
+            lines.append(f"    {mark} {v.title}{alt} — {tp.STATE_KO[v.state]}: {where}")
+    rows = due_rows(b)
+    lines += ["", f"언제까지: {due_title(b)}" if rows else "언제까지: 숙지할 것 없음"]
+    for r in rows:
+        t = f" [{r['tag']}]" if r["tag"] else ""
+        flag = " ⚠ 지남" if r["flag"] == "지남" else (" · 곧" if r["flag"] else "")
+        state = tp.STATE_KO.get(r["state"], "-")
+        alt = _alt(r["title"], r["concept"])
+        lines.append(
+            f"  {r['on'] or '날짜 없음'}{flag}  {r['title']}{alt}{t} — 노트 {state} · "
+            f"복습 {tp.RESULT_KO[r['review']]} · {r['why']}"
+        )
     if b.suggestions:
         lines += ["", "💡 연결 제안 (승인하면 Brainware 기록에만 남는다)"]
         for x in b.suggestions:
-            lines.append(
-                f"  {x.id}  {x.debt_name} [{x.debt_tag}] ↔ 노트 「{x.doc_title}」 — {x.why}"
-            )
+            t = f" [{x.debt_tag}]" if x.debt_tag else ""
+            lines.append(f"  {x.id}  {x.debt_name}{t} ↔ 노트 「{x.doc_title}」 — {x.why}")
     if b.ahead:
         lines += ["", "앞으로 막힐 곳"]
         for u in b.ahead:
@@ -421,7 +528,7 @@ def to_dict(b: Board) -> dict[str, object]:
 
     p = b.pace
     return {
-        "version": 1,
+        "version": 2,
         "today": iso(b.today_date),
         "project": b.project,
         "work": {"title": b.work, "tag": b.work_tag, "done": b.work_done, "total": b.work_total},
@@ -438,33 +545,21 @@ def to_dict(b: Board) -> dict[str, object]:
             "balance_before": p.balance_before,
             "balance_now": p.balance_now,
         },
-        "items": [
-            {
-                "icon": i.icon,
-                "label": i.label,
-                "concept": i.concept,
-                "reason": i.reason,
-                "action": i.action,
-                "tag": i.tag,
-            }
-            for i in b.today
-        ],  # fmt: skip
-        "deadlines": [
-            {
-                "concept": x.debt.name,
-                "tag": x.debt.id,
-                "stage": x.stage,
-                "on": iso(x.on),
-                "why": x.why,
-                "before": x.before,
-                "overdue": x.overdue,
-                "soon": x.soon,
-                "deferred": {"why": x.deferred.why, "until": iso(x.deferred.until)}
-                if x.deferred
-                else None,
-            }
-            for x in b.deadlines
-        ],
+        "evidence": {
+            "ok": b.evidence.ok,
+            "part": b.evidence.part,
+            "no": b.evidence.no,
+            "known": b.evidence.known,
+            "debts": b.evidence.debts,
+            "correct": b.evidence.correct,
+            "partial": b.evidence.partial,
+            "wrong": b.evidence.wrong,
+            "missing": b.missing,
+        },
+        "items": [_item(b, i) for i in b.today],
+        "topics": [_topic(v) for v in b.topics],
+        "dues": due_rows(b),
+        "due_title": due_title(b),
         "ahead": [
             {
                 "task": u.task.title,
@@ -475,29 +570,6 @@ def to_dict(b: Board) -> dict[str, object]:
             }
             for u in b.ahead
         ],  # fmt: skip
-        "works": [
-            {
-                "tag": w.tag,
-                "title": w.title,
-                "done": w.done,
-                "total": w.total,
-                "ai_only": w.ai_only,
-                "current": w.tag == b.work_tag,
-                "debts": [
-                    {
-                        "concept": v.card.name,
-                        "tag": v.card.id,
-                        "stage": v.stage,
-                        "note": v.note or "",
-                        "ai_only": v.ai_only,
-                    }
-                    for v in w.debts
-                ],  # fmt: skip
-            }
-            for w in b.works
-        ],
-        "timelines": {name: [_event(e) for e in line] for name, line in b.timelines.items()},
-        "maps": b.maps,
         "suggestions": [
             {
                 "id": x.id,
@@ -511,27 +583,43 @@ def to_dict(b: Board) -> dict[str, object]:
     }
 
 
-def _event(e: Event) -> dict[str, object]:
-    """타임라인 한 칸 (본문은 줄여서, 이름 · 시각 · 누가 · 왜)."""
-    from brainware.events import ICON
-
-    def clip(s: str, n: int) -> str:
-        return s if len(s) <= n else s[: n - 1] + "…"
-
+def _topic(v: tp.TopicView) -> dict[str, object]:
     return {
-        "at": e.at.isoformat(timespec="minutes"),
-        "exact": e.exact,
-        "kind": e.kind,
-        "icon": ICON.get(e.kind, "·"),
-        "what": clip(e.what, 60),
-        "who": clip(e.who, 30),
-        "why": clip(e.why, 40),
+        "concept": v.item.name,
+        "title": v.title,
+        "group": v.group,
+        "state": v.state,
+        "known": v.known,
+        "draft": v.draft,
+        "review": v.result,
+        "notes": [{"title": n.title, "source": n.source} for n in v.notes],
+    }
+
+
+def _item(b: Board, i: TodayItem) -> dict[str, object]:
+    """오늘 한 가지: 펼치면 보일 것(쓰인 작업 · 정리된 곳 · 지난 복습)까지."""
+    v = b.topic(i.concept)
+    last = v.review if v else None
+    return {
+        "icon": i.icon,
+        "label": i.label,
+        "concept": i.concept,
+        "title": i.title or (v.title if v else i.concept),
+        "reason": i.reason,
+        "action": i.action,
+        "tag": i.tag,
+        "works": v.works if v else [],
+        "part": v.part if v else "",
+        "state": v.state if v else "",
+        "draft": v.draft if v else False,
+        "notes": [n.title for n in v.notes] if v else [],
+        "last": f"{last.on.isoformat()} {tp.RESULT_KO[v.result]}" if v and last else "",
     }
 
 
 def line(b: Board) -> str:
     """한 줄 알림 (할 일이 끝날 때 hook · 자동화가 부른다): 판정 · 오늘 첫 할 것."""
     first = b.today[0] if b.today else None
-    todo = f" · 오늘: {first.icon} {first.concept} → {first.action}" if first else ""
+    todo = f" · 오늘: {first.icon} {first.title or first.concept} → {first.action}" if first else ""
     more = f" 외 {len(b.today) - 1}" if len(b.today) > 1 else ""
     return f"🧬 {b.pace.walk.icon} {b.pace.walk.label}{todo}{more}"

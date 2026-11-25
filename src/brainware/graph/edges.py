@@ -22,7 +22,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 
-from brainware.core.model import Debt, Doc
+from brainware.core.model import Debt, Doc, Topic
 from brainware.core.text import nfc
 from brainware.graph.concepts import Concept, concept_key
 
@@ -176,7 +176,8 @@ def build_graph(
         dst = doc_concept.get(nfc(b.note)) if b.note else None
         if src is not None and dst is not None:
             title = concepts[dst].names[0]
-            add(src, dst, Evidence(Kind.LINK, f"부채 카드 {b.id}의 노트 「{title}」"))
+            whose = "이어 둔" if isinstance(b, Topic) else f"부채 카드 {b.id}의"
+            add(src, dst, Evidence(Kind.LINK, f"{whose} 노트 「{title}」"))
 
     # 🔗 사람이 승인한 연결 (P14). 색인에 있는 문서일 때만
     for b in debts:
@@ -189,16 +190,25 @@ def build_graph(
 
     # 🛠 함께 쓰임: 같은 작업에서 물은 부채
     by_work: dict[tuple[str, str], list[str]] = defaultdict(list)
+    asked: set[str] = set()  # 막힌 것인 점
     for b in debts:
         c = doc_concept.get(b.ref)
         if c is not None:
+            if not isinstance(b, Topic):
+                asked.add(c)
             for w in b.works:
                 by_work[(b.project, w)].append(c)
     for (project, w), cs in by_work.items():
         uniq = sorted(set(cs))
         for i, x in enumerate(uniq):
             for y in uniq[i + 1 :]:
-                add(x, y, Evidence(Kind.USED, f"{project} {w}에서 함께 물음"))
+                add(
+                    x,
+                    y,
+                    Evidence(
+                        Kind.USED, f"{project} {w}에서 함께 {'물음' if {x, y} <= asked else '쓰임'}"
+                    ),
+                )
 
     # 🗂 같은 묶음: 같은 MOC에 걸림 · 같은 태그
     groups: list[tuple[str, list[str]]] = [
