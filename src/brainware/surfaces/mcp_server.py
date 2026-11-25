@@ -151,6 +151,13 @@ def build_server(home: Path | None = None) -> MCPServer:
         result: dict[str, Any] = {"content": content, "_meta": {BOARD_META: data["board"]}}
         if ctx is not None and client_supports_apps(ctx):
             result["structuredContent"] = data
+            # 화면에 상황판 그림이 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
+            lead = (
+                "(사용자 화면에 이 상황판이 그림으로 떠 있다. 표 · 목록으로 다시 옮겨 적지 말고, "
+                "판정 한 줄과 '오늘' 첫 항목을 지금 할지만 물어라.)\n\n"
+            )
+            content = [TextContent(type="text", text=lead + text)]
+            result["content"] = content
         return CallToolResult.model_validate(result)
 
     server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])

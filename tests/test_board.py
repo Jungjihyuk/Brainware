@@ -198,3 +198,24 @@ def test_prompts_are_slash_commands(home: Path) -> None:
     assert set(names) == {"today", "review", "defer"} and tools <= 5
     msg = got.messages[0].content
     assert "what_to_grow" in getattr(msg, "text", "")
+
+
+def test_apps_host_gets_structured_and_no_repeat(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MCP Apps를 협상한 앱: structuredContent도 주고, 그림을 다시 옮겨 적지 말라는 안내를 앞에."""
+    from brainware.surfaces import mcp_server
+
+    def always(ctx: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(mcp_server, "client_supports_apps", always)
+
+    async def body(c: Any) -> Any:
+        return await c.call_tool("what_to_grow", {})
+
+    res = _run(home, body)
+    text = "\n".join(getattr(x, "text", "") for x in res.content)
+    assert text.startswith("(사용자 화면에 이 상황판이 그림으로 떠 있다.")
+    sc: dict[str, Any] = dict(res.structured_content or {})
+    assert sc["board"]["project"] == "proj"
