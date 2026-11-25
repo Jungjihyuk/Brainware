@@ -180,3 +180,18 @@ def test_fake_adapter_drives_board() -> None:
     assert d["project"] == "todo" and d["works"]
     assert "따라가나" in pace.render(b)
     assert '"project": "todo"' in board.data_json(b)
+
+
+def test_prompts_are_slash_commands(home: Path) -> None:
+    """MCP 프롬프트 = Claude Code의 /mcp__brainware__today 등. 도구 수(5)에는 들지 않는다."""
+
+    async def body(c: Any) -> tuple[list[str], Any, int]:
+        names = [p.name for p in (await c.list_prompts()).prompts]
+        got = await c.get_prompt("today", {})
+        tools = len((await c.list_tools()).tools)
+        return names, got, tools
+
+    names, got, tools = _run(home, body)
+    assert set(names) == {"today", "review", "defer"} and tools <= 5
+    msg = got.messages[0].content
+    assert "what_to_grow" in getattr(msg, "text", "")
