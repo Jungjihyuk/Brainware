@@ -330,8 +330,8 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-T3 | ✅ | 실제로 막힌 것 5개 D-001~D-005, 할 일 · 오류와 이어짐 (`trial/증거/AC-T3.md`) |
 | AC-T4 | 🧑 | 볼트 문서와 근거 있는 선 3/5 (D-001 · D-003 · D-004). D-002 · D-005는 볼트에 노트가 없고 초안만 있음 → 사람이 초안 하나를 볼트에 옮기면 4개 (`trial/증거/AC-T4.md`) |
 | AC-T5 | 🧑 | 짚기 ✅ (D-002 🌱 · D-001 🤖). 카드 이름으로 질문 고정까지 임시 폴더에서 확인. 실제 복습은 사람이 답한다 (`trial/증거/AC-T5.md`) |
-| AC-T6 | 🧑 | 사람 요청("T03이랑 T05 네가 대신 구현해줘")으로 AI가 함 → 끝난 할 일 12개 모두 `claude-opus-5-5`, Brainware도 모두 "AI만"으로 맞게 보임. 기준의 "사람이 직접 한 것"은 아직 0개 — 사람이 새 할 일을 직접 하거나, 기준을 바꿀지(승인 필요) 정해야 함 |
-| AC-T7 | 🔄 | trial-1 · trial-2 모두 시험 중 `git diff <태그> -- src tests pyproject.toml` 0줄. 시험 끝에 다시 (`trial/증거/AC-T7.md`) |
+| AC-T6 | ✅ | trial-3 W-006: 사람이 직접 한 할 일 T01 · T02(지혁)과 AI만 한 T03이 프로젝트 보기에 맞게 나뉜다, 진행에서 AI만 22/24 (`trial/증거/P16.md`) |
+| AC-T7 | 🔄 | trial-1 · trial-2 모두 시험 중 `git diff <태그> -- src tests pyproject.toml` 0줄. 시험 끝에 다시 (`trial/증거/AC-T7.md`) · trial-3 중간 0줄 (`trial/증거/P16.md`) |
 | AC-Q1 | ✅ | 2026-11-25 바퀴 18 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
 | AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
@@ -412,6 +412,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P14) | `links/`(초안 ↔ 문서: 내용 해시 · 제목, 아직 안 이어진 것만 제안, 승인 · 거절은 `links.jsonl`), 초안 판 해시(지금 파일 + git 기록), 문서 sha256은 색인에서. 승인한 연결 → 🔗 · 📝 · 👍. 상황판 💡, `brainware link`, MCP `today(link_yes/no)`. dev-review(진행) 반영: 승인 되돌리기 `--undo`, 제목 일치 길 지움(이미 한 점), 💡는 지금 프로젝트만 · ⏳를 가리지 않음, NFD 시험. 240 passed | AC-E2 ⬜→🧑 |
 | 2026-11-25 | 구현 (P12 덧: TUI) | 사람: 일반 터미널에서도 devserver-mcp처럼 칸 나뉜 화면을 기대 → Claude Code 대화창은 MCP 결과를 글로만 그리므로(Claude Code의 plan 화면 등은 Claude Code 자체 TUI, MCP Apps는 GUI 앱용) 별도 프로그램 `brainware tui`(Textual)를 만듦: 같은 상황판 데이터, 저절로 다시 그림, ↑↓ 고르기 · `v` 복습(내 판정 · 채점 대기). 의존성 textual 추가. 242 passed | AC-D1 진전 |
 | 2026-11-25 | 구현 (P15) | 주변 지도: `neighborhood`(개념 하나 + 이어진 것 ≤12, 이름 · 근거만), 상황판 칸(가운데 = 고른 막힌 것, 근거별 선 모양, 마우스 · 글로 근거), TUI "이어진 것". `Board.maps`. 프로젝트 주변 지도는 P12 **이해 흐름도**(프로젝트 → 작업 → 막힌 것 → 노트)가 맡아 따로 만들지 않음. dev-review 반영: 점선은 추정일 때만 · 🌀 함께 틀림은 점점선, 근거 아이콘 순서 고정, 이웃 이름 · 12개 자르기 · 이웃 0 · 토큰 가림 시험. 245 passed (`trial/증거/P15.md`) | — |
+| 2026-11-25 | 시험 (P16, trial-3) | 태그 trial-3 · 사전 지문(14,616). 사람이 직접 만든 ClaudeCodeReflector를 W-006으로 담음(IDEA-005 → 기획 AC-1~5 → 설계 auto → 할 일 4개): T01 · T02 지혁, T03 AI(실제 `claude -p` 돌아보기 됨, 막힘 없음 → 부채 없음), T04 사람 몫으로 남김. Brainware: 지금 작업 W-006 · AI만 22/24 · 사람/AI 나눔 맞음. 중간 audit 변경 0 · R2 diff 0 | AC-T6 🧑→✅ |
 
 ---
 
