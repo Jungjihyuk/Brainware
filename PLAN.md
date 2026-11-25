@@ -100,8 +100,7 @@ Brainware/
     adapters/             (2차) obsidian · notion · lanternspec → core 모델. 도구 형식은 여기에만. material.py = 복습 재료(노트의 그 절, `Scope`를 거쳐 읽고 저장하지 않음)
     events/               (2차) 사건 모으기 (다시 계산), Brainware 제안 · 승인은 store/에
     pace/                 (2차) 진행 · 이해 속도, 따라가나(rules.py), 마감, 앞으로 막힐 곳, 개념과 정리된 노트(topics.py)
-  docs/
-    정의서 보충.md          2차 방향 (정의서에 붙일 문단 포함)
+  docs/                   LanternSpec 문서 (docs-local 브랜치, 원격에 올리지 않음). 2차 방향은 볼트 정의서 12장
   tests/
     fixtures/             가짜 볼트 · 가짜 Notion 응답
   trial/
@@ -422,7 +421,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 
 ## 11. 2차 방향 — 상황판과 이해 페이스
 
-> 자세한 내용과 정의서에 붙일 문단: [`docs/정의서 보충.md`](docs/정의서%20보충.md). 결정: 지혁, 2026-11-25.
+> 자세한 내용: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md` 12장 (2차 방향). 결정: 지혁, 2026-11-25.
 
 ### 왜
 - 1차로 만든 지도는 글 목록이었다. 연결도 사람 손으로 이었다(D-005: 옮기기 · 경로 적기 · 색인).

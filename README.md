@@ -11,7 +11,7 @@ MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 �
 ## 읽기 전용 약속
 
 Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.** Brainware 코드에는 볼트 · Notion에 쓰는 길이 아예 없다.
-새 노트는 사람이 승인하면 원천 도구(LanternSpec `knowledge write`)가 새로 만들기만 하고, Brainware는 그것을 알아채 연결을 제안한다. 승인된 연결은 Brainware 자기 기록(`~/.brainware/`)에만 남는다. (2차 방향: [`docs/정의서 보충.md`](docs/정의서%20보충.md))
+새 노트는 사람이 승인하면 원천 도구(LanternSpec `knowledge write`)가 새로 만들기만 하고, Brainware는 그것을 알아채 연결을 제안한다. 승인된 연결은 Brainware 자기 기록(`~/.brainware/`)에만 남는다. (2차 방향: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md` 12장)
 
 | 무엇 | 어떻게 지키나 |
 |---|---|
