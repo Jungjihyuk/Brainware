@@ -279,7 +279,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-B5 | ✅ | 일곱 가지 표시 · 이유 한 줄 · 오늘 최대 3개, 가짜 데이터로 일곱 가지 발생, 실제 🏝 80 · 🕳 34. 마크다운 링크 인코딩 문제 고침 (`trial/증거/AC-B5.md`) |
 | AC-B6 | 🧑 | 질문 고정 → 답 → 힌트 → 판정 → 1·7·30일, 잠금 안 덧붙이기 기록. 테스트 11개 + 실제 색인 시연. 사람이 `brainware review "01-LangGraph 개요 및 아키텍처"`로 실제 1회 하면 ✅ (`trial/증거/AC-B6.md`) |
 | AC-B7 | ✅ | 로컬 화면 복습 카드 → 내 판정 + ⏳ 채점 대기, AI 채점은 따로 한 줄(같음/다름 표시). 테스트 10개 + 실제 색인 HTTP 시연 (`trial/증거/AC-B7.md`) |
-| AC-B8 | 🔄 | 프로젝트 보기(세 무리 · 다섯 단계 · 🤖 AI만 함) 끝, 실제 lantern CLI로 만든 카드 · 할 일 읽기 확인. 실제 시험 프로젝트 출력은 P7 (`trial/증거/AC-B8.md`). 설치된 lantern 0.2.2에 `task --by` 없음 → 🧑 |
+| AC-B8 | 🔄 | 실제 시험 프로젝트로 출력 · AI만 함 계산 맞음. 그러나 D-001 분류 틀림(F-001) (`trial/증거/AC-B8.md`) |
 | AC-B9 | ✅ | MCP 도구 5개(정의서 7-7), 글만으로 복습 끝내기 테스트, 실제 stdio 실행, MCP Apps 화면은 덧붙임 (`trial/증거/AC-B9.md`) |
 | AC-C1 | 🧑 | 실제 Claude Code(headless)로 MCP 연결 · 오늘 할 것 · 질문 고정 확인, 기록에 `mcp:claude-code`. `.mcp.json` 준비. 사람이 열어서 답하면 ✅ (`trial/증거/AC-C1.md`) |
 | AC-C2 | 🧑 | Codex CLI 0.167.2가 MCP 서버를 알아봄(`-c`로만, 설정 안 고침). 기본 모델 `gpt-6.1-sol`이 ChatGPT 계정에서 안 됨 → 사람이 모델 · 로그인 정하고 설정 한 줄 추가 (`trial/증거/AC-C2.md`) |
@@ -287,17 +287,17 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-C4 | ⬜ | 🧑 설치 필요 |
 | AC-C5 | 🧑 | 로컬 화면에 지도 추가. 헤드리스 Chrome으로 지도 → 개념 → 질문 → 답 · 힌트 → 내 판정 → 기록까지 확인, 캡처 4장. Hide는 사람이 폴더 등록 (`trial/증거/AC-C5.md`) |
 | AC-C6 | 🧑 | 동시 쓰기 확인 끝(프로세스 6개가 섞여 써도 326줄 모두 온전), `log --by-surface`. C1~C5 사람 복습이 모이면 ✅ (`trial/증거/AC-C6.md`) |
-| AC-T1 | 🔄 | 0.4.0(PATH). `/l-init` → `/l-idea` → `/l-plan` → `/l-design` → `/l-task` 끝 (W-001 할 일 9개, W-002 기획). 설계 승인 · ADR-001 채택은 🧑. 다음 `/l-build` (`trial/증거/AC-T1.md`) |
-| AC-T2 | ⬜ | |
-| AC-T3 | ⬜ | |
-| AC-T4 | ⬜ | |
-| AC-T5 | ⬜ | |
-| AC-T6 | ⬜ | 🧑 직접 구현 필요 |
+| AC-T1 | 🔄 | 0.4.0(PATH). `/l-init` → `/l-idea` → `/l-plan` → `/l-design` → `/l-task` → `/l-build` W-001 진행 중(AI 할 일 7/7, 사람 할 일 T03 · T05 남음). W-002는 기획만. 설계 승인 · ADR-001 채택은 🧑 (`trial/증거/AC-T1.md`) |
+| AC-T2 | 🔄 | W-001: 키 없이 29 passed(`env -i`), 실제 명령으로 끊고 잇기 확인. 등락률(T05 사람) · 주간 요약(W-002) 남음 |
+| AC-T3 | 🔄 | 실제로 막힌 것 2개: D-001 StateGraph 노드 함수 타입(T01 · T04 pyright 오류), D-002 노드 다시 시도와 대체 경로(T04, AC-3). 5개 이상 필요 |
+| AC-T4 | 🔄 | 판정 불가 — 부채 카드가 지도의 점이 아님(결함 F-002), 카드의 note를 안 읽음(F-001) (`trial/증거/AC-T4.md`) |
+| AC-T5 | 🔄 | `today`가 D-001 · D-002를 🌱로 짚음. 그러나 이유가 틀림(F-001)이고 `brainware review <카드 이름>`은 개념 없음(F-002) |
+| AC-T6 | 🧑 | 0.4.0 `task --by`로 작업자 기록됨: 끝난 7개 AI만. 사람 할 일 W-001-T03 · T05 남음 → 사람이 `lantern task done … --by 지혁` |
 | AC-T7 | ⬜ | |
 | AC-Q1 | ✅ | 2026-11-25 바퀴 18 기준 모두 통과, 매 구현 바퀴마다 다시 돌림 (`trial/증거/AC-Q1.md`) |
 | AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
 | AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
-| AC-Q4 | ⬜ | |
+| AC-Q4 | ⬜ | 열린 결함 2개 (F-001 · F-002) |
 
 ---
 
@@ -328,6 +328,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 시험 (P7) | 사전 지문 · 태그 `trial-1` · `trial/stock-journal`(git init · lantern install). 설치된 LanternSpec 0.2.2에 지식 저장소 allow/deny가 없어 R1을 지킬 수 없음 → 지식 저장소 연결 전에 **멈춤** | AC-T1 ⬜→🧑 |
 | 2026-11-25 | 시험 (P7) | 사람이 PATH로 LanternSpec 0.4.0을 쓰게 함 → 다시 시작. `/l-init`: 지식 저장소 볼트 · propose_only · allow/deny를 R1과 같게, LanternSpec 걷기가 닫힌 폴더를 건너뜀을 코드 · 검색으로 확인. 두 `.claude/settings.json`에 볼트 Edit/Write 막음. 0.4.0에는 `task --by`도 있음 | AC-T1 🧑→🔄 |
 | 2026-11-25 | 시험 (P7) | IDEA-001 → W-001(AC 7) · W-002(AC 3) 기획, W-001 설계(LangGraph 그래프 · SQLite, ADR-001 제안) · 할 일 9개(T03 · T05 사람). 승인 게이트는 `--by auto`로만 기록(사람 승인 🧑) | AC-T1 🔄 |
+| 2026-11-25 | 시험 (P7) | `/l-build` W-001: AI 할 일 7개(틀 · 검증 · 가격(다시 시도 · error_handler) · 돌아보기(구조화된 출력) · 사람 확인(interrupt) · 저장 · SqliteSaver CLI · 테스트), 29 passed, 실제로 막힌 것 부채 2개. Brainware 확인 → 결함 F-001(카드 note 안 읽음) · F-002(부채가 지도의 점이 아님) | AC-T2 · T3 · T4 · T5 ⬜→🔄, AC-T6 ⬜→🧑, AC-Q4 열린 결함 2 |
 
 ### 🌅 아침 요약 (2026-11-25 04:55, 루프 멈춤)
 

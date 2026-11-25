@@ -56,3 +56,33 @@ $ uv run pyright
 $ uv run pytest -q
 167 passed, 1 skipped in 11.04s
 ```
+
+## 실제 시험 프로젝트 (2026-11-25, 태그 trial-1, LanternSpec 0.4.0 `task --by`)
+```
+$ uv run brainware project trial/stock-journal
+🏗 stock-journal  (/Users/jihyeok/Documents/GitHub/Brainware/trial/stock-journal)
+쓰인 개념 2개 · 할 일 9개
+
+아는 것 0
+
+자라는 중 0
+
+모르는 것 2
+  🌱 물음 StateGraph 노드 함수 타입 (D-001)  🤖 AI만 함
+      부채 카드 D-001에서 2번 물었고 노트 · 설명이 없다
+  🌱 물음 노드 다시 시도와 대체 경로 (D-002)  🤖 AI만 함
+      부채 카드 D-002에서 1번 물었고 노트 · 설명이 없다
+
+할 일과 작업자
+  [x] W-001-T01 프로젝트 틀: uv · langgraph · 체크포인터 패키지 · pytest · ruff · pyright — AI만 (claude-opus-5-5)
+  [x] W-001-T02 상태 JournalState와 입력 검증 노드 validate — AI만 (claude-opus-5-5)
+  [ ] W-001-T03 [P] (사람이 직접) 내 원칙 principles.md와 샘플 가격 CSV 적기 — 기록 없음 (-)
+  [x] W-001-T04 가격 붙이기 attach_prices: 5거래일 종가, 읽기 실패 다시 시도 — AI만 (claude-opus-5-5)
+  [ ] W-001-T05 (사람이 직접) 등락률 계산 함수와 그 테스트 — 기록 없음 (-)
+  [x] W-001-T06 돌아보기 reflect: Reflector 프로토콜 · 가짜 LLM · 구조화된 출력과 한 번 다시 묻기 — AI만 (claude-opus-5-5)
+  [x] W-001-T07 사람 확인 interrupt와 저장 save, 일지 DB — AI만 (claude-opus-5-5)
+  [x] W-001-T08 SQLite 체크포인터와 journal add · resume CLI — AI만 (claude-opus-5-5)
+  [x] W-001-T09 AC-1~6 그래프 테스트를 API 키 없이 통과 — AI만 (claude-opus-5-5)
+```
+- 작업자 계산은 할 일 문서와 맞다: 끝난 7개 모두 `[한 사람:: claude-opus-5-5]` → AI만, T03 · T05는 아직 기록 없음
+- **틀린 곳:** D-001은 카드에 `note`가 있는데 "노트 · 설명이 없다" → 결함 F-001. 그래서 아직 ✅ 아님
