@@ -127,8 +127,19 @@ class _Handler(BaseHTTPRequestHandler):
                 HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": path, "Set-Cookie": cookie}
             )
             return
-        if path == "/":
+        if path == "/":  # 첫 화면은 상황판 (데이터는 /api/board에서)
+            from brainware.surfaces import board
+
+            self._send(HTTPStatus.OK, board.template().encode("utf-8"), "text/html; charset=utf-8")
+        elif path == "/deep":  # 깊이 보기: 지도 · 개념 · 복습 카드
             self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
+        elif path == "/api/board" and self.server.home is not None:
+            import json as _json
+
+            from brainware.surfaces import board
+
+            b, _ = board.load(self.server.home)
+            self._json(HTTPStatus.OK, {"board": _json.loads(board.data_json(b)) if b else None})
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
         elif path == "/api/map" and self.server.home is not None:

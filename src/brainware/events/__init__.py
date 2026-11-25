@@ -13,7 +13,7 @@
 | 📦 옮김 | 초안이 같은 제목의 노트로 지식 저장소에 들어갔다 | 위 둘을 맞춤 |
 | 🔗 연결 | 막힌 것이 노트와 이어졌다 | 같은 이름 · 이어 둔 노트 |
 | 🎯 복습 · 🧑 내 판정 · 🤖 AI 채점 | 질문 고정 · 답 · 채점 | 복습 기록 |
-| 💡 제안 · 👍 승인 | Brainware의 제안과 사람의 승인 | `events.jsonl` |
+| 💡 제안 · 👍 승인 · ⏸ 미룸 | Brainware의 제안, 사람의 승인 · 미룸(이유) | `events.jsonl` |
 
 시각을 모르는 것은 사건으로 만들지 않는다 (지어내지 않는다).
 """
@@ -49,6 +49,7 @@ VERDICT = "내 판정"
 GRADE = "AI 채점"
 SUGGESTED = "제안"
 APPROVED = "승인"
+DEFERRED = "미룸"
 PLACED = (
     "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
 )
@@ -56,7 +57,7 @@ PLACED = (
 ICON = {
     BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
     DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
-    SUGGESTED: "💡", APPROVED: "👍",
+    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸",
 }  # fmt: skip
 KINDS = tuple(ICON)
 

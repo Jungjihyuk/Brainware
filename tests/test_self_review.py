@@ -175,14 +175,25 @@ def test_screen_log_endpoint(srv: BrainwareServer, home: Path) -> None:
     assert "AI 채점: ⏳ 채점 대기" in j["items"][0]["text"]
 
 
-def test_page_has_review_card(srv: BrainwareServer) -> None:
+def _page(srv: BrainwareServer, path: str) -> str:
     conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5)
-    conn.request("GET", "/", headers={"Host": f"127.0.0.1:{srv.port}", "X-Brainware-Key": KEY})
+    conn.request("GET", path, headers={"Host": f"127.0.0.1:{srv.port}", "X-Brainware-Key": KEY})
     html = conn.getresponse().read().decode("utf-8")
     conn.close()
+    return html
+
+
+def test_page_has_review_card(srv: BrainwareServer) -> None:
+    html = _page(srv, "/deep")  # 깊이 보기: 지도 · 복습 카드 (P12에서 첫 화면은 상황판)
     assert "내 판정" in html and "/api/review/answer" in html
     assert "innerHTML" not in html  # 글은 모두 textContent로 넣는다
     assert "<script src=" not in html  # 바깥 스크립트 없음
+
+
+def test_first_page_is_board(srv: BrainwareServer) -> None:
+    html = _page(srv, "/")
+    assert "Brainware 상황판" in html and "/api/board" in html and 'href: "/deep"' in html
+    assert "innerHTML" not in html and "<script src=" not in html and "@import" not in html
 
 
 def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:

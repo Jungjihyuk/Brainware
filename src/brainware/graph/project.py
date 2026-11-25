@@ -121,7 +121,7 @@ def project_signals(project: Project, on: date | None = None) -> tuple[list[Aske
     """부족한 곳(🌱 🤖)용 신호."""
     when = on or date.today()
     asked = [
-        Asked(c.name, when, f"{project.name} {c.id}", c.aliases, note=c.note) for c in project.debts
+        Asked(c.name, when, project.name, c.aliases, note=c.note, tag=c.id) for c in project.debts
     ]
     uses: list[TaskUse] = []
     by_work: dict[str, list[Task]] = {}

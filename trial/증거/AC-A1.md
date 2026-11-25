@@ -44,3 +44,6 @@ $ uv run ruff format --check . && uv run ruff check . && uv run pyright && uv ru
 - **P11에서 알고 쓸 것:** `[시작::]` · `[완료::]`에 날짜만 있으면 시각은 00:00으로 읽힌다. 날짜를 지어내지는 않지만, 속도는 **날짜 단위**로 센다
 - 남은 것: AC-A1의 "가짜 어댑터만으로 **상황판**이 돈다"는 상황판이 생기는 P12에서 다시 확인한다 → 지금 🔄
 - `uv run pytest -q` → 190 passed, 1 skipped · ruff · pyright 0
+
+## 2026-11-25 P12 — 상황판까지 → ✅
+\`tests/test_board.py::test_fake_adapter_drives_board\`: 마크다운 할 일 목록 가짜 어댑터만으로 \`pace.board\` → \`to_dict\` · 글 상황판 · 화면 데이터(\`data_json\`)가 나온다. AST 경계 검사는 \`pace\` · \`events\`까지 본다. 그래서 AC-A1의 "가짜 어댑터만으로 상황판이 돈다"까지 충족 → ✅

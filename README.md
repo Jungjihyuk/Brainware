@@ -52,7 +52,7 @@ paths = ["/Users/<나>/Documents/GitHub/Brainware/trial/stock-journal"]
 
 ```sh
 uv run brainware index          # 두 번째부터는 바뀐 파일만 다시 읽는다
-uv run brainware today          # 오늘 할 것 (최대 3개)
+uv run brainware today          # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
 uv run brainware show "Checkpoint"
 ```
 
@@ -108,7 +108,22 @@ Desktop은 셸의 PATH를 모를 수 있어 `uv`를 **절대 경로**로 적는�
 ```sh
 uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연다
 ```
-지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
+첫 화면은 상황판, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
+
+### 상황판 (서버 없이)
+`brainware today` · MCP `what_to_grow`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `what_to_grow`를 부르면 같은 상황판이 채팅 안에 뜬다.
+
+| 칸 | 보이는 것 |
+|---|---|
+| 지금 | 프로젝트 · 지금 작업(제목, 번호는 작은 꼬리표) · 할 일 n/m |
+| 따라가나 | 🤝 나란히 가는 중 · 🐢 이해가 뒤처지는 중 · 🛑 멈추고 복습할 때 + 진행 막대 · 이해 막대 · 이유 한 줄 |
+| 오늘 | 최대 3개: 지금 작업의 급한 것 → ⏳ 확인 기한 지남 · 곧 → 부족한 곳 |
+| 이해 흐름도 | 프로젝트 → 작업(진행) → 막힌 것(🌱 📝 🔁 🛠 🚀) → 노트. AI만 한 것은 점선 |
+| 언제까지 · 앞으로 막힐 곳 | 막힌 것마다 기한과 이유 (생긴 날 + 7일 · 사람이 적은 예정일만), 그것을 쓸 할 일 |
+
+할 일이 끝날 때 한 줄만 보려면 `brainware today --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
+
+미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `what_to_grow`의 `defer_concept` · `defer_why`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
 
 ---
 
@@ -118,12 +133,13 @@ uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연�
 |---|---|
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
-| `brainware today` · `gaps` | 오늘 할 것 · 부족한 곳 일곱 가지 |
+| `brainware today [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |
+| `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) |
 | `brainware project [폴더]` | LanternSpec 프로젝트: 아는 것 / 자라는 중 / 모르는 것, 🤖 AI만 함 |
 | `brainware review <개념>` | 질문 고정 → 답 → 힌트 → 판정 → 1 · 7 · 30일 |
 | `brainware log [--pending] [--by-surface]` | 복습 기록 (모든 앱이 한 기록에) |
-| `brainware web` | 로컬 화면 |
+| `brainware web` | 로컬 화면 (첫 화면 상황판, `/deep` 지도 · 복습) |
 | `brainware audit snapshot` · `compare` | 원천 지문 — 노트가 바뀌지 않았는지 |
 
 ## 개발

@@ -247,3 +247,48 @@ def test_today_puts_current_work_first() -> None:
     assert b.work_tag == "W-002"
     assert [i.concept for i in b.today[:2]] == ["지금 쓰는 것", "오래된 것"]
     assert b.today[1].label == "확인할 때"
+
+
+def test_current_work_non_urgent_marks_do_not_push_out_overdue() -> None:
+    # 지금 작업(W-002)의 막힌 것은 🤖 AI만 함 · 🌱 없음(노트 있음)뿐, 다른 작업의 확인 기한은 지났다
+    note = Doc(ref="n/지금 쓰는 것.md", title="지금 쓰는 것", source="노트", area="n")
+    p = project(
+        [
+            debt(1, "오래된 것", day(CHECK_DAYS + 5), ["W-001"]),
+            debt(2, "지금 쓰는 것", day(1), ["W-002"]),
+        ],
+        [
+            task("W-001-T01", "예전 일", done_days_ago=12),
+            task("W-002-T01", "지금 일", done_days_ago=0, started=at(0, 9)),
+        ],
+    )
+    g = graph(p, [note])
+    asked, uses = project_signals(p, TODAY)
+    gaps = find_gaps(g, Signals(asked=asked, uses=uses), TODAY)
+    assert any(x.concept == "지금 쓰는 것" and x.mark.name == "AI_ONLY" for x in gaps)
+    b = pace.board(p, g, [], gaps, TODAY)
+    assert b.work_tag == "W-002"
+    assert b.today[0].concept == "오래된 것" and b.today[0].label == "확인할 때"
+
+
+def test_defer_by_alias_hides_every_name() -> None:
+    p = project(
+        [debt(1, "노드 다시 시도", day(CHECK_DAYS + 3), ["W-002"], aliases=["RetryPolicy"])],
+        [task("W-002-T01", "가격 읽기", done_days_ago=9)],
+    )
+    g = graph(p)
+    asked, uses = project_signals(p, TODAY)
+    gaps = find_gaps(g, Signals(asked=asked, uses=uses), TODAY)
+    defers = {"RetryPolicy": pace.Defer("이번 주는 구현", TODAY + timedelta(days=1))}
+    b = pace.board(p, g, [], gaps, TODAY, defers)
+    assert all(i.concept != "노드 다시 시도" for i in b.today)  # ⏳도 🌱도 빠진다
+    assert b.deadlines[0].deferred is not None
+
+
+def test_one_line() -> None:
+    p = project(
+        [debt(1, "노드 다시 시도", day(CHECK_DAYS + 3), ["W-002"])],
+        [task("W-002-T01", "가격 읽기", done_days_ago=9),
+         task("W-002-T02", "재시도 붙이기", after=["W-002-T01"])],
+    )  # fmt: skip
+    assert pace.line(board(p)) == "🧬 🛑 멈추고 복습할 때 · 오늘: ⏳ 노드 다시 시도 → 복습"

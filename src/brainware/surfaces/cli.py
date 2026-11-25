@@ -110,29 +110,52 @@ def _cmd_show(args: argparse.Namespace) -> int:
 
 
 def _cmd_today(args: argparse.Namespace) -> int:
-    from brainware.adapters import load_graph, read_project, registered_projects
-    from brainware.gaps import Mark, Signals, find_gaps, summary, today_list
-    from brainware.graph.project import project_signals
-    from brainware.review import signals_reviews
+    from datetime import date
+
+    from brainware.gaps import Gap, Mark
+    from brainware.surfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    sig = Signals(reviews=signals_reviews(cfg.home))
-    for root in registered_projects(cfg.home):
-        if root.is_dir():
-            asked, uses = project_signals(read_project(root))
-            sig.asked += asked
-            sig.uses += uses
-    gaps = find_gaps(load_graph(cfg.home), sig)
-    if args.command == "today":
-        print(summary(gaps, today_list(gaps)))
+    on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
+    b, gaps = board.load(cfg.home, on)
+    if args.command == "today" and getattr(args, "line", False):
+        from brainware.pace import line
+
+        board.write(cfg.home, b, cfg.knowledge_roots)
+        print(line(b) if b else "🧬 등록한 프로젝트가 없다")
         return 0
+    if args.command == "today":
+        print(board.text(b, gaps))
+        path = board.write(cfg.home, b, cfg.knowledge_roots)
+        print(f"\n🖼 상황판: {path}")
+        return 0
+    gs = [g for g in gaps if isinstance(g, Gap)]
     for m in Mark:
-        items = [g for g in gaps if g.mark == m]
+        items = [g for g in gs if g.mark == m]
         print(f"{m.icon} {m.label} {len(items)}개 — 할 일: {m.action}")
         for g in items[: args.limit]:
             print(f"  · {g.concept} — {g.reason}")
         if len(items) > args.limit:
             print(f"  … 그 밖에 {len(items) - args.limit}개")
+    return 0
+
+
+def _cmd_defer(args: argparse.Namespace) -> int:
+    from datetime import date, timedelta
+
+    from brainware.surfaces import board
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    until = date.fromisoformat(args.until) if args.until else date.today() + timedelta(days=1)
+    name = " ".join(args.concept)
+    try:
+        board.defer(cfg.home, name, args.why, until, who="cli", knowledge_roots=cfg.knowledge_roots)
+    except ValueError as e:
+        print(e)
+        return 4
+    print(
+        f"⏸ 미룸: {name} — {args.why} (~{until.isoformat()}). 판정은 그대로, 그날까지 오늘에서 뺀다"
+    )
     return 0
 
 
@@ -253,8 +276,20 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("concept", nargs="+")
     p_show.add_argument("--limit", type=int, default=20)
     p_show.set_defaults(func=_cmd_show)
-    p_today = sub.add_parser("today", help="오늘 할 것 (최대 3개)과 부족한 곳 요약")
+    p_today = sub.add_parser(
+        "today",
+        help="상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 (~/.brainware/board.html도)",
+    )
+    p_today.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
+    p_today.add_argument(
+        "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
+    )
     p_today.set_defaults(func=_cmd_today)
+    p_defer = sub.add_parser("defer", help="미룸(이유): 판정은 그대로, 그날까지 오늘 목록에서 뺀다")
+    p_defer.add_argument("concept", nargs="+")
+    p_defer.add_argument("--why", required=True, help="미루는 이유 한 줄")
+    p_defer.add_argument("--until", help="이 날까지 (YYYY-MM-DD, 기본: 내일)")
+    p_defer.set_defaults(func=_cmd_defer)
     p_gaps = sub.add_parser("gaps", help="부족한 곳 일곱 가지를 이유와 함께")
     p_gaps.add_argument("--limit", type=int, default=5)
     p_gaps.set_defaults(func=_cmd_today)

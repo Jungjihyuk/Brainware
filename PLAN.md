@@ -336,12 +336,12 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | AC-Q2 | ✅ | `sandbox-exec`로 바깥 네트워크 · 볼트 · ~/.brainware 읽기를 막고 179 passed (`trial/증거/AC-Q2.md`) |
 | AC-Q3 | ✅ | README: 읽기 전용 약속 · 설치 · Claude Code / Codex / Claude Desktop 연결 · 로컬 화면 (`trial/증거/AC-Q3.md`) |
 | AC-Q4 | ✅ | F-001 · F-002 고침(P8, trial-2), 열린 결함 0 (`trial/결함.md`, `trial/증거/P8-1.md`) |
-| AC-A1 | 🔄 | P9 끝: 핵심(core · graph · gaps · review)에 도구 이름 0(AST 검사), 가짜 마크다운 어댑터로 지도 · 부족한 곳 · 프로젝트 보기가 돈다, 실제 출력 전후 같음. "상황판이 돈다"는 P12에서 다시 (`trial/증거/AC-A1.md`) |
+| AC-A1 | ✅ | 핵심(core · graph · gaps · review · events · pace)에 도구 이름 0(AST 검사), 가짜 마크다운 어댑터로 지도 · 부족한 곳 · 프로젝트 보기 · **상황판**까지 돈다 (`trial/증거/AC-A1.md`, `tests/test_board.py::test_fake_adapter_drives_board`) |
 | AC-E1 | 🔄 | P10 끝: `events/`가 할 일 · 부채 · 물음 · 초안(git) · 노트가 생긴 · 놓인 때 · 복습 · 자기 제안을 사건으로, 📦 옮김 · 🔗 연결 맞추기, 개념 하나의 타임라인. 실제 D-005: 14:15 초안 → 14:18 옮김 · 연결 → 14:22 초안 빠짐. 지어낸 시각 0. `show` · 화면에 붙이는 것은 P13 (`trial/증거/AC-E1.md`) |
 | AC-D2 | ✅ | 세 상황(🤝 · 🐢 · 🛑) 판정과 이유 한 줄, 점수 없음. 테스트 6개 + 실제 데이터 🐢 (`trial/증거/AC-D2-D4.md`) |
 | AC-D3 | ✅ | 마감 = 생긴 날 + 7 · 사람이 적은 시작 · 마감 예정만, 없으면 "시작 전" 글만. 실제 데이터 지어낸 날짜 0 (`trial/증거/AC-D2-D4.md`) |
 | AC-D4 | 🔄 | 테스트 끝: 같은 작업 = 확실, 제목의 이름 · 별칭 = 추정, 이미 아는 것(🔁 · 🚀)은 빼고 (`trial/증거/AC-D2-D4.md`). 시험 프로젝트는 할 일이 다 끝나 실제 출력이 비어 있음 → trial-3에서 실제로 |
-| AC-D1 | ⬜ | P12 |
+| AC-D1 | 🧑 | 글(`today` · `what_to_grow`) · 파일(`~/.brainware/board.html`) · MCP Apps(`ui://brainware/board.html` + `structuredContent`) · 로컬 서버 첫 화면이 같은 데이터 한 벌, 이해 흐름도, 미룸. 테스트 · 실제 캡처 (`trial/증거/AC-D1.md`). 사람이 10초 안에 하나 말하기 · Desktop에서 채팅 안 화면 확인이 남음 |
 | AC-E2 | ⬜ | P14 |
 | AC-S7 | ⬜ | trial-3 전후 |
 
@@ -402,6 +402,7 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 | 2026-11-25 | 구현 (P9) | 중립 모델 `core/`(Doc · Debt · Task · Project · Event)와 `adapters/`(obsidian · notion · lanternspec). graph · gaps · review가 core만 보게 바꿈, 할 일 시각 · 예정일 · 먼저 · 크기와 카드 created · last_asked 읽기(없으면 None). 복습 기준 제목줄은 원천을 가리지 않음(전에는 Obsidian만). dev-review 진행 판정, 지적 반영. 190 passed, 실제 출력 전후 같음. 색인 갱신으로 D-005가 볼트의 같은 이름 노트와 한 점(📝) | AC-A1 ⬜→🔄 (상황판은 P12) |
 | 2026-11-25 | 구현 (P10) | `events/`(사건 다시 계산, 자기 제안 · 승인만 `events.jsonl`), LanternSpec 어댑터의 물음 줄 · 초안 git 기록, Obsidian 어댑터의 노트 생긴 · 놓인 때(파일 정보만, `Scope`), 옮김(같은 제목 + 놓인 때) · 연결 맞추기, 타임라인 글. runs.jsonl은 할 일 문서와 같은 값이라 안 씀. 볼트 지문 내용 해시(이름 바꾼 옮김)는 P14로 미룸. dev-review 지적(노트를 고치면 옮긴 때가 밀림 · 같은 날 연결 시각) 고침. 쓰기 금지 검사가 `datetime.replace`를 잡아 `core.model.local`로 바꿈. 202 passed | AC-E1 ⬜→🔄 (P13) |
 | 2026-11-25 | 구현 (P11) | `pace/`(진행 · 이해 속도, 잔고, 따라가나 `rules.py`, 마감, 앞으로 막힐 곳, 상황판 데이터 `Board` · 글 그림). 작업 제목 읽기. 🤖 이유 줄 줄임. 실제: 오늘 🐢(막힌 것 5 · 확인 0), 12/3로 돌리면 ⏳ 확인할 때가 맨 위. "미룸"은 P12로. dev-review 지적 반영: 기억함 정의를 `graph.project.remembered_on` 한 곳으로(생긴 다음 날 이후, 가장 최근 복습이 힌트 없이 맞음 · 잊으면 다시 열림), 날짜 모르는 막힌 것도 잔고에, 앞으로 막힐 곳은 모르는 것만, 오늘 순서 = 지금 작업 → 마감 → 부족한 곳(계획대로). 216 passed | AC-D2 · D3 ⬜→✅, AC-D4 ⬜→🔄 |
+| 2026-11-25 | 구현 (P12) | 상황판 세 길: 글 · `board.html`(store로, 서버 없이) · MCP Apps(`what_to_grow` ↔ `ui://brainware/board.html`, `structuredContent`), 로컬 서버 첫 화면도 상황판(`/deep`에 지도 · 복습). 이해 흐름도(SVG), 표준 이름 · 번호는 꼬리표(`Gap.tag`), 미룸(`defer` · MCP 인자 → ⏸). 화면을 보고 오늘 순서(지금 작업은 급한 것만)와 흐름도 겹침을 고침. 225 passed | AC-D1 ⬜→🧑, AC-A1 🔄→✅ |
 
 ---
 
@@ -433,11 +434,11 @@ P7에서 결함이 나오면 P8 → P7을 반복한다. 결함이 0이 되고 �
 ### 단계별 할 일 (요약 — 단계 표는 5장)
 - **P9:** `core/model.py`(Doc · Debt · Task · Event)와 `adapters/`. `sources/lanternspec.py`가 `[시작::]` · `[완료::]` · `[시작 예정::]` · `[마감 예정::]` · `[먼저::]`, 카드 `created` · `last_asked`를 더 읽는다. 흩어진 도구 이름(`DOC_SOURCES` · `SOURCE_NAME` · `area_of`)을 어댑터로 모은다. 가짜 어댑터(마크다운 할 일 목록) 테스트를 둔다.
 - **P10:** `events/`가 사건을 다시 계산한다. Brainware의 제안 · 승인만 `store.append_record`로 `events.jsonl`에 덧붙인다.
-- **P11:** `pace/`에 진행 속도(7일 완료 수 · AI만 수), 이해 속도(7일 🔁 기억함 도달 수, `review._stage` 재사용), 잔고와 추세, 따라가나(`pace/rules.py`), 마감, 앞으로 막힐 곳을 둔다. `gaps.today_list` 순서는 지금 작업 → 마감 임박 → 최근 틀림 → 날 지남.
+- **P11:** `pace/`에 진행 속도(7일 완료 수 · AI만 수), 이해 속도(7일 🔁 기억함 도달 수, `review._stage` 재사용), 잔고와 추세, 따라가나(`pace/rules.py`), 마감, 앞으로 막힐 곳을 둔다. 오늘 순서는 지금 작업의 **급한 것**(⏳ 기한 · ⚠ · ⏰ · 🌱) → 마감 지남 · 곧 → 부족한 곳(최근 틀림 → 날 지남 → 나머지). (P12에서 화면을 보고 "급한 것만"으로 좁힘)
 - **P12:** 상황판 데이터(`pace`가 만든 한 벌)를 세 가지로 그린다. 판단은 Brainware, 그림은 얇은 껍질.
   - **MCP Apps가 기본**: `what_to_grow`가 글 상황판과 함께 `ui://` 화면을 가리킨다. 띄우지 못하는 앱(터미널 등)은 글만 받는다. MCP 도구는 다섯 개 그대로.
   - **`~/.brainware/board.html`**: Brainware가 돌 때마다 다시 쓰는 파일 하나(바깥 스크립트 없음). 서버 · 열쇠 없이 브라우저나 ADE 탭(Hide `hide browser open`)에서 연다. 지금 로컬 서버(`brainware web`)는 브라우저에서 복습 답을 입력할 때만.
-  - **글**: `today` · `what_to_grow`. 할 일이 끝날 때 한 줄 알림.
+  - **글**: `today` · `what_to_grow`. 할 일이 끝날 때 한 줄 알림은 `brainware today --line`이 낸다 — 그것을 할 일이 끝날 때 부르는 연결(LanternSpec hook · 자동화)은 사람의 설정이라 🧑.
   - **그림 = 이해 흐름도:** 프로젝트 → 작업(진행 막대) → 막힌 것(성장 단계 🌱 📝 🔁 🛠 🚀) → 이어진 노트. 사람이 한 것은 실선, AI만 한 것은 점선. 맨 아래 진행 막대와 이해 막대를 나란히, 따라가나 판정 한 줄. 뇌 전체는 그리지 않는다.
   - **표준 이름:** 화면의 말은 어느 도구에도 묶지 않는다 — 프로젝트 · 작업 · 할 일 · 막힌 것(부채) · 노트. 크게 보이는 것은 **제목**이고, 도구의 번호(LanternSpec `W-005` · `D-002`, Jira 키 등)는 어댑터가 주는 작은 회색 꼬리표로만 붙인다.
   - **표시 (사람이 고름, 2026-11-25):** 따라가나 = 🤝 나란히 가는 중 · 🐢 이해가 뒤처지는 중 · 🛑 멈추고 복습할 때. 개념의 이해 정도 = 성장 단계 🌱 물음 · 📝 앎 · 🔁 기억함 · 🛠 만듦 · 🚀 씀. 신호등 색(🟢🟡🔴)은 쓰지 않는다.

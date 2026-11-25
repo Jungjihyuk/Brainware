@@ -70,9 +70,10 @@ class Review:
 class Asked:
     concept: str
     on: date
-    where: str  # 예: "stock-journal D-003"
+    where: str  # 어디서 물었나 (예: 프로젝트 이름)
     aliases: list[str] = field(default_factory=list[str])
     note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것, F-001)
+    tag: str = ""  # 도구의 번호 (예: D-003). 본문이 아니라 작은 꼬리표로만 보인다
 
 
 @dataclass
@@ -98,6 +99,7 @@ class Gap:
     reason: str
     current: bool = False
     on: date | None = None  # 최근에 틀린 날 · 복습 예정일 등 순서를 정하는 날짜
+    tag: str = ""  # 도구의 번호 (작은 꼬리표)
 
     def line(self) -> str:
         m = self.mark
@@ -157,7 +159,13 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
         if k not in seen_asked:
             seen_asked.add(k)
             gaps.append(
-                Gap(Mark.ASKED_NO_NOTE, a.concept, f"{a.where}에서 물었지만 노트가 없다", on=a.on)
+                Gap(
+                    Mark.ASKED_NO_NOTE,
+                    a.concept,
+                    f"{a.where}에서 물었지만 노트가 없다",
+                    on=a.on,
+                    tag=a.tag,
+                )  # fmt: skip
             )
 
     # 🤖 AI만 함
@@ -166,9 +174,10 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
         by_concept[_k(u.concept)].append(u)
     for us in by_concept.values():
         if us and all(u.worker != "human" for u in us):
-            ids = sorted({u.task for u in us})
-            tasks = ", ".join(ids[:2]) + (f" 외 {len(ids) - 2}개" if len(ids) > 2 else "")
-            gaps.append(Gap(Mark.AI_ONLY, show(us[0].concept), f"할 일 {tasks}에서 AI만 했다"))
+            n = len({u.task for u in us})
+            gaps.append(
+                Gap(Mark.AI_ONLY, show(us[0].concept), f"끝난 할 일 {n}개를 모두 AI가 했다")
+            )
 
     # 🏝 외딴 문서
     linked: set[str] = set()

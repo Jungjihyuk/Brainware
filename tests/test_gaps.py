@@ -76,7 +76,7 @@ def test_reason_texts() -> None:
     assert "2026-11-24에 틀렸다" in lines[Mark.CONFUSED] or "힌트" in lines[Mark.CONFUSED]
     assert "24일 지났다" in lines[Mark.DUE]
     assert "LanternSpec 부채 D-002" in lines[Mark.ASKED_NO_NOTE]
-    assert "T-003에서 AI만 했다" in lines[Mark.AI_ONLY]
+    assert "끝난 할 일 1개를 모두 AI가 했다" in lines[Mark.AI_ONLY]
     assert "문서 3개가 말하지만" in lines[Mark.EMPTY]
     assert lines[Mark.EMPTY].endswith("→ 노트 만들기 제안")
 

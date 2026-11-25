@@ -3,7 +3,7 @@
 | 도구 | 하는 일 |
 |---|---|
 | `show_map` | 지도 요약 (분야 · 연결이 많은 개념). 화면이 되는 앱에는 `ui://brainware/map.html` |
-| `what_to_grow` | 오늘 할 것 (최대 3개)과 부족한 곳 요약 |
+| `what_to_grow` | 상황판 (지금 · 따라가나 · 오늘 · 언제까지) · 미룸. 화면 `ui://…/board.html` |
 | `show_concept` | 개념 하나: 문서 · 이어진 것과 근거 · 복습 기록 |
 | `start_question` | 질문과 채점 기준을 **답하기 전에** 고정 |
 | `record_answer` | 답 · 힌트 · 판정 기록. 채점 대기인 내 판정을 AI가 채점할 때도 이것 |
@@ -15,24 +15,26 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from mcp.server.apps import Apps
 from mcp.server.mcpserver import Context, MCPServer
+from mcp_types import CallToolResult, TextContent
 
 from brainware import review
-from brainware.adapters import load_graph, read_project, registered_projects
+from brainware.adapters import load_graph
 from brainware.config import Config, start
-from brainware.gaps import Signals, find_gaps, summary, today_list
 from brainware.graph.edges import Graph
-from brainware.graph.project import project_signals
 from brainware.graph.show import find, render
 from brainware.secret import install_log_filter, redact
+from brainware.surfaces import board
 
 MAP_URI = "ui://brainware/map.html"
+BOARD_URI = "ui://brainware/board.html"
 TOOL_NAMES = ("show_map", "what_to_grow", "show_concept", "start_question", "record_answer")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
@@ -107,18 +109,46 @@ def build_server(home: Path | None = None) -> MCPServer:
     def show_map(area: str = "") -> str:
         return redact(map_text(load_graph(cfg.home), area))
 
-    server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])
+    apps.add_html_resource(BOARD_URI, board.template(), name="Brainware 상황판")
 
-    @server.tool(description="오늘 키울 것 최대 3개와 부족한 곳 일곱 가지의 수.")
-    def what_to_grow() -> str:
-        sig = Signals(reviews=review.signals_reviews(cfg.home))
-        for root in registered_projects(cfg.home):
-            if root.is_dir():
-                asked, uses = project_signals(read_project(root))
-                sig.asked += asked
-                sig.uses += uses
-        gaps = find_gaps(load_graph(cfg.home), sig)
-        return redact(summary(gaps, today_list(gaps)))
+    @apps.tool(
+        resource_uri=BOARD_URI,
+        name="what_to_grow",
+        description=(
+            "상황판: 지금 프로젝트 · 따라가고 있나(🤝 나란히 · 🐢 뒤처짐 · 🛑 멈추고 복습) · "
+            "오늘 할 것 최대 3개 · 언제까지(마감과 이유) · 앞으로 막힐 곳. "
+            "사용자가 미루고 싶다고 하면 defer_concept와 defer_why(이유 한 줄)를 함께 준다 "
+            "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다."
+        ),
+    )
+    def what_to_grow(
+        defer_concept: str = "",
+        defer_why: str = "",
+        defer_until: str = "",
+        ctx: Context[Any] | None = None,
+    ) -> CallToolResult:
+        note = ""
+        if defer_concept.strip():
+            try:
+                until = (
+                    date.fromisoformat(defer_until)
+                    if defer_until
+                    else date.today() + timedelta(days=1)
+                )
+                board.defer(cfg.home, defer_concept.strip(), defer_why, until, who=_client(ctx),
+                            knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+                note = f"⏸ 미룸 기록: {defer_concept.strip()} — {defer_why.strip()} (~{until})\n\n"
+            except ValueError as e:
+                note = f"미룸을 기록하지 못했다: {e}\n\n"
+        b, gaps = board.load(cfg.home)
+        board.write(cfg.home, b, cfg.knowledge_roots)
+        text = redact(note + board.text(b, gaps))
+        data: dict[str, Any] = {"board": json.loads(board.data_json(b)) if b else None}
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)], structured_content=data
+        )
+
+    server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])
 
     @server.tool(description="개념 하나: 문서, 이어진 것과 근거(강한 연결 · 추정), 복습 기록.")
     def show_concept(name: str, limit: int = 15) -> str:

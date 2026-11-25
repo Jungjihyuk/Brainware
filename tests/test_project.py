@@ -113,7 +113,12 @@ def test_signals_feed_gaps(proj_root: Path) -> None:
     assert asked_names == ["Interrupt", "Reducer", "Structured Output"]
     ai_only = sorted(g.concept for g in gaps if g.mark == Mark.AI_ONLY)
     assert ai_only == ["Prompt Template", "Structured Output"]
-    assert any("stock-journal D-002" in g.reason for g in gaps)
+    # 도구 번호는 본문이 아니라 꼬리표로
+    asked = [g for g in gaps if g.mark == Mark.ASKED_NO_NOTE]
+    assert any(
+        g.tag == "D-002" and g.reason == "stock-journal에서 물었지만 노트가 없다" for g in asked
+    )
+    assert all("D-0" not in g.reason for g in gaps)
 
 
 def test_render_text(proj_root: Path) -> None:

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brainware 상황판</title>
+<style>
+/* 한 단: 지금 → 따라가나 → 오늘 → 이해 흐름도 → 언제까지. 바깥 글꼴 · 스크립트 없음 (정의서 7-8) */
+:root {
+  --bg: #f5f6f8; --card: #ffffff; --ink: #18202a; --muted: #5d6b79; --line: #d7dde3;
+  --accent: #2b7a78; --soft: #e3f1f0; --warn: #b5562c; --warn-soft: #f8e9e1;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", "Malgun Gothic", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111519; --card: #1a2027; --ink: #e7ecf1; --muted: #93a1ae; --line: #2c3540;
+    --accent: #5cc5bf; --soft: #17302f; --warn: #f0976b; --warn-soft: #3a2418; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111519; --card: #1a2027; --ink: #e7ecf1; --muted: #93a1ae; --line: #2c3540;
+  --accent: #5cc5bf; --soft: #17302f; --warn: #f0976b; --warn-soft: #3a2418; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.55; }
+main { max-width: 980px; margin: 0 auto; padding: 18px 16px 40px; display: grid; gap: 14px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+h2 { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+.tag { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
+.muted { color: var(--muted); }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.head .proj { font-weight: 700; font-size: 17px; }
+.head .work { font-size: 17px; }
+.walk { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; }
+.walk .big { font-size: 44px; line-height: 1; }
+.walk .label { font-size: 21px; font-weight: 700; }
+.bars { display: grid; grid-template-columns: 3.2em 1fr auto; gap: 6px 10px; align-items: center; margin-top: 10px; grid-column: 1 / -1; }
+.bar { height: 12px; border-radius: 6px; background: var(--soft); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+.bar.u > i { background: var(--warn); }
+.num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.reason { grid-column: 1 / -1; color: var(--muted); }
+.today { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.today li { display: grid; grid-template-columns: 2em 1fr auto; gap: 2px 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.today .ic { font-size: 20px; }
+.today .t { font-weight: 600; }
+.today .r { grid-column: 2 / 3; color: var(--muted); font-size: 13.5px; }
+.today .a { grid-row: 1 / 3; grid-column: 3; align-self: center; font-size: 13px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.flow { overflow-x: auto; }
+.flow svg { display: block; }
+.flow text { font-family: var(--sans); fill: var(--ink); }
+.flow .sub { fill: var(--muted); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+td { padding: 7px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+td.d { white-space: nowrap; font-variant-numeric: tabular-nums; width: 1%; }
+.over { color: var(--warn); font-weight: 700; }
+.defer { display: inline-block; font-size: 12.5px; color: var(--muted); }
+ul.plain { margin: 0; padding-left: 1.1em; }
+footer { color: var(--muted); font-size: 12px; text-align: center; }
+a { color: var(--accent); }
+.empty { color: var(--muted); padding: 30px 0; text-align: center; }
+</style>
+</head>
+<body>
+<main id="app"><div class="empty">상황판을 불러오는 중…</div></main>
+<script id="board-data" type="application/json">/*__BOARD_DATA__*/null</script>
+<script>
+"use strict";
+const KNOWN = ["🔁 기억함", "🚀 씀"]; // 아는 것 (정의서 6장: 🌱 → 📝 → 🔁 → 🛠 → 🚀)
+const $app = document.getElementById("app");
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+function tag(t) { return t ? el("span", { class: "tag" }, t) : null; }
+function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+
+function render(d) {
+  $app.textContent = "";
+  if (!d) { $app.append(el("div", { class: "empty" }, "등록한 프로젝트가 없다. `~/.brainware/config.toml`의 [projects] paths")); return; }
+  const p = d.pace;
+
+  // 1. 지금
+  const head = el("section", {}, el("div", { class: "head" },
+    el("span", { class: "proj" }, "🏗 " + d.project),
+    el("span", { class: "work" }, "「" + d.work.title + "」"), tag(d.work.tag),
+    el("span", { class: "muted" }, `할 일 ${d.work.done}/${d.work.total}`)));
+  $app.append(head);
+
+  // 2. 따라가나
+  const scale = Math.max(p.done, p.opened, p.understood, 1);
+  const pct = n => Math.round((n / scale) * 100) + "%";
+  const walk = el("section", {}, el("h2", {}, "따라가고 있나"),
+    el("div", { class: "walk" },
+      el("div", { class: "big", "aria-hidden": "true" }, p.icon),
+      el("div", {}, el("div", { class: "label" }, p.label),
+        el("div", { class: "num" }, `열린 막힌 것 ${p.balance_before} → ${p.balance_now} (최근 ${p.window}일)`)),
+      el("div", { class: "bars" },
+        el("span", {}, "진행"), el("div", { class: "bar" }, el("i", { style: `width:${pct(p.done)}` })),
+        el("span", { class: "num" }, `할 일 ${p.done}개 끝` + (p.done_ai ? ` · AI만 ${p.done_ai}` : "")),
+        el("span", {}, "이해"), el("div", { class: "bar u" }, el("i", { style: `width:${pct(p.understood)}` })),
+        el("span", { class: "num" }, `기억함 ${p.understood} · 새로 막힘 ${p.opened}`)),
+      el("div", { class: "reason" }, "이유: " + p.reason)));
+  $app.append(walk);
+
+  // 3. 오늘
+  const today = el("section", {}, el("h2", {}, "오늘 (최대 3)"));
+  if (!d.items.length) today.append(el("div", { class: "muted" }, "오늘 할 것이 없다"));
+  const ul = el("ul", { class: "today" });
+  for (const it of d.items) {
+    ul.append(el("li", {},
+      el("span", { class: "ic", "aria-hidden": "true" }, it.icon),
+      el("span", { class: "t" }, `${it.label} · ${it.concept}`, tag(it.tag)),
+      el("span", { class: "a" }, "→ " + it.action),
+      el("span", { class: "r" }, it.reason)));
+  }
+  today.append(ul);
+  $app.append(today);
+
+  // 4. 이해 흐름도
+  $app.append(flow(d));
+
+  // 5. 언제까지 · 앞으로 막힐 곳
+  const dl = el("section", {}, el("h2", {}, "언제까지"));
+  if (!d.deadlines.length) dl.append(el("div", { class: "muted" }, "열린 막힌 것이 없다"));
+  else {
+    const tb = el("table");
+    for (const x of d.deadlines) {
+      const when = x.on || "날짜 없음";
+      const flag = x.overdue ? el("span", { class: "over" }, " 지남") : (x.soon ? el("span", {}, " 곧") : null);
+      const why = el("td", {}, x.why + (x.before ? " · " + x.before : ""));
+      if (x.deferred) why.append(el("div", { class: "defer" }, `⏸ 미룸: ${x.deferred.why} (~${x.deferred.until})`));
+      tb.append(el("tr", {}, el("td", { class: "d" }, when, flag),
+        el("td", {}, `${x.stage} ${x.concept}`, tag(x.tag)), why));
+    }
+    dl.append(tb);
+  }
+  if (d.ahead.length) {
+    dl.append(el("h2", { style: "margin-top:14px" }, "앞으로 막힐 곳"));
+    const al = el("ul", { class: "plain" });
+    for (const a of d.ahead) al.append(el("li", {}, `「${a.task}」`, tag(a.task_tag), ` 가 「${a.concept}」를 쓴다`, a.guess ? el("span", { class: "muted" }, " (추정)") : null));
+    dl.append(al);
+  }
+  $app.append(dl);
+
+  const foot = el("footer", {}, `${d.today} 기준 · Brainware는 노트를 읽기만 한다`);
+  if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1") {
+    foot.append(" · ", el("a", { href: "/deep" }, "깊이 보기: 지도 · 복습"));
+  }
+  $app.append(foot);
+  sizeChanged();
+}
+
+// 이해 흐름도: 프로젝트 → 작업(진행 막대) → 막힌 것(성장 단계) → 노트. 사람이 한 것 실선, AI만 한 것 점선
+function flow(d) {
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 196, GAP = 20, PAD = 16;
+  const works = d.works.length ? d.works : [];
+  const maxDebts = Math.max(1, ...works.map(w => w.debts.length));
+  const width = Math.max(PAD * 2 + works.length * W + (works.length - 1) * GAP, 320);
+  const yWork = 92, hWork = 66, yDebt = yWork + hWork + 34, hDebt = 50, gDebt = 12;
+  const height = yDebt + maxDebts * (hDebt + gDebt) + 8;
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("width", width); svg.setAttribute("height", height);
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "이해 흐름도: 작업과 막힌 것");
+  const css = getComputedStyle(document.documentElement);
+  const C = k => css.getPropertyValue(k).trim();
+  function n(tagName, attrs, text) {
+    const e = document.createElementNS(NS, tagName);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    svg.append(e); return e;
+  }
+  function link(x1, y1, x2, y2, dashed) {
+    const my = (y1 + y2) / 2;
+    n("path", { d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, fill: "none",
+      stroke: C("--muted"), "stroke-width": 1.6, "stroke-dasharray": dashed ? "5 5" : "none", opacity: .8 });
+  }
+  // 프로젝트
+  const px = width / 2, pw = 180;
+  n("rect", { x: px - pw / 2, y: 14, width: pw, height: 40, rx: 20, fill: C("--soft"), stroke: C("--accent") });
+  n("text", { x: px, y: 39, "text-anchor": "middle", "font-weight": 700, "font-size": 14 }, "🏗 " + clip(d.project, 18));
+  works.forEach((w, i) => {
+    const x = PAD + i * (W + GAP), cx = x + W / 2;
+    link(px, 54, cx, yWork, w.ai_only);
+    n("rect", { x, y: yWork, width: W, height: hWork, rx: 10, fill: C("--card"),
+      stroke: w.current ? C("--accent") : C("--line"), "stroke-width": w.current ? 2.2 : 1.2 });
+    n("text", { x: x + 12, y: yWork + 22, "font-size": 13, "font-weight": 600 }, clip(w.title, 14));
+    const bw = W - 24, frac = w.total ? w.done / w.total : 0;
+    n("rect", { x: x + 12, y: yWork + 36, width: bw, height: 8, rx: 4, fill: C("--soft") });
+    n("rect", { x: x + 12, y: yWork + 36, width: Math.max(bw * frac, frac ? 4 : 0), height: 8, rx: 4, fill: C("--accent") });
+    n("text", { x: x + 12, y: yWork + 58, class: "sub" },
+      [w.tag, `할 일 ${w.done}/${w.total}`, w.ai_only ? "AI만" : ""].filter(Boolean).join(" · "));
+    w.debts.forEach((v, j) => {
+      const y = yDebt + j * (hDebt + gDebt);
+      link(cx, j === 0 ? yWork + hWork : y - gDebt, cx, y, v.ai_only);
+      const known = KNOWN.includes(v.stage);
+      n("rect", { x: x + 6, y, width: W - 12, height: hDebt, rx: 9,
+        fill: known ? C("--soft") : C("--bg"), stroke: C("--line") });
+      n("text", { x: x + 16, y: y + 20, "font-size": 13 }, clip(v.stage.split(" ")[0] + " " + v.concept, 14));
+      const second = v.note ? "📄 " + clip(v.note, 13) : v.stage.split(" ")[1] + " · 노트 없음";
+      n("text", { x: x + 16, y: y + 39, class: "sub" }, [v.tag, second].filter(Boolean).join(" · "));
+    });
+  });
+  const sec = el("section", {}, el("h2", {}, "이해 흐름도"));
+  if (!works.length) { sec.append(el("div", { class: "muted" }, "작업이 없다")); return sec; }
+  const box = el("div", { class: "flow" }); box.append(svg); sec.append(box);
+  sec.append(el("div", { class: "legend" },
+    el("span", {}, "🌱 물음 → 📝 앎 → 🔁 기억함 → 🛠 만듦 → 🚀 씀"),
+    el("span", {}, "── 사람이 함께 함"), el("span", {}, "- - - AI만 함")));
+  return sec;
+}
+
+// ---- 데이터 받기: 파일에 넣은 것 → 로컬 서버 → MCP Apps (채팅 화면) ----
+let rpcId = 0, initId = null;
+function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (_) { /* 띄운 곳이 없다 */ } }
+function sizeChanged() {
+  if (window.parent === window) return;
+  const h = document.documentElement.scrollHeight;
+  post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: h } });
+}
+window.addEventListener("message", ev => {
+  if (ev.source !== window.parent) return; // 띄운 앱이 보낸 것만
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id != null && m.id === initId) {
+    post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+    const theme = m.result && m.result.hostContext && m.result.hostContext.theme;
+    if (theme === "dark" || theme === "light") document.documentElement.setAttribute("data-theme", theme);
+    return;
+  }
+  if (m.method === "ui/notifications/tool-result") {
+    const sc = m.params && (m.params.structuredContent || m.params.structured_content);
+    if (sc && "board" in sc) render(sc.board); // null이면 "등록한 프로젝트가 없다"
+  }
+});
+
+(function start() {
+  const raw = document.getElementById("board-data").textContent.trim();
+  let data = null;
+  try { data = JSON.parse(raw.replace("/*__BOARD_DATA__*/", "")); } catch (_) { data = null; }
+  if (data) { render(data); return; }
+  if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && window.parent === window) {
+    fetch("/api/board", { credentials: "same-origin" }).then(r => r.json()).then(j => render(j.board)).catch(() => {
+      $app.textContent = ""; $app.append(el("div", { class: "empty" }, "상황판을 불러오지 못했다"));
+    });
+    return;
+  }
+  if (window.parent !== window) {
+    initId = ++rpcId;
+    post({ jsonrpc: "2.0", id: initId, method: "ui/initialize",
+      params: { appInfo: { name: "brainware-board", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
+    return;
+  }
+  $app.textContent = "";
+  $app.append(el("div", { class: "empty" }, "데이터가 없다. 터미널에서 `brainware today`를 돌리면 이 파일이 다시 쓰인다"));
+})();
+</script>
+</body>
+</html>
