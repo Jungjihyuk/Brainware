@@ -38,7 +38,7 @@ verify:
 
 git:
   hooks: warn              # warn(경고만) | block(막기) — 커밋 메시지 · 스키마 기록 · 문서 양식 검사에만 적용
-  base: master                 # 작업 브랜치를 머지할 기준 브랜치 (main | dev …)
+  base: main                   # 작업 브랜치를 머지할 기준 브랜치 (main | dev …)
   # 작업 브랜치 이름. 기본값 work/{id}는 work/W-012처럼 자동으로 만들어진다 ({id} = 작업 ID)
   # 다른 규칙을 쓰려면 바꾼다. 예:
   #   feature/{id}         → feature/W-012
