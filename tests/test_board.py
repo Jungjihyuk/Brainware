@@ -145,7 +145,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
         return tools, res, ui
 
     tools, res, ui = _run(home, body)
-    assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) <= 5
+    assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) <= 6
     meta: dict[str, Any] = dict(tools["today"].meta or {})
     ui_meta: dict[str, Any] = meta.get("ui") or {}
     assert ui_meta.get("resourceUri") == BOARD_URI
@@ -195,7 +195,7 @@ def test_prompts_are_slash_commands(home: Path) -> None:
         return names, got, tools
 
     names, got, tools = _run(home, body)
-    assert set(names) == {"today", "review", "defer"} and tools <= 5
+    assert set(names) == {"today", "review", "defer"} and tools <= 6
     msg = got.messages[0].content
     assert "today" in getattr(msg, "text", "")
 

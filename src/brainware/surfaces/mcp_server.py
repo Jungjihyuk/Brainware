@@ -28,7 +28,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
-from brainware import review
+from brainware import notes, review
 from brainware.adapters import load_graph, material
 from brainware.config import Config, start
 from brainware.core.model import Section
@@ -40,10 +40,11 @@ from brainware.surfaces import board
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"
 BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠
-TOOL_NAMES = ("show_map", "today", "show_concept", "start_question", "record_answer")
+TOOL_NAMES = ("show_map", "today", "show_concept", "start_question", "record_answer", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
-뇌 지도 · 부족한 곳 · 복습을 돕는다. 노트를 고치지 않는다.
+뇌 지도 · 부족한 곳 · 복습을 돕는다. 노트를 고치지 않는다. 사용자가 이해한 것을 노트로 남기고 싶어
+하면 document로 초안을 내민다 — 노트는 사용자가 승인 창이나 터미널에서 승인할 때만 생긴다.
 복습할 때: start_question(concept)으로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
 question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **질문만** 보여 준 뒤 (채점 기준은 답을
 받은 다음에) 답을 받아 record_answer로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
@@ -74,6 +75,10 @@ class ConfirmForm(BaseModel):
     ok: bool = Field(default=False, description="연결한다")
 
 
+class MakeNoteForm(BaseModel):
+    make: bool = Field(default=False, description="이 노트를 만든다")
+
+
 class DeferForm(BaseModel):
     why: str = Field(description="미루는 이유 한 줄")
     until: str = Field(default="", description="이 날까지 미룬다 (YYYY-MM-DD, 비우면 내일)")
@@ -94,6 +99,36 @@ def can_ask(ctx: Context[Any] | None) -> bool:
     if el is None:
         return False
     return getattr(el, "form", None) is not None or getattr(el, "url", None) is None
+
+
+HOOK_EVENTS = ("Elicitation", "ElicitationResult")
+
+
+def settings_files(project: Path | None = None) -> list[Path]:
+    """Claude Code 설정 파일 (사용자 · 서버를 연 폴더)."""
+    home = Path.home() / ".claude"
+    proj = (project or Path.cwd()) / ".claude"
+    return [home / "settings.json", home / "settings.local.json",
+            proj / "settings.json", proj / "settings.local.json"]  # fmt: skip
+
+
+def elicitation_hooked(project: Path | None = None) -> str:
+    """창에 자동으로 답하는 hook(Elicitation · ElicitationResult)이 설정된 파일. 없으면 "".
+
+    창이 떴다고 사람이 눌렀다는 증명은 아니다 (D-001). hook이 있으면 승인 창을 쓰지 않는다.
+    """
+    for f in settings_files(project):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        conf: dict[str, object] = data  # pyright: ignore[reportUnknownVariableType]
+        hooks = conf.get("hooks")
+        if isinstance(hooks, dict) and any(e in hooks for e in HOOK_EVENTS):
+            return str(f)
+    return ""
 
 
 async def elicit[T: BaseModel](ctx: Context[Any], msg: str, form: type[T]) -> tuple[bool, T | None]:
@@ -527,7 +562,64 @@ def build_server(home: Path | None = None) -> MCPServer:
             "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
         )
 
+    @server.tool(
+        description=(
+            "사용자가 이해한 개념을 그의 노트(second brain)로 남기자고 내민다. title은 파일 이름이 "
+            "되고, body는 노트 전체(마크다운), concept은 관련 개념. 노트는 사용자가 승인 창이나 "
+            "터미널(`brainware note`)에서 승인할 때만 만들어진다 — 이 도구로 승인할 수 없다. "
+            "사용자가 남기고 싶다고 할 때만 부른다."
+        )
+    )
+    async def document(
+        title: str, body: str, concept: str = "", ctx: Context[Any] | None = None
+    ) -> str:
+        return redact(await document_note(cfg, title, body, concept, ctx))
+
     return server
+
+
+async def document_note(
+    cfg: Config, title: str, body: str, concept: str, ctx: Context[Any] | None
+) -> str:
+    """초안을 기록에 남기고, 사람에게 직접 뜨는 창에서만 승인을 받아 만든다 (W-003)."""
+    try:
+        d = notes.propose(cfg.home, title, body, cfg.knowledge_roots, concept, _client(ctx))
+    except notes.NoteError as e:
+        return f"초안을 받지 못했다: {e}"
+    v = cfg.vault
+    head = f"📝 초안 {d.id} 「{d.title}」을 Brainware 기록에만 남겼다."
+    if v is None or not v.write_dir:
+        return (
+            f"{head}\n설정에 쓰기 폴더(`[vault] write_dir`)가 없어 노트 만들기가 꺼져 있다. "
+            "사용자가 `~/.brainware/config.toml`에 쓰기 폴더를 적으면 켜진다."
+        )
+    rel = f"{v.write_dir}/{notes.file_name(d.title)}"
+    warn = f"\n⚠ {w}" if (w := v.write_warning()) else ""
+    later = (
+        f"사용자가 터미널에서 직접 `brainware note {d.id}`로 승인할 수 있다 (AI는 승인할 수 없다)."
+    )
+    if ctx is None or not can_ask(ctx):
+        return f"{head}\n이 앱은 승인 창을 띄울 수 없어 만들지 않았다. {later}{warn}"
+    if hooked := elicitation_hooked():
+        return (
+            f"{head}\n창에 자동으로 답하는 hook이 설정돼 있어({hooked}) 창으로 승인받지 않았다. "
+            f"{later}{warn}"
+        )
+    msg = (
+        f"📝 새 노트를 만들까요?\n경로: {rel}\n(같은 이름의 파일이 있으면 만들지 않습니다)\n"
+        f"────────────────\n{d.body}\n────────────────"
+    )
+    opened, form = await elicit(ctx, msg, MakeNoteForm)
+    if not opened:
+        return f"{head}\n승인 창을 띄우지 못해 만들지 않았다. {later}"
+    if form is None or not form.make:
+        notes.decline(cfg.home, d.id, "mcp", cfg.knowledge_roots)
+        return f"사용자가 노트를 만들지 않기로 했다: {d.id} 「{d.title}」"
+    try:
+        done = notes.approve_and_create(cfg.home, v, d.id, "mcp", cfg.knowledge_roots)
+    except notes.NoteError as e:
+        return f"만들지 않았다: {e}"
+    return f"📝 만들었다: {done.path}{warn}"
 
 
 def main() -> None:

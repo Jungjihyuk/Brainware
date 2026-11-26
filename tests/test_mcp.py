@@ -64,7 +64,7 @@ def test_five_tools_or_fewer(home: Path) -> None:
 
     names = run(home, body)
     assert sorted(names) == sorted(TOOL_NAMES)
-    assert len(names) <= 5
+    assert len(names) <= 6
 
 
 def test_map_has_ui_but_text_is_enough(home: Path) -> None:
