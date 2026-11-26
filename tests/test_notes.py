@@ -88,3 +88,20 @@ def test_no_write_dir_refused(tmp_path: Path) -> None:
     d = notes.propose(home, "T", "b\n", (v.path,))
     with pytest.raises(notes.NoteError, match="꺼져"):
         notes.approve_and_create(home, v, d.id, "terminal", (v.path,))
+
+
+def test_audit_counts_made_notes_apart(tmp_path: Path) -> None:
+    """W-003 AC-9: 승인받아 만든 노트는 따로 세고, 그 밖의 변경만 판정에 든다."""
+    home, v = _setup(tmp_path)
+    before = audit.take_snapshot(v)
+    d = notes.propose(home, "T", "# T\n", (v.path,))
+    notes.approve_and_create(home, v, d.id, "terminal", (v.path,))
+    made = {x.path: x.sha256 for x in notes.created(home)}
+    res = audit.compare(before, audit.take_snapshot(v), made)
+    assert res.made == ["2. Study/Brainware/T.md"] and res.change_count == 0
+    assert "사람 승인으로 만든 노트 1" in audit.format_result(res, before, audit.take_snapshot(v))
+
+    (v.path / "2. Study" / "Brainware" / "T.md").write_text("tampered", encoding="utf-8")
+    (v.path / "2. Study" / "other.md").write_text("x", encoding="utf-8")
+    res2 = audit.compare(before, audit.take_snapshot(v), made)
+    assert res2.made == [] and res2.change_count == 2

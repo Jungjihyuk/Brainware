@@ -51,7 +51,10 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         return 0
     before = audit.load_snapshot(cfg.home)
     after = audit.take_snapshot(vault, notion_now)
-    res = audit.compare(before, after)
+    from brainware import notes
+
+    made = {d.path: d.sha256 for d in notes.created(cfg.home)}
+    res = audit.compare(before, after, made)
     print(audit.format_result(res, before, after))
     if not res.commit_same:
         return 2
