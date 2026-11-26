@@ -288,6 +288,9 @@ def _cmd_log(args: argparse.Namespace) -> int:
     from brainware import review
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
+    if args.notes:
+        _print_notes_log(cfg.home)
+        return 0
     views = review.history(cfg.home, " ".join(args.concept) if args.concept else None)
     if args.pending:
         views = [v for v in views if v.pending]
@@ -304,6 +307,78 @@ def _cmd_log(args: argparse.Namespace) -> int:
     for v in views:
         print(review.format_view(v))
     return 0
+
+
+def is_terminal() -> bool:
+    """표준 입력 · 출력이 모두 사람이 쓰는 터미널인가 (AI의 셸 · 파이프는 아니다)."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _cmd_note(args: argparse.Namespace) -> int:
+    """노트 초안: 목록 · 보기 · 터미널에서 제목을 입력해 승인 · --no 거절 (W-003)."""
+    from brainware import notes
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    roots = cfg.knowledge_roots
+    if not args.id:
+        waiting = notes.pending(cfg.home)
+        if not waiting:
+            print("기다리는 노트 초안이 없다.")
+            return 0
+        print(f"기다리는 노트 초안 {len(waiting)}개")
+        for d in waiting:
+            print(f"  {d.id}  {d.title}  {d.at[:10]} {d.at[11:16]}  ({d.client or '-'})")
+        print("열기: brainware note <번호> · 거절: brainware note <번호> --no")
+        return 0
+    d = notes.drafts(cfg.home).get(args.id)
+    if d is None:
+        print(f"초안이 없다: {args.id}")
+        return 1
+    if d.status != notes.PROPOSED:
+        print(f"{d.id}는 이미 정해졌다 ({d.status})")
+        return 1
+    if args.no:
+        notes.decline(cfg.home, d.id, "terminal", roots, reason="사람이 터미널에서 거절")
+        print(f"만들지 않기로 했다: {d.id} 「{d.title}」")
+        return 0
+    v = cfg.vault
+    rel = f"{v.write_dir}/{notes.file_name(d.title)}" if v and v.write_dir else "(쓰기 폴더 없음)"
+    print(redact(f"📝 {d.id}  {d.title}\n경로: {rel}\n{'─' * 40}\n{d.body.rstrip()}\n{'─' * 40}"))
+    if v is None or not v.write_dir:
+        print("설정에 쓰기 폴더(`[vault] write_dir`)가 없어 만들기가 꺼져 있다.")
+        return 1
+    if w := v.write_warning():
+        print(f"⚠ {w}")
+    if not is_terminal():
+        print("터미널에서 직접 실행할 때만 만들 수 있다. 만들지 않았다.")
+        return 2
+    try:
+        typed = input("만들려면 제목을 그대로 입력하세요 (그냥 Enter = 그만두기)\n> ")
+    except EOFError:
+        typed = ""
+    if typed.strip() != d.title:
+        print("그만뒀다. 초안은 그대로 기다린다.")
+        return 1
+    try:
+        done = notes.approve_and_create(cfg.home, v, d.id, "terminal", roots)
+    except notes.NoteError as e:
+        print(f"만들지 않았다: {e}")
+        return 1
+    print(f"📝 만들었다: {done.path}")
+    return 0
+
+
+def _print_notes_log(home: Path) -> None:
+    from brainware import notes
+
+    decided = [d for d in notes.drafts(home).values() if d.status != notes.PROPOSED]
+    if not decided:
+        print("노트 기록이 없다.")
+    for d in decided:
+        when = f"{d.decided_at[:10]} {d.decided_at[11:16]}"
+        where = d.surface or "-"
+        tail = d.path if d.status == notes.CREATED else d.reason
+        print(f"{d.id}  {d.status}  {when}  {where}  {d.title}  {tail}")
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
@@ -404,7 +479,16 @@ def main(argv: list[str] | None = None) -> int:
     p_log.add_argument("concept", nargs="*")
     p_log.add_argument("--pending", action="store_true", help="AI 채점 대기만")
     p_log.add_argument("--by-surface", action="store_true", help="어느 앱에서 했는지 세기")
+    p_log.add_argument(
+        "--notes", action="store_true", help="만든 · 거절한 노트 (경로 · 시각 · 승인한 화면)"
+    )
     p_log.set_defaults(func=_cmd_log)
+    p_note = sub.add_parser(
+        "note", help="노트 초안: 목록 · 보기 · 승인(터미널에서 제목 입력) · 거절"
+    )
+    p_note.add_argument("id", nargs="?", help="초안 번호 (N-001)")
+    p_note.add_argument("--no", action="store_true", help="만들지 않기로 한다")
+    p_note.set_defaults(func=_cmd_note)
     p_project = sub.add_parser("project", help="프로젝트 보기: 아는 것 / 자라는 중 / 모르는 것")
     p_project.add_argument("path", nargs="?", help="LanternSpec 프로젝트 폴더 (기본: config.toml)")
     p_project.set_defaults(func=_cmd_project)
