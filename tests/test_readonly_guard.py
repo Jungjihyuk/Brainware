@@ -123,7 +123,8 @@ WRITE_ATTRS = {
     "makedirs", "touch", "rmtree", "remove", "symlink_to", "hardlink_to", "chmod",
     "truncate", "move", "copy", "copy2", "copyfile",
 }  # fmt: skip
-ALLOWED_WRITERS = {SRC / "store" / "__init__.py"}
+NOTE_WRITER = SRC / "store" / "note_writer.py"
+ALLOWED_WRITERS = {SRC / "store" / "__init__.py", NOTE_WRITER}
 
 
 def _write_calls(tree: ast.AST) -> list[tuple[int, str]]:
@@ -216,3 +217,13 @@ def test_notion_writes_refused(method: str, path: str) -> None:
     with pytest.raises(notion_http.WriteRefusedError):
         notion_http.request(method, path, Secret("fake-token"), {}, transport=t)
     assert t.sent == []
+
+
+def test_note_writer_only_creates_new_files() -> None:
+    """W-003 AC-12: 볼트에 쓰는 곳은 note_writer 하나, 그 안에서도 `os.open`(O_EXCL) 한 곳뿐이다."""
+    tree = ast.parse(NOTE_WRITER.read_text(encoding="utf-8"))
+    calls = _write_calls(tree)
+    assert [what for _, what in calls] == ["open(mode=?)"]  # os.open(target, flags, ...)
+    src = NOTE_WRITER.read_text(encoding="utf-8")
+    assert "os.O_EXCL" in src and "os.O_CREAT" in src
+    assert "O_TRUNC" not in src and "O_APPEND" not in src
