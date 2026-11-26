@@ -11,7 +11,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from brainware.sources.readonly import Scope
+from brainware.sources.readonly import Scope, ScopeError, check_rel
 
 DEFAULT_ALLOW = ("2. Study", "3. Projects")
 DEFAULT_DENY = ("4. Work", "1. Life Canvas")
@@ -26,12 +26,30 @@ class VaultConfig:
     path: Path
     allow: tuple[str, ...] = DEFAULT_ALLOW
     deny: tuple[str, ...] = DEFAULT_DENY
+    write_dir: str = ""  # 승인한 새 노트를 만드는 폴더 (볼트 기준). 비면 만들기 꺼짐 (ADR-014)
 
     def __post_init__(self) -> None:
-        self.scope()  # 범위가 안전하지 않으면 시작하지 않는다 (ScopeError)
+        scope = self.scope()  # 범위가 안전하지 않으면 시작하지 않는다 (ScopeError)
+        if self.write_dir:
+            check_rel(self.write_dir)
+            if scope.is_denied(self.write_dir):
+                raise ScopeError(f"쓰기 폴더 {self.write_dir!r} 가 닫힌 범위 안이다")
 
     def scope(self) -> Scope:
         return Scope(self.path, self.allow, self.deny)
+
+    def write_root(self) -> Path | None:
+        """승인한 새 노트를 만들 폴더. 설정에 없으면 None (만들기 꺼짐)."""
+        return self.path / self.write_dir if self.write_dir else None
+
+    def write_warning(self) -> str:
+        """쓰기 폴더가 열린 범위 밖이면 경고 한 줄 (만든 노트가 증거로 잡히지 않는다)."""
+        if self.write_dir and not self.scope().is_open(f"{self.write_dir}/_"):
+            return (
+                f"쓰기 폴더 {self.write_dir!r} 가 읽는 범위({', '.join(self.allow)}) 밖이라 "
+                "만든 노트가 이해의 증거로 잡히지 않는다"
+            )
+        return ""
 
 
 @dataclass(frozen=True)
@@ -105,6 +123,7 @@ def load_config(home: Path | None = None) -> Config:
                 path=Path(str(vd["path"])).expanduser(),
                 allow=_str_tuple(vd.get("allow"), DEFAULT_ALLOW),
                 deny=_str_tuple(vd.get("deny"), DEFAULT_DENY),
+                write_dir=str(vd.get("write_dir", "") or "").strip(),
             )
         k = data.get("knowledge")
         if isinstance(k, dict):
@@ -124,6 +143,7 @@ def start(home: Path | None = None, vault_override: Path | None = None) -> Confi
         path=vault_override.expanduser(),
         allow=cfg.vault.allow if cfg.vault else DEFAULT_ALLOW,
         deny=cfg.vault.deny if cfg.vault else DEFAULT_DENY,
+        write_dir=cfg.vault.write_dir if cfg.vault else "",
     )
     roots = (vault.path, *cfg.knowledge_roots)
     check_home_safe(cfg.home, roots)

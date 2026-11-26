@@ -32,6 +32,11 @@ def _starts_with(parts: tuple[str, ...], prefix: tuple[str, ...]) -> bool:
     return parts[: len(prefix)] == prefix
 
 
+def check_rel(entry: str) -> tuple[str, ...]:
+    """볼트 기준 상대 경로인지 확인하고 조각(소문자)을 돌려준다. 절대 경로 · `..` 는 ScopeError."""
+    return _parts(entry)
+
+
 @dataclass(frozen=True)
 class Scope:
     root: Path
@@ -55,6 +60,11 @@ class Scope:
         if any(_starts_with(parts, _parts(d)) for d in self.deny):
             return False
         return any(_starts_with(parts, _parts(a)) for a in self.allow)
+
+    def is_denied(self, rel: Path | str) -> bool:
+        """볼트 기준 상대 경로가 닫힌 범위 안인가 (글자로만 판단)."""
+        parts = _parts(str(rel))
+        return any(_starts_with(parts, _parts(d)) for d in self.deny)
 
     def _real_open(self, rel: Path) -> bool:
         """링크를 푼 실제 위치도 열린 범위 안인가."""
