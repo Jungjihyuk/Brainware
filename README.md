@@ -1,7 +1,19 @@
 # 🧬 Brainware
 
-Obsidian · Notion 문서와 LanternSpec 기록을 **읽기만** 해서 뇌 지도로 잇고, 부족한 곳을 보여 주고, 바로 복습하게 하는 도구.
-MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 기록을 쓴다.
+Obsidian · Notion을 second brain으로 쓰는 사람을 위한 MCP.
+프로젝트를 하며 쓰는 개념을 내 노트와 견주어 **얼마나 이해하고 있는지** 가늠하고, 부족한 곳은 복습과 노트로 채우게 돕는다.
+MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 기록을 쓴다. LanternSpec 프로젝트 기록이 있으면 함께 읽는다 (없어도 된다).
+
+## 🗺️ 큰 그림
+
+![Brainware 큰 그림: 프로젝트와 second brain 사이에서 이해를 가늠하고 채운다](assets/big-picture.svg)
+
+1. **모으기** — 프로젝트에서 쓰는 개념과, 하다가 생긴 궁금증을 모은다.
+2. **가늠하기** — second brain의 노트를 증거로 "이 개념은 이 정도 이해하고 있구나"를 본다. 노트는 읽기만 한다.
+3. **채우기** — 부족한 곳을 짚고 복습 질문과 노트 초안을 만든다. 새 노트는 **사람이 승인할 때만** second brain에 생긴다 (AI가 스스로 만들지 않는다). 그렇게 쌓인 노트가 다음 가늠의 증거가 된다.
+
+그림 원본은 [`assets/big-picture.excalidraw`](assets/big-picture.excalidraw) (excalidraw.com에서 열어 고친다).
+아이콘: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT) · [Simple Icons](https://simpleicons.org) (CC0). Obsidian · Notion 로고는 각 회사의 상표다.
 
 > 무엇을 왜 만드는지: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md`
 > 개발 문서(현재 상태 · 결정 기록 · 작업)는 LanternSpec 방식으로 `docs/`에 두며, 이 저장소에는 올리지 않는다
