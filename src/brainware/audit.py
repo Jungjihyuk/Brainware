@@ -18,6 +18,7 @@ from typing import Any
 
 from brainware import store
 from brainware.config import VaultConfig
+from brainware.core.text import nfc
 
 SNAPSHOT_NAME = "snapshot.json"
 
@@ -84,6 +85,7 @@ class AuditResult:
     removed: list[str] = field(default_factory=list[str])
     changed: list[str] = field(default_factory=list[str])
     notion_changed: list[str] = field(default_factory=list[str])
+    made: list[str] = field(default_factory=list[str])  # 사람 승인으로 Brainware가 만든 새 노트
     notion_checked: bool = False
 
     @property
@@ -97,7 +99,14 @@ class AuditResult:
         return "변경 0" if self.change_count == 0 else f"변경 {self.change_count}: 실패"
 
 
-def compare(before: dict[str, Any], after: dict[str, Any]) -> AuditResult:
+def compare(
+    before: dict[str, Any], after: dict[str, Any], made: dict[str, str] | None = None
+) -> AuditResult:
+    """사전 · 사후 지문을 비교한다.
+
+    `made`(볼트 기준 경로 → sha256)는 사람이 승인해 Brainware가 만든 노트다 (W-003). 추가된
+    파일 중 경로와 내용이 그대로인 것은 변경으로 세지 않고 `made`로 따로 보인다.
+    """
     b_files: dict[str, Any] = before["vault"]["files"]
     a_files: dict[str, Any] = after["vault"]["files"]
     b_commit = before["vault"]["commit"]
@@ -106,10 +115,14 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> AuditResult:
         commit_same=b_commit == a_commit,
         before_commit=b_commit,
         after_commit=a_commit,
-        added=sorted(set(a_files) - set(b_files)),
+        added=[],
         removed=sorted(set(b_files) - set(a_files)),
         changed=sorted(k for k in set(a_files) & set(b_files) if a_files[k] != b_files[k]),
     )
+    known = {nfc(k): v for k, v in (made or {}).items()}
+    for p in sorted(set(a_files) - set(b_files)):
+        ok = known.get(nfc(p)) == a_files[p][1]
+        (res.made if ok else res.added).append(p)
     b_notion: dict[str, str] | None = before.get("notion")
     a_notion: dict[str, str] | None = after.get("notion")
     if b_notion is not None and a_notion is not None:
@@ -127,6 +140,9 @@ def format_result(res: AuditResult, before: dict[str, Any], after: dict[str, Any
         "Notion: "
         + (f"바뀜 {len(res.notion_changed)}" if res.notion_checked else "확인 안 함 (연결 없음)"),
     ]
+    if res.made:
+        lines.append(f"Brainware가 사람 승인으로 만든 노트 {len(res.made)} (변경으로 세지 않음)")
+        lines += [f"  📝 {p}" for p in res.made[:50]]
     for tag, items in (("+", res.added), ("-", res.removed), ("~", res.changed)):
         lines += [f"  {tag} {p}" for p in items[:50]]
     lines += [f"  ~ notion:{p}" for p in res.notion_changed[:50]]

@@ -20,21 +20,24 @@ MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 �
 
 ---
 
-## 읽기 전용 약속
+## 🔒 노트를 지키는 약속
 
-Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.** Brainware 코드에는 볼트 · Notion에 쓰는 길이 아예 없다.
-새 노트는 사람이 승인하면 원천 도구(LanternSpec `knowledge write`)가 새로 만들기만 하고, Brainware는 그것을 알아채 연결을 제안한다. 승인된 연결은 Brainware 자기 기록(`~/.brainware/`)에만 남는다. (2차 방향: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md` 12장)
+Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.**
+새 노트는 **사람이 승인할 때만**, 설정에 적은 쓰기 폴더에 **새 파일로만** 만든다. AI가 스스로 만들 수 없다. 쓰기 폴더를 적지 않으면 만들기는 꺼져 있다. 승인된 연결 · 복습 같은 나머지 기록은 Brainware 자기 기록(`~/.brainware/`)에만 남는다.
 
 | 무엇 | 어떻게 지키나 |
 |---|---|
-| Obsidian 볼트 | 파일을 읽기 모드로만 연다. 볼트를 읽는 길은 `Scope` 하나뿐이고, 파일을 쓰는 코드는 `store/`(기록 폴더)에만 있다 — 테스트가 가로채기 · 코드 검사로 확인한다 |
+| Obsidian 볼트 | 파일을 읽기 모드로만 연다. 볼트를 읽는 길은 `Scope` 하나뿐이다. 볼트에 쓰는 코드는 `store/note_writer.py` 한 곳이고, 쓰기 폴더 바로 안에 **같은 이름이 없을 때만** 새 파일을 만든다 (덮어쓰기 · 폴더 밖 · 링크 따라가기 거부) — 테스트가 가로채기 · 코드 검사로 확인한다 |
+| 새 노트 승인 | AI는 `document`로 초안을 내밀기만 한다. 승인은 사람에게 직접 뜨는 창(MCP 승인 창)이나 터미널에서 제목을 입력할 때만 받는다. 창에 자동으로 답하는 hook(`Elicitation`)이 설정돼 있으면 창을 쓰지 않는다 |
 | 닫힌 폴더 | `4. Work` · `1. Life Canvas`는 열지도 · 나열하지도 않는다. 색인 · 화면 · 도구 응답 어디에도 나오지 않는다 |
 | Notion | `GET` · `POST /v1/search` · `POST /v1/databases/{id}/query`만 보낸다. 그 밖의 요청은 보내기 전에 거부한다. 통합은 **콘텐츠 읽기 권한만** 주고 만든다 |
 | LanternSpec 프로젝트 | 부채 카드 · 할 일 문서를 읽기만 한다 (`lanternspec` 패키지를 import하지 않음) |
 | 자기 기록 | `~/.brainware/`에만 쓴다. 기록 폴더가 볼트 안이거나 볼트를 품으면 **시작하지 않는다** |
 | 토큰 | Notion 토큰은 macOS 키체인에서만 읽고, 로그 · 기록 · 화면 · 도구 응답에 나오면 가린다 |
 | 로컬 화면 | `127.0.0.1`에서만 열고, 실행마다 새 열쇠, 다른 출처 · 다른 Host 요청은 거절 |
-| 확인 | `brainware audit snapshot` → … → `brainware audit compare`가 "변경 0"이면 그 사이 원천이 바뀌지 않았다 |
+| 확인 | `brainware audit snapshot` → … → `brainware audit compare`가 "변경 0"이면 그 사이 원천이 바뀌지 않았다. 사람 승인으로 만든 노트는 따로 보인다 |
+
+> ⚠️ 남는 위험: 셸을 쓸 수 있는 AI가 가짜 터미널을 만들어 승인 명령에 입력을 흘려보내는 것까지는 코드로 완전히 막을 수 없다. 만든 노트는 모두 `brainware log --notes`와 `audit compare`에 드러난다.
 
 ---
 
@@ -54,6 +57,8 @@ uv sync
 path = "/Users/<나>/Documents/life/MY_BRAIN"
 allow = ["2. Study", "3. Projects"]
 deny = ["4. Work", "1. Life Canvas"]
+# 승인한 새 노트를 만들 폴더 (선택, 미리 만들어 둔다). 비우면 노트 만들기는 꺼진다
+# write_dir = "2. Study/Brainware"
 
 # LanternSpec 프로젝트를 등록하면 오늘 할 것에 🌱 · 🤖가 들어간다 (선택)
 [projects]
@@ -80,8 +85,9 @@ uv run brainware show "Checkpoint"
 
 ## 세 앱에 연결하기 (MCP)
 
-MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
-`show_map` · `today` · `show_concept` · `start_question` · `record_answer`.
+MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 여섯 개다:
+`show_map` · `today` · `show_concept` · `start_question` · `record_answer` · `document`.
+`document`는 이해한 것을 노트로 남기자고 내미는 도구다. 노트는 사용자가 승인할 때만 생긴다.
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
 ### 1. Claude Code
@@ -179,7 +185,8 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) + 지나온 길 (생김 · 물음 · 초안 · 옮김 · 연결 · 복습) |
 | `brainware project [폴더]` | LanternSpec 프로젝트: 아는 것 / 자라는 중 / 모르는 것, 🤖 AI만 함 |
 | `brainware review <개념>` | 질문 고정 → 답(힌트 h · 모르면 ?) → 노트와 견주어 말한 항목 표시 → 1 · 7 · 30일 |
-| `brainware log [--pending] [--by-surface]` | 복습 기록 (모든 앱이 한 기록에) |
+| `brainware log [--pending] [--by-surface] [--notes]` | 복습 기록 (모든 앱이 한 기록에). `--notes`는 만든 · 거절한 노트 |
+| `brainware note [번호] [--no]` | 노트 초안: 목록 · 내용 보기 · 터미널에서 제목을 입력해 승인 · 거절 |
 | `brainware web` | 로컬 화면 (첫 화면 상황판, `/deep` 지도 · 복습) |
 | `brainware audit snapshot` · `compare` | 원천 지문 — 노트가 바뀌지 않았는지 |
 
