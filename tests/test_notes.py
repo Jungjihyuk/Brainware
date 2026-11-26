@@ -105,3 +105,22 @@ def test_audit_counts_made_notes_apart(tmp_path: Path) -> None:
     (v.path / "2. Study" / "other.md").write_text("x", encoding="utf-8")
     res2 = audit.compare(before, audit.take_snapshot(v), made)
     assert res2.made == [] and res2.change_count == 2
+
+
+def test_made_note_is_indexed_as_evidence(tmp_path: Path) -> None:
+    """W-003 AC-11: 쓰기 폴더가 읽는 범위 안이면, 만든 노트가 다시 색인되어 그 개념의 노트로 보인다."""
+    from brainware import index
+    from brainware.adapters import load_graph
+    from brainware.graph.show import find
+
+    home, v = _setup(tmp_path)
+    index.build(home, v, (v.path,))
+    assert find(load_graph(home), "Checkpointer")[0] is None
+
+    body = "#langgraph\n# Checkpointer\n\n그래프 상태를 단계마다 저장한다.\n"
+    d = notes.propose(home, "Checkpointer", body, (v.path,))
+    notes.approve_and_create(home, v, d.id, "mcp", (v.path,))
+    index.build(home, v, (v.path,))
+    c, _ = find(load_graph(home), "Checkpointer")
+    assert c is not None
+    assert any("2. Study/Brainware/Checkpointer.md" in m.ref for m in c.members)
