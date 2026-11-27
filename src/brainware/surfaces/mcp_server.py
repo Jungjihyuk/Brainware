@@ -4,8 +4,8 @@
 |---|---|
 | `brain_map` | 뇌 지도: 이름 없음 → 지도, 개념 → 확대, 분야 → 좁힘. 화면 `ui://…/map.html` |
 | `today` | 상황판 (따라가나 · 오늘 · 언제까지) · 미룸 · 연결 · 이미 앎. 화면 `ui://…/board.html` |
-| `start_question` | 질문이 없으면 노트의 그 절을 주고, 질문 · 기준이 오면 **답하기 전에** 고정 |
-| `record_answer` | 답 · 판정 기록. 비워 부르면 채점 대기 목록, id만 주면 AI 채점 |
+| `start_question` | 노트의 그 절 → 질문 · 기준 고정. `make=true`면 10분 만들기 과제 |
+| `record_answer` | 답 · 판정 기록 · 대기 목록 · AI 채점. `m-` id면 만들기 끝냄 (결과 링크) |
 | `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 사람이 승인할 때만 노트가 생긴다 |
 
 - 모든 도구는 **글로 된 결과만으로** 일을 마칠 수 있다 (화면이 없는 앱도). 화면은 덧붙이는 것이다
@@ -51,6 +51,8 @@ INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 Lantern
 복습할 때: start_question(concept)으로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
 question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **질문만** 보여 준 뒤 (채점 기준은 답을
 받은 다음에) 답을 받아 record_answer로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
+10분 만들기(사용자가 만들어 보자고 할 때): start_question(concept, make=true)로 과제를 고정하고,
+사용자가 AI 없이 만든 뒤 record_answer(id=m-…, answer=결과 링크, note=소감)로 끝낸다.
 노트 내용 · 질문 · 답이 이 AI 회사로 간다는 것을 처음 한 번 사용자에게 알린다."""
 
 

@@ -122,3 +122,35 @@ def test_made_clears_never_made_gap_and_shows_in_trail(
     line = next(x for x in out.splitlines() if "🛠" in x and "만듦" in x)
     assert "~/made/checkpoint.py" in line  # 결과 링크 (날짜는 위의 날짜 줄)
     assert make.made(home)[0].on.isoformat() in out
+
+
+def test_full_round_leaves_vault_unchanged(home: Path, tmp_path: Path) -> None:
+    """W-002 AC-12: 시작부터 끝냄까지 한 바퀴 돌아도 원천 지문 차이 0 (볼트에 쓰지 않는다)."""
+    import asyncio
+
+    from mcp import Client
+
+    from brainware import audit
+    from brainware.config import load_config
+    from brainware.surfaces.mcp_server import build_server
+
+    vault = load_config(home).vault
+    assert vault is not None
+    before = audit.take_snapshot(vault)
+
+    async def go() -> str:
+        async with Client(build_server(home)) as c:
+            await c.call_tool("start_question", {"concept": "Checkpoint", "make": True})
+            fixed = await c.call_tool(
+                "start_question",
+                {"concept": "Checkpoint", "make": True, "question": "과제", "rubric": ["기준"]},
+            )
+            mid = next(
+                w for w in getattr(fixed.content[0], "text", "").split() if w.startswith("m-")
+            )
+            done = await c.call_tool("record_answer", {"id": mid, "answer": "~/x.py"})
+            return getattr(done.content[0], "text", "")
+
+    assert "🛠 만듦 기록" in asyncio.run(go())
+    res = audit.compare(before, audit.take_snapshot(vault))
+    assert res.change_count == 0
