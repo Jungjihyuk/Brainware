@@ -291,3 +291,56 @@ def test_no_old_names_in_guides(home: Path) -> None:
     text_all += (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
     assert not [w for w in old if w in text_all]
     assert "brain_map" in text_all and "defer=X" in text_all
+
+
+def test_make_mode_through_review_tools(home: Path) -> None:
+    """W-002 AC-1 · 3 · 5 · 6: 재료 → 과제 고정 → 다시 시작하면 같은 과제 → 링크로 끝냄."""
+    from brainware import make
+
+    async def body(c: Any) -> list[str]:
+        out = [text(await c.call_tool("start_question", {"concept": "Checkpoint", "make": True}))]
+        out.append(
+            text(
+                await c.call_tool(
+                    "start_question",
+                    {
+                        "concept": "Checkpoint",
+                        "make": True,
+                        "question": "대화 두 개 저장",
+                        "rubric": ["thread_id 둘", "다시 읽힘"],
+                    },
+                )  # fmt: skip
+            )
+        )
+        out.append(
+            text(await c.call_tool("start_question", {"concept": "Checkpoint", "make": True}))
+        )
+        mid = re.search(r"id (m-[0-9a-f]+)", out[1])
+        assert mid
+        out.append(text(await c.call_tool("record_answer", {"id": mid.group(1)})))
+        out.append(
+            text(
+                await c.call_tool(
+                    "record_answer", {"id": mid.group(1), "answer": "~/a.py", "note": "됐다"}
+                )
+            )
+        )
+        return out
+
+    material, fixed, again, no_link, done = run(home, body)
+    assert "10분 만들기 재료" in material and "thread_id" in material and "make=true" in material
+    assert "🛠 10분 만들기 · id m-" in fixed and "1. thread_id 둘" in fixed
+    assert "끝나지 않은 과제가 있어" in again and "대화 두 개 저장" in again
+    assert "결과 링크" in no_link and "있어야" in no_link
+    assert "🛠 만듦 기록: Checkpoint · 결과 ~/a.py" in done
+    (m,) = make.made(home)
+    assert m.surface.startswith("mcp") and m.feeling == "됐다"
+    assert review.read_log(home) == []  # 복습 기록과 섞이지 않는다
+
+
+def test_make_without_material_asks_user() -> None:
+    """W-002 AC-2: 재료가 하나도 없으면 사용자에게 무엇을 만들지 물으라고 안내한다."""
+    from brainware.surfaces.mcp_server import make_prepare_text
+
+    t = make_prepare_text("Serde", [])
+    assert "재료가 없다" in t and "무엇을 만들어 보고 싶은지 물어" in t
