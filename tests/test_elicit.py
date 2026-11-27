@@ -115,7 +115,7 @@ def test_no_back_channel_falls_back_to_chat(home: Path) -> None:
     assert asked == [] and "질문 고정 · id q-" in _text(res)
     res, asked = _run(
         home, [],
-        lambda c: c.call_tool("today", {"defer_concept": "Checkpoint"}), mode="auto",
+        lambda c: c.call_tool("today", {"defer": "Checkpoint"}), mode="auto",
     )  # fmt: skip
     assert asked == [] and "미룸을 기록하지 못했다" in _text(res)
 
@@ -166,7 +166,7 @@ def test_link_is_not_approved_without_dialog(world: tuple[Path, Path, Path]) -> 
     _move_renamed(vault, proj)
     _index(home)
     sid = board.suggestions(home, load_graph(home))[0].id
-    res, _ = _run(home, [], lambda c: c.call_tool("today", {"link_yes": sid}), mode="auto")
+    res, _ = _run(home, [], lambda c: c.call_tool("today", {"link": sid}), mode="auto")
     assert links.approved(home) == {} and "brainware link --yes" in _text(res)
 
 
@@ -189,12 +189,12 @@ def test_link_needs_human_yes(world: tuple[Path, Path, Path]) -> None:  # noqa: 
     _move_renamed(vault, proj)
     _index(home)
     sid = board.suggestions(home, load_graph(home))[0].id
-    # 사람이 아니요 → 승인되지 않는다 (AI가 link_yes를 불러도)
-    res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("today", {"link_yes": sid}))
+    # 사람이 아니요 → 승인되지 않는다 (AI가 link를 불러도)
+    res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("today", {"link": sid}))
     assert asked[0].startswith("💡 연결할까요?") and "사용자가 연결을 승인하지 않았다" in _text(res)
     assert links.approved(home) == {}
     # 사람이 예 → 승인
-    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("today", {"link_yes": sid}))
+    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("today", {"link": sid}))
     assert "👍 연결 승인" in _text(res) and links.approved(home)
 
 
@@ -202,7 +202,7 @@ def test_defer_reason_from_dialog(home: Path) -> None:
     res, asked = _run(
         home,
         [{"why": "이번 주는 구현 먼저", "until": ""}],
-        lambda c: c.call_tool("today", {"defer_concept": "Checkpoint"}),
+        lambda c: c.call_tool("today", {"defer": "Checkpoint"}),
     )
     assert asked[0].startswith("⏸ 「Checkpoint」을 미룰까요?")
     assert "⏸ 미룸 기록: Checkpoint — 이번 주는 구현 먼저" in _text(res)

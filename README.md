@@ -85,8 +85,8 @@ uv run brainware show "Checkpoint"
 
 ## 세 앱에 연결하기 (MCP)
 
-MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 여섯 개다:
-`show_map` · `today` · `show_concept` · `start_question` · `record_answer` · `document`.
+MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
+`brain_map` · `today` · `start_question` · `record_answer` · `document`.
 `document`는 이해한 것을 노트로 남기자고 내미는 도구다. 노트는 사용자가 승인할 때만 생긴다.
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
@@ -131,7 +131,7 @@ Desktop은 셸의 PATH를 모를 수 있어 `uv`를 **절대 경로**로 적는�
   }
 }
 ```
-채팅 안 화면(MCP Apps)을 지원하는 판이면 `show_map`이 지도 화면을 함께 띄운다. 안 떠도 글과 로컬 화면으로 끝낼 수 있다.
+채팅 안 화면(MCP Apps)을 지원하는 판이면 `brain_map`이 점과 선 지도를 함께 띄운다 (점을 누르면 그 개념이 확대된다). 이름을 주면 그 개념(`brain_map("LangGraph")`)이나 그 분야만 본다. 안 떠도 글과 로컬 화면으로 끝낼 수 있다.
 
 ### 로컬 화면 (브라우저 · Hide)
 ```sh
@@ -161,13 +161,13 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 - **개념**은 프로젝트 문서의 `시스템 구조` 표 "기술" 칸에서 뽑는다. 처음 쓴 날과 작업은 git 기록에서 (코드 위치의 첫 커밋).
 - **AI가 막힌 것은 보이지 않는다.** 물은 대화가 모두 무인 반복(`loop-`)인 카드는 부채로 세지 않는다. 기술 칸의 기술과 짝이 맞으면 그 이름만 빌려 쓰고, 짝이 없으면 어디에도 나오지 않는다. 사람이 한 번이라도 물었거나 애매하면 사람의 것으로 남긴다.
 - 쉬운 제목과 묶음은 AI가 `today(organize=…)`로 붙인다 (`~/.brainware/topics.jsonl`에만, 개념을 새로 만들지 못함).
-- 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (되돌리기 `--undo`, MCP `today`의 `known_concept`).
+- 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (되돌리기 `--undo`, MCP `today`의 `known`, 되돌리기는 `known` + `yes=false`).
 
 할 일이 끝날 때 한 줄만 보려면 `brainware today --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
 
-💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `today`의 `link_yes`로 승인한다 (노트 · 카드는 그대로).
+💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `today`의 `link`로 승인한다 (거절은 `yes=false`) (노트 · 카드는 그대로).
 
-미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `today`의 `defer_concept` · `defer_why`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
+미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `today`의 `defer` · `why` · `until`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
 
 ---
 

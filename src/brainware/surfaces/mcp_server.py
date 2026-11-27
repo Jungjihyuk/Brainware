@@ -1,12 +1,12 @@
-"""Brainware MCP 서버 (stdio). 도구는 다섯 개 (AC-B9, 정의서 7-7).
+"""Brainware MCP 서버 (stdio). 도구는 다섯 개 (ADR-015).
 
 | 도구 | 하는 일 |
 |---|---|
-| `show_map` | 지도 요약 (분야 · 연결이 많은 개념). 화면이 되는 앱에는 `ui://brainware/map.html` |
-| `today` | 상황판 (지금 · 따라가나 · 오늘 · 언제까지) · 미룸. 화면 `ui://…/board.html` |
-| `show_concept` | 개념 하나: 문서 · 이어진 것과 근거 · 복습 기록 |
+| `brain_map` | 뇌 지도: 이름 없음 → 지도, 개념 → 확대, 분야 → 좁힘. 화면 `ui://…/map.html` |
+| `today` | 상황판 (따라가나 · 오늘 · 언제까지) · 미룸 · 연결 · 이미 앎. 화면 `ui://…/board.html` |
 | `start_question` | 질문이 없으면 노트의 그 절을 주고, 질문 · 기준이 오면 **답하기 전에** 고정 |
-| `record_answer` | 답 · 판정 기록. 비워 부르면 채점 대기 목록(답 · 근거), id를 주면 채점 |
+| `record_answer` | 답 · 판정 기록. 비워 부르면 채점 대기 목록, id만 주면 AI 채점 |
+| `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 사람이 승인할 때만 노트가 생긴다 |
 
 - 모든 도구는 **글로 된 결과만으로** 일을 마칠 수 있다 (화면이 없는 앱도). 화면은 덧붙이는 것이다
 - 시작할 때 `config.start()` (기록 폴더 안전 확인), 결과 글은 토큰 가리기를 거친다
@@ -19,7 +19,7 @@ import json
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from mcp.server.apps import Apps, client_supports_apps
 from mcp.server.elicitation import AcceptedElicitation
@@ -32,19 +32,22 @@ from brainware import notes, review
 from brainware.adapters import load_graph, material
 from brainware.config import Config, start
 from brainware.core.model import Section
+from brainware.graph.concepts import Concept
 from brainware.graph.edges import Graph
-from brainware.graph.show import find
+from brainware.graph.show import find, map_view
 from brainware.secret import install_log_filter, redact
 from brainware.surfaces import board
 
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"
 BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠
-TOOL_NAMES = ("show_map", "today", "show_concept", "start_question", "record_answer", "document")
+MAP_META = "brainware/map"
+TOOL_NAMES = ("brain_map", "today", "start_question", "record_answer", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
-뇌 지도 · 부족한 곳 · 복습을 돕는다. 노트를 고치지 않는다. 사용자가 이해한 것을 노트로 남기고 싶어
-하면 document로 초안을 내민다 — 노트는 사용자가 승인 창이나 터미널에서 승인할 때만 생긴다.
+뇌 지도(brain_map) · 부족한 곳(today) · 복습을 돕는다. 노트를 고치지 않는다.
+사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 노트는 사용자가
+승인 창이나 터미널에서 승인할 때만 생긴다.
 복습할 때: start_question(concept)으로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
 question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **질문만** 보여 준 뒤 (채점 기준은 답을
 받은 다음에) 답을 받아 record_answer로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
@@ -265,8 +268,66 @@ def map_text(graph: Graph, area: str = "", limit: int = 10) -> str:
     lines.append(f"{title}강한 연결이 많은 개념:")
     for key, n in degree.most_common(limit):
         lines.append(f"  🧩 {graph.concepts[key].names[0]} — 강한 연결 {n}")
-    lines.append("자세히: show_concept(이름). 로컬 화면: 터미널에서 `brainware web`")
+    lines.append("자세히: brain_map(이름). 로컬 화면: 터미널에서 `brainware web`")
     return "\n".join(lines)
+
+
+def concept_result_text(home: Path, graph: Graph, c: Concept) -> str:
+    """개념 하나의 글: 이어진 것과 근거 · 지나온 길 · 복습 횟수 (옛 show_concept와 같은 내용)."""
+    out = board.concept_text(home, c.names[0], limit=15, graph=graph)
+    views = review.history(home, c.names[0])
+    out += f"\n복습 {len(views)}번"
+    if views:
+        out += "\n" + review.format_view(views[-1])
+    return out
+
+
+def review_summary(home: Path, name: str) -> dict[str, object]:
+    """화면용 복습 요약: 횟수 · 최근 판정 · 다음 날짜 (답 · 기준 글은 넣지 않는다)."""
+    views = review.history(home, name)
+    last = next((v.verdict for v in reversed(views) if v.verdict is not None), None)
+    return {
+        "count": len(views),
+        "last": (last or {}).get("result", ""),
+        "at": str((last or {}).get("at", ""))[:10],
+        "next": (last or {}).get("next_due", ""),
+    }
+
+
+def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult:
+    """`brain_map`: 이름을 개념 → 분야(폴더 이름) 순으로 맞춰 글 + 화면 데이터를 준다 (W-004).
+
+    화면 데이터는 늘 `_meta`에만, MCP Apps를 협상한 앱에만 `structuredContent`로도 준다
+    (그렇지 않은 앱은 structuredContent를 모델 글에 섞는다 — AC-7).
+    """
+    graph = load_graph(home)
+    query = name.strip()
+    c, cands = find(graph, query) if query else (None, [])
+    area = ""
+    if query and c is None:
+        q = query.casefold()
+        areas = {m.area.casefold() for x in graph.concepts.values() for m in x.members if m.area}
+        if any(q in (a, a.rsplit("/", 1)[-1]) for a in areas):
+            area = query
+        else:
+            hint = (" 비슷한 개념: " + ", ".join(x.names[0] for x in cands)) if cands else ""
+            miss = redact(f"「{query}」 개념이 없다.{hint}")
+            return CallToolResult.model_validate({"content": [{"type": "text", "text": miss}]})
+    text = concept_result_text(home, graph, c) if c else map_text(graph, area)
+    view = map_view(graph, area=area, focus=c.key if c else "")
+    details = cast(dict[str, dict[str, object]], view["details"])
+    for key, d in details.items():
+        d["review"] = review_summary(home, key)
+    data = json.loads(redact(json.dumps(view, ensure_ascii=False)))
+    result: dict[str, Any] = {"_meta": {MAP_META: data}}
+    if apps:
+        result["structuredContent"] = {"map": data}
+        text = (
+            "(사용자 화면에 이 지도가 그림으로 떠 있다. 목록을 다시 옮겨 적지 말고 "
+            "눈에 띄는 것 한두 줄만 말해라.)\n\n" + text
+        )
+    result["content"] = [TextContent(type="text", text=redact(text))]
+    return CallToolResult.model_validate(result)
 
 
 def build_server(home: Path | None = None) -> MCPServer:
@@ -274,18 +335,20 @@ def build_server(home: Path | None = None) -> MCPServer:
     install_log_filter()
     cfg: Config = start(home)
     apps = Apps()
-    html = (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    apps.add_html_resource(MAP_URI, html, name="Brainware 지도")
+    html = (Path(__file__).parent / "web" / "map.html").read_text(encoding="utf-8")
+    apps.add_html_resource(MAP_URI, html, name="Brainware 뇌 지도")
 
     @apps.tool(
         resource_uri=MAP_URI,
-        name="show_map",
+        name="brain_map",
+        title="뇌 지도",
         description=(
-            "뇌 지도 요약: 분야와 강한 연결이 많은 개념. area로 분야를 좁힌다 (예: 'LangGraph')."
+            "뇌 지도. name을 비우면 전체 지도(분야 · 연결이 많은 개념), 개념 이름이면 그 개념"
+            "(문서 · 이어진 것과 근거 · 복습 기록), 분야 이름이면 그 분야로 좁힌 지도."
         ),
     )
-    def show_map(area: str = "") -> str:
-        return redact(map_text(load_graph(cfg.home), area))
+    def brain_map(name: str = "", ctx: Context[Any] | None = None) -> CallToolResult:
+        return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
     apps.add_html_resource(BOARD_URI, board.template(), name="Brainware 상황판")
 
@@ -294,29 +357,26 @@ def build_server(home: Path | None = None) -> MCPServer:
         name="today",
         title="오늘 상황판",
         description=(
-            "상황판: 지금 프로젝트 · 따라가고 있나(🤝 나란히 · 🐢 뒤처짐 · 🛑 멈추고 복습) · "
-            "오늘 할 것 최대 3개 · 언제까지(마감과 이유) · 앞으로 막힐 곳. "
-            "사용자가 미루고 싶다고 하면 defer_concept와 defer_why(이유 한 줄)를 함께 준다 "
-            "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다. "
-            "💡 연결 제안(L-xxxxxx)은 사용자가 승인하면 link_yes, 거절하면 link_no에 "
-            "그 번호를 준다 — 사용자의 말 없이 승인하지 않는다. "
-            "사용자가 어떤 개념을 이미 안다고 하면 known_concept(되돌리려면 unknown_concept). "
-            "organize=[{concept, title, group, aliases}]는 개념에 쉬운 제목 · 묶음(주제 3~5개) · "
-            "노트에서 쓸 법한 다른 이름을 붙인다 (이미 뽑힌 개념에만, 원천은 그대로)."
+            "상황판: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
+            "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
+            "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 거절 · 되돌리기 · "
+            "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
     )
     async def today_tool(
-        defer_concept: str = "",
-        defer_why: str = "",
-        defer_until: str = "",
-        link_yes: str = "",
-        link_no: str = "",
-        known_concept: str = "",
-        unknown_concept: str = "",
+        defer: str = "",
+        why: str = "",
+        until: str = "",
+        link: str = "",
+        known: str = "",
+        yes: bool = True,
         organize: list[dict[str, Any]] | None = None,
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         note = ""
+        defer_concept, defer_why, defer_until = defer, why, until
+        link_yes, link_no = (link, "") if yes else ("", link)
+        known_concept, unknown_concept = (known, "") if yes else ("", known)
         if link_yes.strip() and ctx is not None and can_ask(ctx):  # 사람이 창에서 예를 눌러야 승인
             found = next((x for x in board.suggestions(cfg.home, load_graph(cfg.home))
                           if x.id == link_yes.strip()), None)  # fmt: skip
@@ -337,29 +397,29 @@ def build_server(home: Path | None = None) -> MCPServer:
                     note += f"사용자가 연결을 승인하지 않았다: {found.id}\n\n"
                     link_yes = ""
         if defer_concept.strip() and not defer_why.strip() and ctx is not None and can_ask(ctx):
-            opened, why = await elicit(
+            opened, form = await elicit(
                 ctx, f"⏸ 「{defer_concept.strip()}」을 미룰까요? 이유를 한 줄로", DeferForm
             )
-            if why is not None:
-                defer_why, defer_until = why.why, why.until.strip() or defer_until
+            if form is not None:
+                defer_why, defer_until = form.why, form.until.strip() or defer_until
             elif opened:
                 note += "사용자가 미루지 않았다\n\n"
                 defer_concept = ""
-        for sid, yes in ((link_yes, True), (link_no, False)):
+        for sid, ok in ((link_yes, True), (link_no, False)):
             if sid.strip():
                 try:
-                    x = board.decide(cfg.home, sid, yes, who=_client(ctx),
+                    x = board.decide(cfg.home, sid, ok, who=_client(ctx),
                                      knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                    done = "👍 연결 승인" if yes else "✋ 연결 거절"
+                    done = "👍 연결 승인" if ok else "✋ 연결 거절"
                     note += f"{done}: {x.debt_name} ↔ 노트 「{x.doc_title}」\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
-        for name, yes in ((known_concept, True), (unknown_concept, False)):
+        for name, ok in ((known_concept, True), (unknown_concept, False)):
             if name.strip():
                 try:
-                    got = board.set_known(cfg.home, name.strip(), yes, who=_client(ctx),
+                    got = board.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
                                           knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                    note += f"{'🙆 이미 아는 것으로' if yes else '↩ 다시 배울 것으로'}: {got}\n\n"
+                    note += f"{'🙆 이미 아는 것으로' if ok else '↩ 다시 배울 것으로'}: {got}\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
         if organize:
@@ -370,14 +430,14 @@ def build_server(home: Path | None = None) -> MCPServer:
             )
         if defer_concept.strip():
             try:
-                until = (
+                day = (
                     date.fromisoformat(defer_until)
                     if defer_until
                     else date.today() + timedelta(days=1)
                 )
-                board.defer(cfg.home, defer_concept.strip(), defer_why, until, who=_client(ctx),
+                board.defer(cfg.home, defer_concept.strip(), defer_why, day, who=_client(ctx),
                             knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                note += f"⏸ 미룸 기록: {defer_concept.strip()} — {defer_why.strip()} (~{until})\n\n"
+                note += f"⏸ 미룸 기록: {defer_concept.strip()} — {defer_why.strip()} (~{day})\n\n"
             except ValueError as e:
                 note += f"미룸을 기록하지 못했다: {e}\n\n"
         if n := len(review.pending(cfg.home)):
@@ -413,27 +473,8 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @server.tool(
         description=(
-            "개념 하나: 문서, 이어진 것과 근거(강한 연결 · 추정), 지나온 길(생김 · 물음 · 초안 · "
-            "옮김 · 연결 · 복습, 시각 · 누가 · 왜), 복습 기록."
-        )
-    )
-    def show_concept(name: str, limit: int = 15) -> str:
-        graph = load_graph(cfg.home)
-        out = board.concept_text(cfg.home, name, limit=limit, graph=graph)
-        c, _ = find(graph, name)
-        if c is not None:
-            views = review.history(cfg.home, c.names[0])
-            out += f"\n복습 {len(views)}번"
-            if views:
-                out += "\n" + review.format_view(views[-1])
-        return redact(out)
-
-    @server.tool(
-        description=(
-            "복습 시작, 두 번에 나눠 부른다. ① concept만 주면 사용자의 노트에서 그 개념의 절을 "
-            "돌려준다 (기록 없음). ② 그 재료로 만든 question · rubric(답에 있어야 할 사실 2~4개)을 "
-            "주면 답하기 전에 고정한다. 앱이 입력 창을 띄울 수 있으면 답을 받아 돌려주고, 아니면 "
-            "사용자에게 질문만 보여 주고 답을 받는다. 그다음 record_answer로 채점한다."
+            "복습 시작. ① concept만 → 노트의 그 절을 준다. ② 그 재료로 만든 question · "
+            "rubric(답에 있어야 할 사실 2~4개)을 주면 답하기 전에 고정한다. 그다음 record_answer."
         )
     )
     async def start_question(
@@ -472,10 +513,8 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @server.tool(
         description=(
-            "답과 판정(correct · partial · wrong)을 기록하고 다음 복습 날짜를 돌려준다. "
-            "note에는 빠진 것 한 줄. 인자를 모두 비우면 사용자가 스스로 판정한 '채점 대기' 목록을 "
-            "질문 · 답 · 근거와 함께 돌려주고, 그 id를 answer 없이 부르면 AI 채점이 따로 붙는다 "
-            "(사용자 판정은 그대로 남는다)."
+            "답과 판정(correct · partial · wrong)을 기록하고 다음 복습 날짜를 준다. note는 빠진 것 "
+            "한 줄. 모두 비우면 사용자가 스스로 판정한 채점 대기 목록, 그 id만 주면 AI 채점."
         )
     )
     def record_answer(
@@ -556,18 +595,16 @@ def build_server(home: Path | None = None) -> MCPServer:
         name="defer", title="미루기", description="미룸(이유): 판정은 그대로, 오늘에서만 뺀다"
     )
     def defer_prompt(concept: str, why: str, until: str = "") -> str:
-        when = f", defer_until={until}" if until.strip() else ""
+        when = f", until={until}" if until.strip() else ""
         return (
-            f"Brainware의 today를 defer_concept={concept}, defer_why={why}{when}로 불러 "
+            f"Brainware의 today를 defer={concept}, why={why}{when}로 불러 "
             "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
         )
 
     @server.tool(
         description=(
-            "사용자가 이해한 개념을 그의 노트(second brain)로 남기자고 내민다. title은 파일 이름이 "
-            "되고, body는 노트 전체(마크다운), concept은 관련 개념. 노트는 사용자가 승인 창이나 "
-            "터미널(`brainware note`)에서 승인할 때만 만들어진다 — 이 도구로 승인할 수 없다. "
-            "사용자가 남기고 싶다고 할 때만 부른다."
+            "사용자가 남기고 싶다고 할 때만: 이해한 것을 노트 초안으로 내민다 (title = 파일 이름, "
+            "body = 마크다운 전체, concept = 관련 개념). 승인은 사람만 창 · 터미널에서 한다."
         )
     )
     async def document(

@@ -159,12 +159,35 @@ def test_mcp_link_yes(world: tuple[Path, Path, Path]) -> None:
 
     async def go() -> str:
         async with Client(build_server(home)) as c:
-            res = await c.call_tool("today", {"link_yes": sid})
+            res = await c.call_tool("today", {"link": sid})
             return "\n".join(getattr(x, "text", "") for x in res.content)
 
     text = asyncio.run(go())
     assert "👍 연결 승인: Structured Output ↔ 노트 「구조화된 출력 정리」" in text
     assert links.approved(home)
+
+
+def test_mcp_link_no(world: tuple[Path, Path, Path]) -> None:
+    """W-004 AC-8: 묶인 인자 link + yes=false는 예전 link_no처럼 거절을 남긴다."""
+    import asyncio
+
+    from mcp import Client
+
+    from brainware.surfaces.mcp_server import build_server
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    sid = board.suggestions(home, load_graph(home))[0].id
+
+    async def go() -> str:
+        async with Client(build_server(home)) as c:
+            res = await c.call_tool("today", {"link": sid, "yes": False})
+            return "\n".join(getattr(x, "text", "") for x in res.content)
+
+    assert "✋ 연결 거절" in asyncio.run(go())
+    assert links.approved(home) == {}
+    assert board.suggestions(home, load_graph(home)) == []  # 거절하면 다시 묻지 않는다
 
 
 def test_undo_releases_link_and_asks_again(
