@@ -51,3 +51,51 @@ def test_finish_refuses_without_link_or_twice(tmp_path: Path) -> None:
 
 def test_is_make_id() -> None:
     assert make.is_make_id(" m-abc") and not make.is_make_id("q-abc")
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    from brainware import index
+    from brainware.config import VaultConfig
+
+    root = tmp_path / "vault"
+    note = root / "2. Study" / "LangGraph" / "Checkpoint.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Checkpoint\n## thread_id\n스레드마다 상태를 따로 둔다\n", encoding="utf-8")
+    h = tmp_path / "home"
+    index.build(h, VaultConfig(root), (root,))
+    (h / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
+    return h
+
+
+def test_cli_make_without_task_prints_material_and_ask(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """W-002 AC-4: 고정된 과제가 없으면 노트 절과 AI에게 붙여 넣을 부탁 문장."""
+    from brainware.surfaces.cli import main
+
+    assert main(["--home", str(home), "make", "Checkpoint"]) == 0
+    out = capsys.readouterr().out
+    assert "아직 고정된 과제가 없다" in out and "스레드마다 상태를 따로 둔다" in out
+    assert "AI에게 붙여 넣을 부탁" in out and "make=true" in out
+    assert make.read_log(home) == []  # 보여 주기만, 기록 없음
+
+
+def test_cli_make_done_and_log(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """W-002 AC-5 · 6 · 7: 터미널에서 끝냄 · 링크 없으면 거절 · MCP에서 끝낸 것도 목록에."""
+    from brainware.surfaces.cli import main
+
+    t = make.start(home, "Checkpoint", "대화 두 개 저장", ["둘 다 읽힘"], surface="mcp")
+    assert main(["--home", str(home), "make", "Checkpoint"]) == 0
+    assert t["id"] in capsys.readouterr().out  # 열린 과제를 보여 준다
+    assert main(["--home", str(home), "make", "--done", t["id"]]) == 4
+    assert "결과 링크" in capsys.readouterr().out and make.made(home) == []
+    assert main(["--home", str(home), "make", "--done", t["id"], "--link", "~/a.py",
+                 "--note", "됐다"]) == 0  # fmt: skip
+    assert "🛠 만듦 기록: Checkpoint" in capsys.readouterr().out
+    t2 = make.start(home, "State", "리듀서", ["합쳐짐"], surface="mcp")
+    make.finish(home, t2["id"], "https://example.invalid/r", surface="mcp")
+    assert main(["--home", str(home), "make", "--log"]) == 0
+    out = capsys.readouterr().out
+    assert "🛠 Checkpoint · ~/a.py · 「됐다」  (terminal" in out
+    assert "🛠 State · https://example.invalid/r  (mcp" in out
