@@ -270,3 +270,24 @@ def test_map_screen_uses_tool_result_only(home: Path) -> None:
     assert "/api/" not in html and "fetch(" not in html
     assert '"brainware/map" in meta' in html and "ui/notifications/tool-result" in html
     assert "<script src" not in html  # 바깥 스크립트 없음 (ADR-004)
+
+
+def test_no_old_names_in_guides(home: Path) -> None:
+    """W-004 AC-10: 안내문 · 도구 설명 · 프롬프트 · README에 옛 도구 · 인자 이름이 없다."""
+    from brainware.surfaces.mcp_server import INSTRUCTIONS
+
+    old = ("show_map", "show_concept", "defer_concept", "defer_why", "link_yes", "known_concept")
+
+    async def body(c: Any) -> str:
+        tools = (await c.list_tools()).tools
+        prompts = (await c.list_prompts()).prompts
+        defer = await c.get_prompt("defer", {"concept": "X", "why": "Y"})
+        return "\n".join(
+            [*(f"{t.name} {t.description}" for t in tools), *(p.description or "" for p in prompts),
+             getattr(defer.messages[0].content, "text", "")]
+        )  # fmt: skip
+
+    text_all = run(home, body) + INSTRUCTIONS
+    text_all += (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    assert not [w for w in old if w in text_all]
+    assert "brain_map" in text_all and "defer=X" in text_all

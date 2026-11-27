@@ -1,12 +1,12 @@
-"""Brainware MCP 서버 (stdio). 도구는 다섯 개 (AC-B9, 정의서 7-7).
+"""Brainware MCP 서버 (stdio). 도구는 다섯 개 (ADR-015).
 
 | 도구 | 하는 일 |
 |---|---|
-| `show_map` | 지도 요약 (분야 · 연결이 많은 개념). 화면이 되는 앱에는 `ui://brainware/map.html` |
-| `today` | 상황판 (지금 · 따라가나 · 오늘 · 언제까지) · 미룸. 화면 `ui://…/board.html` |
-| `show_concept` | 개념 하나: 문서 · 이어진 것과 근거 · 복습 기록 |
+| `brain_map` | 뇌 지도: 이름 없음 → 지도, 개념 → 확대, 분야 → 좁힘. 화면 `ui://…/map.html` |
+| `today` | 상황판 (따라가나 · 오늘 · 언제까지) · 미룸 · 연결 · 이미 앎. 화면 `ui://…/board.html` |
 | `start_question` | 질문이 없으면 노트의 그 절을 주고, 질문 · 기준이 오면 **답하기 전에** 고정 |
-| `record_answer` | 답 · 판정 기록. 비워 부르면 채점 대기 목록(답 · 근거), id를 주면 채점 |
+| `record_answer` | 답 · 판정 기록. 비워 부르면 채점 대기 목록, id만 주면 AI 채점 |
+| `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 사람이 승인할 때만 노트가 생긴다 |
 
 - 모든 도구는 **글로 된 결과만으로** 일을 마칠 수 있다 (화면이 없는 앱도). 화면은 덧붙이는 것이다
 - 시작할 때 `config.start()` (기록 폴더 안전 확인), 결과 글은 토큰 가리기를 거친다
@@ -45,8 +45,9 @@ MAP_META = "brainware/map"
 TOOL_NAMES = ("brain_map", "today", "start_question", "record_answer", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
-뇌 지도 · 부족한 곳 · 복습을 돕는다. 노트를 고치지 않는다. 사용자가 이해한 것을 노트로 남기고 싶어
-하면 document로 초안을 내민다 — 노트는 사용자가 승인 창이나 터미널에서 승인할 때만 생긴다.
+뇌 지도(brain_map) · 부족한 곳(today) · 복습을 돕는다. 노트를 고치지 않는다.
+사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 노트는 사용자가
+승인 창이나 터미널에서 승인할 때만 생긴다.
 복습할 때: start_question(concept)으로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
 question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **질문만** 보여 준 뒤 (채점 기준은 답을
 받은 다음에) 답을 받아 record_answer로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
@@ -472,10 +473,8 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @server.tool(
         description=(
-            "복습 시작, 두 번에 나눠 부른다. ① concept만 주면 사용자의 노트에서 그 개념의 절을 "
-            "돌려준다 (기록 없음). ② 그 재료로 만든 question · rubric(답에 있어야 할 사실 2~4개)을 "
-            "주면 답하기 전에 고정한다. 앱이 입력 창을 띄울 수 있으면 답을 받아 돌려주고, 아니면 "
-            "사용자에게 질문만 보여 주고 답을 받는다. 그다음 record_answer로 채점한다."
+            "복습 시작. ① concept만 → 노트의 그 절을 준다. ② 그 재료로 만든 question · "
+            "rubric(답에 있어야 할 사실 2~4개)을 주면 답하기 전에 고정한다. 그다음 record_answer."
         )
     )
     async def start_question(
@@ -514,10 +513,8 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @server.tool(
         description=(
-            "답과 판정(correct · partial · wrong)을 기록하고 다음 복습 날짜를 돌려준다. "
-            "note에는 빠진 것 한 줄. 인자를 모두 비우면 사용자가 스스로 판정한 '채점 대기' 목록을 "
-            "질문 · 답 · 근거와 함께 돌려주고, 그 id를 answer 없이 부르면 AI 채점이 따로 붙는다 "
-            "(사용자 판정은 그대로 남는다)."
+            "답과 판정(correct · partial · wrong)을 기록하고 다음 복습 날짜를 준다. note는 빠진 것 "
+            "한 줄. 모두 비우면 사용자가 스스로 판정한 채점 대기 목록, 그 id만 주면 AI 채점."
         )
     )
     def record_answer(
@@ -606,10 +603,8 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @server.tool(
         description=(
-            "사용자가 이해한 개념을 그의 노트(second brain)로 남기자고 내민다. title은 파일 이름이 "
-            "되고, body는 노트 전체(마크다운), concept은 관련 개념. 노트는 사용자가 승인 창이나 "
-            "터미널(`brainware note`)에서 승인할 때만 만들어진다 — 이 도구로 승인할 수 없다. "
-            "사용자가 남기고 싶다고 할 때만 부른다."
+            "사용자가 남기고 싶다고 할 때만: 이해한 것을 노트 초안으로 내민다 (title = 파일 이름, "
+            "body = 마크다운 전체, concept = 관련 개념). 승인은 사람만 창 · 터미널에서 한다."
         )
     )
     async def document(
