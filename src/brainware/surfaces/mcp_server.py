@@ -19,7 +19,7 @@ import json
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from mcp.server.apps import Apps, client_supports_apps
 from mcp.server.elicitation import AcceptedElicitation
@@ -32,15 +32,17 @@ from brainware import notes, review
 from brainware.adapters import load_graph, material
 from brainware.config import Config, start
 from brainware.core.model import Section
+from brainware.graph.concepts import Concept
 from brainware.graph.edges import Graph
-from brainware.graph.show import find
+from brainware.graph.show import find, map_view
 from brainware.secret import install_log_filter, redact
 from brainware.surfaces import board
 
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"
 BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠
-TOOL_NAMES = ("show_map", "today", "show_concept", "start_question", "record_answer", "document")
+MAP_META = "brainware/map"
+TOOL_NAMES = ("brain_map", "today", "start_question", "record_answer", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
 뇌 지도 · 부족한 곳 · 복습을 돕는다. 노트를 고치지 않는다. 사용자가 이해한 것을 노트로 남기고 싶어
@@ -265,8 +267,66 @@ def map_text(graph: Graph, area: str = "", limit: int = 10) -> str:
     lines.append(f"{title}강한 연결이 많은 개념:")
     for key, n in degree.most_common(limit):
         lines.append(f"  🧩 {graph.concepts[key].names[0]} — 강한 연결 {n}")
-    lines.append("자세히: show_concept(이름). 로컬 화면: 터미널에서 `brainware web`")
+    lines.append("자세히: brain_map(이름). 로컬 화면: 터미널에서 `brainware web`")
     return "\n".join(lines)
+
+
+def concept_result_text(home: Path, graph: Graph, c: Concept) -> str:
+    """개념 하나의 글: 이어진 것과 근거 · 지나온 길 · 복습 횟수 (옛 show_concept와 같은 내용)."""
+    out = board.concept_text(home, c.names[0], limit=15, graph=graph)
+    views = review.history(home, c.names[0])
+    out += f"\n복습 {len(views)}번"
+    if views:
+        out += "\n" + review.format_view(views[-1])
+    return out
+
+
+def review_summary(home: Path, name: str) -> dict[str, object]:
+    """화면용 복습 요약: 횟수 · 최근 판정 · 다음 날짜 (답 · 기준 글은 넣지 않는다)."""
+    views = review.history(home, name)
+    last = next((v.verdict for v in reversed(views) if v.verdict is not None), None)
+    return {
+        "count": len(views),
+        "last": (last or {}).get("result", ""),
+        "at": str((last or {}).get("at", ""))[:10],
+        "next": (last or {}).get("next_due", ""),
+    }
+
+
+def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult:
+    """`brain_map`: 이름을 개념 → 분야(폴더 이름) 순으로 맞춰 글 + 화면 데이터를 준다 (W-004).
+
+    화면 데이터는 늘 `_meta`에만, MCP Apps를 협상한 앱에만 `structuredContent`로도 준다
+    (그렇지 않은 앱은 structuredContent를 모델 글에 섞는다 — AC-7).
+    """
+    graph = load_graph(home)
+    query = name.strip()
+    c, cands = find(graph, query) if query else (None, [])
+    area = ""
+    if query and c is None:
+        q = query.casefold()
+        areas = {m.area.casefold() for x in graph.concepts.values() for m in x.members if m.area}
+        if any(q in (a, a.rsplit("/", 1)[-1]) for a in areas):
+            area = query
+        else:
+            hint = (" 비슷한 개념: " + ", ".join(x.names[0] for x in cands)) if cands else ""
+            miss = redact(f"「{query}」 개념이 없다.{hint}")
+            return CallToolResult.model_validate({"content": [{"type": "text", "text": miss}]})
+    text = concept_result_text(home, graph, c) if c else map_text(graph, area)
+    view = map_view(graph, area=area, focus=c.key if c else "")
+    details = cast(dict[str, dict[str, object]], view["details"])
+    for key, d in details.items():
+        d["review"] = review_summary(home, key)
+    data = json.loads(redact(json.dumps(view, ensure_ascii=False)))
+    result: dict[str, Any] = {"_meta": {MAP_META: data}}
+    if apps:
+        result["structuredContent"] = {"map": data}
+        text = (
+            "(사용자 화면에 이 지도가 그림으로 떠 있다. 목록을 다시 옮겨 적지 말고 "
+            "눈에 띄는 것 한두 줄만 말해라.)\n\n" + text
+        )
+    result["content"] = [TextContent(type="text", text=redact(text))]
+    return CallToolResult.model_validate(result)
 
 
 def build_server(home: Path | None = None) -> MCPServer:
@@ -279,13 +339,15 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @apps.tool(
         resource_uri=MAP_URI,
-        name="show_map",
+        name="brain_map",
+        title="뇌 지도",
         description=(
-            "뇌 지도 요약: 분야와 강한 연결이 많은 개념. area로 분야를 좁힌다 (예: 'LangGraph')."
+            "뇌 지도. name을 비우면 전체 지도(분야 · 연결이 많은 개념), 개념 이름이면 그 개념"
+            "(문서 · 이어진 것과 근거 · 복습 기록), 분야 이름이면 그 분야로 좁힌 지도."
         ),
     )
-    def show_map(area: str = "") -> str:
-        return redact(map_text(load_graph(cfg.home), area))
+    def brain_map(name: str = "", ctx: Context[Any] | None = None) -> CallToolResult:
+        return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
     apps.add_html_resource(BOARD_URI, board.template(), name="Brainware 상황판")
 
@@ -407,23 +469,6 @@ def build_server(home: Path | None = None) -> MCPServer:
         return CallToolResult.model_validate(result)
 
     server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])
-
-    @server.tool(
-        description=(
-            "개념 하나: 문서, 이어진 것과 근거(강한 연결 · 추정), 지나온 길(생김 · 물음 · 초안 · "
-            "옮김 · 연결 · 복습, 시각 · 누가 · 왜), 복습 기록."
-        )
-    )
-    def show_concept(name: str, limit: int = 15) -> str:
-        graph = load_graph(cfg.home)
-        out = board.concept_text(cfg.home, name, limit=limit, graph=graph)
-        c, _ = find(graph, name)
-        if c is not None:
-            views = review.history(cfg.home, c.names[0])
-            out += f"\n복습 {len(views)}번"
-            if views:
-                out += "\n" + review.format_view(views[-1])
-        return redact(out)
 
     @server.tool(
         description=(

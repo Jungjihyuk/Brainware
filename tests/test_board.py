@@ -145,7 +145,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
         return tools, res, ui
 
     tools, res, ui = _run(home, body)
-    assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) <= 6
+    assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) == 5
     meta: dict[str, Any] = dict(tools["today"].meta or {})
     ui_meta: dict[str, Any] = meta.get("ui") or {}
     assert ui_meta.get("resourceUri") == BOARD_URI
@@ -193,7 +193,7 @@ def test_prompts_are_slash_commands(home: Path) -> None:
         return names, got, tools
 
     names, got, tools = _run(home, body)
-    assert set(names) == {"today", "review", "defer"} and tools <= 6
+    assert set(names) == {"today", "review", "defer"} and tools == 5
     msg = got.messages[0].content
     assert "today" in getattr(msg, "text", "")
 
@@ -239,9 +239,9 @@ def test_board_has_timelines(home: Path) -> None:
     assert "timelines" not in pace.to_dict(b)  # 첫 화면 데이터에는 넣지 않는다 (P18)
 
 
-def test_mcp_show_concept_has_trail(home: Path) -> None:
+def test_mcp_brain_map_concept_has_trail(home: Path) -> None:
     async def body(c: Any) -> Any:
-        return await c.call_tool("show_concept", {"name": "Checkpoint"})
+        return await c.call_tool("brain_map", {"name": "Checkpoint"})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)

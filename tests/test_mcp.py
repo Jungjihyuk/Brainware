@@ -16,7 +16,7 @@ import pytest
 from brainware import index, review
 from brainware.config import UnsafeHomeError, VaultConfig
 from brainware.secret import Secret
-from brainware.surfaces.mcp_server import MAP_URI, TOOL_NAMES, build_server
+from brainware.surfaces.mcp_server import MAP_META, MAP_URI, TOOL_NAMES, build_server, map_result
 from leak import find_leaks
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_mcp_9f0e1d2c3b4a"
@@ -64,7 +64,8 @@ def test_five_tools_or_fewer(home: Path) -> None:
 
     names = run(home, body)
     assert sorted(names) == sorted(TOOL_NAMES)
-    assert len(names) <= 6
+    assert len(names) == 5
+    assert "show_map" not in names and "show_concept" not in names
 
 
 def test_today_args_are_grouped(home: Path) -> None:
@@ -82,9 +83,9 @@ def test_today_args_are_grouped(home: Path) -> None:
 def test_map_has_ui_but_text_is_enough(home: Path) -> None:
     async def body(c: Any) -> tuple[Any, Any, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
-        res = await c.call_tool("show_map", {})
+        res = await c.call_tool("brain_map", {})
         ui = await c.read_resource(MAP_URI)
-        return tools["show_map"], res, ui
+        return tools["brain_map"], res, ui
 
     tool, res, ui = run(home, body)
     meta: dict[str, Any] = dict(tool.meta or {})
@@ -100,7 +101,7 @@ def test_review_done_with_text_only(home: Path) -> None:
 
     async def body(c: Any) -> list[str]:
         out = [text(await c.call_tool("today", {}))]
-        out.append(text(await c.call_tool("show_concept", {"name": "Checkpoint"})))
+        out.append(text(await c.call_tool("brain_map", {"name": "Checkpoint"})))
         q = text(
             await c.call_tool(
                 "start_question",
@@ -129,7 +130,7 @@ def test_review_done_with_text_only(home: Path) -> None:
             )
         )
         out.append(text(await c.call_tool("today", {})))
-        out.append(text(await c.call_tool("show_concept", {"name": "Checkpoint"})))
+        out.append(text(await c.call_tool("brain_map", {"name": "Checkpoint"})))
         return out
 
     grow, concept, q, rec, grow2, concept2 = run(home, body)
@@ -186,7 +187,7 @@ def test_errors_are_text(home: Path) -> None:
                     "record_answer", {"id": "q-x", "answer": "a", "result": "correct"}
                 )
             ),
-            text(await c.call_tool("show_concept", {"name": "checkpoint"})),
+            text(await c.call_tool("brain_map", {"name": "checkpoint"})),
         ]
 
     a, b, c = run(home, body)
@@ -198,10 +199,10 @@ def test_no_denied_and_no_token_in_responses(home: Path) -> None:
     review.start_question(home, "Checkpoint", f"질문 {FAKE_TOKEN}", ["기준"])
 
     async def body(c: Any) -> str:
-        parts = [text(await c.call_tool("show_map", {}))]
+        parts = [text(await c.call_tool("brain_map", {}))]
         parts.append(text(await c.call_tool("today", {})))
         for n in ("Checkpoint", "State", "MOC", "Secret"):
-            parts.append(text(await c.call_tool("show_concept", {"name": n})))
+            parts.append(text(await c.call_tool("brain_map", {"name": n})))
         parts.append(text(await c.call_tool("start_question", {"concept": "State"})))
         return "\n".join(parts)
 
@@ -217,3 +218,43 @@ def test_refuses_home_inside_vault(tmp_path: Path) -> None:
     (h / "config.toml").write_text(f'[vault]\npath = "{vault}"\n', encoding="utf-8")
     with pytest.raises(UnsafeHomeError):
         build_server(h)
+
+
+def test_brain_map_by_name(home: Path) -> None:
+    """W-004 AC-2 · 3 · 4 · 7: 빈 이름 → 지도, 개념 → 확대, 분야 → 좁힌 지도, 없음 → 후보."""
+
+    async def body(c: Any) -> list[Any]:
+        return [
+            await c.call_tool("brain_map", {}),
+            await c.call_tool("brain_map", {"name": "Checkpoint"}),
+            await c.call_tool("brain_map", {"name": "langgraph"}),
+            await c.call_tool("brain_map", {"name": "Checkpo"}),
+        ]
+
+    whole, one, area, miss = run(home, body)
+    t = text(whole)
+    assert (
+        t.startswith("🧬 지도: 개념 3") and "분야 (문서 수)" in t and "강한 연결이 많은 개념" in t
+    )
+    assert "brain_map(이름)" in t
+    t = text(one)
+    assert "🧩 Checkpoint" in t and "이어진 것" in t and "복습 0번" in t
+    assert "「langgraph」 안에서" in text(area)
+    assert "개념이 없다" in text(miss) and "비슷한 개념: Checkpoint" in text(miss)
+    for res in (whole, one, area):
+        data: dict[str, Any] = dict(res.meta or {})[MAP_META]
+        assert res.structured_content is None  # 화면을 못 띄우는 앱에는 글만 (AC-7)
+        assert "{" not in text(res)  # 지도 데이터가 글에 섞이지 않는다
+        assert data["nodes"] is not None
+    focus: dict[str, Any] = dict(one.meta or {})[MAP_META]
+    assert focus["focus"] == "Checkpoint"
+    assert focus["details"]["Checkpoint"]["review"]["count"] == 0
+
+
+def test_brain_map_for_apps_has_structured(home: Path) -> None:
+    """W-004 AC-5: MCP Apps 앱에는 structuredContent로도 지도 데이터를 준다."""
+    res = map_result(home, "", apps=True)
+    assert res.structured_content is not None
+    data = res.structured_content["map"]
+    assert {n["name"] for n in data["nodes"]} >= {"Checkpoint", "State"}
+    assert "그림으로 떠 있다" in text(res)

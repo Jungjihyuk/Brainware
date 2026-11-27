@@ -263,7 +263,7 @@ def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event
 
 
 def concept_text(home: Path, name: str, limit: int = 15, graph: Graph | None = None) -> str:
-    """개념 하나: 이어진 것과 근거 + 지나온 길 (터미널 `show` · MCP `show_concept` · 로컬 화면).
+    """개념 하나: 이어진 것과 근거 + 지나온 길 (터미널 `show` · MCP `brain_map` · 로컬 화면).
 
     사건 글(카드의 물음 줄 · 커밋 메시지)이 들어가므로 토큰은 여기서 가린다 (AC-S6).
     """
