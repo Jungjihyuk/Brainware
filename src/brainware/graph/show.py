@@ -50,15 +50,8 @@ def render(graph: Graph, query: str, limit: int = 20) -> str:
     return "\n".join(lines)
 
 
-def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]:
-    """화면용 지도 (정의서 7-8: 이름과 숫자만, 본문 없음).
-
-    분야별 문서 수, 강한 연결이 많은 개념과 그 이웃(이름 · 근거 가짓수 · 추정 여부).
-    """
-    areas: Counter[str] = Counter()
-    for c in graph.concepts.values():
-        for m in c.members:
-            areas[m.area] += 1
+def _hub_degree(graph: Graph, area: str = "") -> Counter[str]:
+    """강한 연결 수 (개념 열쇠별). area가 있으면 그 분야 문서가 낀 선만 센다."""
     degree: Counter[str] = Counter()
     for e in graph.edges.values():
         if area and not any(
@@ -70,8 +63,24 @@ def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]
         if e.strong:
             degree[e.a] += 1
             degree[e.b] += 1
+    return degree
+
+
+def _areas(graph: Graph) -> Counter[str]:
+    areas: Counter[str] = Counter()
+    for c in graph.concepts.values():
+        for m in c.members:
+            areas[m.area] += 1
+    return areas
+
+
+def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]:
+    """화면용 지도 (정의서 7-8: 이름과 숫자만, 본문 없음).
+
+    분야별 문서 수, 강한 연결이 많은 개념과 그 이웃(이름 · 근거 가짓수 · 추정 여부).
+    """
     hubs: list[dict[str, object]] = []
-    for key, n in degree.most_common(limit):
+    for key, n in _hub_degree(graph, area).most_common(limit):
         near = [
             {
                 "name": graph.concepts[e.other(key)].names[0],
@@ -86,15 +95,72 @@ def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]
         "concepts": len(graph.concepts),
         "edges": len(edges),
         "strong": sum(e.strong for e in edges),
-        "areas": [{"name": k, "count": v} for k, v in areas.most_common(12)],
+        "areas": [{"name": k, "count": v} for k, v in _areas(graph).most_common(12)],
         "hubs": hubs,
+    }
+
+
+MAP_NODES = 30
+WHY_LINES = 2
+
+
+def map_view(
+    graph: Graph, area: str = "", focus: str = "", limit: int = MAP_NODES
+) -> dict[str, object]:
+    """채팅 안 지도 화면 데이터 (W-004): 점 · 선 · 점마다 확대 정보. 노트 본문은 없다.
+
+    점은 강한 연결이 많은 개념 최대 `limit`개, 선은 그 점들끼리의 강한 연결만.
+    확대 정보(`details`)는 점마다와 `focus`(개념 열쇠)에 대해 미리 만든다 — 화면이 서버를
+    다시 부르지 않고 점을 눌러 확대한다.
+    """
+    from brainware.graph.concepts import DEBT
+
+    keys = [k for k, _ in _hub_degree(graph, area).most_common(limit)]
+    degree = _hub_degree(graph, area)
+    inside = set(keys)
+    nodes: list[dict[str, object]] = []
+    for k in keys:
+        c = graph.concepts[k]
+        nodes.append(
+            {
+                "name": c.names[0],
+                "strong": degree[k],
+                "debt": any(m.kind == DEBT for m in c.members),
+                "doc": c.has_doc,
+                "areas": sorted({m.area for m in c.members if m.area}),
+            }
+        )
+    links = [
+        {"a": graph.concepts[e.a].names[0], "b": graph.concepts[e.b].names[0], "s": e.strength}
+        for e in graph.edges.values()
+        if e.strong and e.a in inside and e.b in inside
+    ]
+    details: dict[str, dict[str, object]] = {}
+    for k in [*keys, *([focus] if focus and focus in graph.concepts else [])]:
+        c = graph.concepts[k]
+        d = neighborhood(graph, k, why_lines=WHY_LINES)
+        d["docs"] = [m.ref for m in c.members if m.kind != TOPIC]
+        details[c.names[0]] = d
+    edges = list(graph.edges.values())
+    return {
+        "concepts": len(graph.concepts),
+        "edges": len(edges),
+        "strong": sum(e.strong for e in edges),
+        "area": area,
+        "areas": [{"name": k, "count": v} for k, v in _areas(graph).most_common(12)],
+        "nodes": nodes,
+        "links": links,
+        "details": details,
+        "focus": graph.concepts[focus].names[0] if focus in graph.concepts else "",
     }
 
 
 NEAR_LIMIT = 12
 
 
-def neighborhood(graph: Graph, key: str, limit: int = NEAR_LIMIT) -> dict[str, object]:
+def neighborhood(
+    graph: Graph, key: str, limit: int = NEAR_LIMIT, why_lines: int | None = None
+) -> dict[str, object]:
     """깊이 보기 지도 (P15): 개념 하나와 그 주변만 (뇌 전체는 그리지 않는다).
 
     이름 · 근거 종류 · 세기 · 근거 글(한 줄씩)만 — 노트 본문은 없다 (정의서 7-8).
@@ -116,7 +182,9 @@ def neighborhood(graph: Graph, key: str, limit: int = NEAR_LIMIT) -> dict[str, o
                 "strength": e.strength,
                 "strong": e.strong,
                 "guess": e.guess,
-                "why": [line if len(line) <= 90 else line[:89] + "…" for line in e.lines()],
+                "why": [line if len(line) <= 90 else line[:89] + "…" for line in e.lines()][
+                    :why_lines
+                ],
             }
         )
     return {
