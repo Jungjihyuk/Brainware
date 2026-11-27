@@ -99,3 +99,26 @@ def test_cli_make_done_and_log(home: Path, capsys: pytest.CaptureFixture[str]) -
     out = capsys.readouterr().out
     assert "🛠 Checkpoint · ~/a.py · 「됐다」  (terminal" in out
     assert "🛠 State · https://example.invalid/r  (mcp" in out
+
+
+def test_made_clears_never_made_gap_and_shows_in_trail(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """W-002 AC-8 · AC-9: 만듦 기록이 있으면 '🛠 만든 적 없음'이 사라지고 지나온 길에 🛠 줄."""
+    from brainware import review
+    from brainware.surfaces.cli import main
+
+    q = review.start_question(home, "Checkpoint", "질문", ["기준"])
+    review.record_answer(home, q["id"], "답", "correct", judged_by="ai")
+    assert main(["--home", str(home), "gaps"]) == 0
+    assert "🛠 만든 적 없음 1개" in capsys.readouterr().out
+
+    t = make.start(home, "Checkpoint", "대화 두 개 저장", ["둘 다 읽힘"])
+    make.finish(home, t["id"], "~/made/checkpoint.py", "됐다")
+    assert main(["--home", str(home), "gaps"]) == 0
+    assert "🛠 만든 적 없음 0개" in capsys.readouterr().out
+    assert main(["--home", str(home), "show", "Checkpoint"]) == 0
+    out = capsys.readouterr().out
+    line = next(x for x in out.splitlines() if "🛠" in x and "만듦" in x)
+    assert "~/made/checkpoint.py" in line  # 결과 링크 (날짜는 위의 날짜 줄)
+    assert make.made(home)[0].on.isoformat() in out

@@ -168,7 +168,10 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    sig = Signals(reviews=reviews)
+    from brainware import make
+
+    made = make.made_on(home)
+    sig = Signals(reviews=reviews, made=set(made))
     for p in projects:
         asked, uses = project_signals(p, today)
         sig.asked += asked
@@ -189,7 +192,7 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     mine = {d.ref for d in points}  # 지금 프로젝트의 막힌 것 · 개념만
     sugs = [x for x in suggestions(home, graph) if x.debt_ref in mine]
     b = board(current, graph, reviews, gaps, today, defers(home), sugs,
-              known(home), labels(home, current.name))  # fmt: skip
+              known(home), labels(home, current.name), made)  # fmt: skip
     have = {d.source for d in graph.docs.values()}
     b.missing = [s for s in SOURCES if s not in have]
     b.timelines = timelines(home, graph, [d.ref for d in points])

@@ -14,6 +14,7 @@
 | 🔗 연결 | 막힌 것이 노트와 이어졌다 | 같은 이름 · 이어 둔 노트 |
 | 🎯 복습 · 🧑 내 판정 · 🤖 AI 채점 | 질문 고정 · 답 · 채점 | 복습 기록 |
 | 💡 제안 · 👍 승인 · ⏸ 미룸 | Brainware의 제안, 사람의 승인 · 미룸(이유) | `events.jsonl` |
+| 🛠 만듦 | 10분 만들기를 끝냈다 (결과 링크) | `makes.jsonl` (W-002) |
 
 시각을 모르는 것은 사건으로 만들지 않는다 (지어내지 않는다).
 """
@@ -52,6 +53,7 @@ APPROVED = "승인"
 DEFERRED = "미룸"
 KNOWN = "이미 앎"  # 사람이 이미 안다고 했다 (P18)
 UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
+MADE = "만듦"  # 10분 만들기를 끝냈다 (W-002)
 PLACED = (
     "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
 )
@@ -59,7 +61,7 @@ PLACED = (
 ICON = {
     BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
     DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
-    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩",
+    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩", MADE: "🛠",
 }  # fmt: skip
 KINDS = tuple(ICON)
 
@@ -120,6 +122,22 @@ def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
             out.append(Event(at, GRADE, str(r.get("surface", "")),
                              RESULT_KO.get(str(r.get("result")), str(r.get("result", ""))),
                              refs=[concept]))  # fmt: skip
+    return out
+
+
+def from_makes(rows: Iterable[dict[str, Any]]) -> list[Event]:
+    """끝낸 10분 만들기를 🛠 사건으로 (W-002 AC-9). 고정만 한 과제는 사건이 아니다."""
+    out: list[Event] = []
+    for r in rows:
+        if r.get("kind") != "done":
+            continue
+        try:
+            at = local(datetime.fromisoformat(str(r.get("at", ""))))
+        except ValueError:
+            continue
+        feel = f" · 「{r.get('feeling')}」" if r.get("feeling") else ""
+        out.append(Event(at, MADE, str(r.get("surface", "")), f"결과 {r.get('link', '')}{feel}",
+                         refs=[str(r.get("concept", ""))]))  # fmt: skip
     return out
 
 

@@ -438,6 +438,7 @@ def _print_notes_log(home: Path) -> None:
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
+    from brainware import make
     from brainware.adapters import load_graph, read_project, registered_projects
     from brainware.graph.project import classify, render
     from brainware.review import signals_reviews
@@ -454,7 +455,7 @@ def _cmd_project(args: argparse.Namespace) -> int:
             print(f"LanternSpec 프로젝트가 아니다 (lantern.yaml 없음): {root}")
             return 4
         proj = read_project(root)
-        print(render(proj, classify(proj, graph, reviews)))
+        print(render(proj, classify(proj, graph, reviews, make.made_on(cfg.home))))
     return 0
 
 
