@@ -258,3 +258,15 @@ def test_brain_map_for_apps_has_structured(home: Path) -> None:
     data = res.structured_content["map"]
     assert {n["name"] for n in data["nodes"]} >= {"Checkpoint", "State"}
     assert "그림으로 떠 있다" in text(res)
+
+
+def test_map_screen_uses_tool_result_only(home: Path) -> None:
+    """W-004 AC-5: 지도 화면은 /api 서버를 부르지 않고 도구 결과(_meta brainware/map)로 그린다."""
+
+    async def body(c: Any) -> str:
+        return (await c.read_resource(MAP_URI)).contents[0].text
+
+    html = run(home, body)
+    assert "/api/" not in html and "fetch(" not in html
+    assert '"brainware/map" in meta' in html and "ui/notifications/tool-result" in html
+    assert "<script src" not in html  # 바깥 스크립트 없음 (ADR-004)

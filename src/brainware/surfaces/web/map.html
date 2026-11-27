@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brainware 뇌 지도</title>
+<style>
+/* 채팅 안 지도 (W-004): 도구 결과만으로 그린다 — 서버를 부르지 않는다. 색 · 글꼴은 상황판(board.html)과 같다 */
+:root { --bg:#f3f5f6; --card:#fff; --ink:#17212a; --mute:#5a6874; --line:#d8dfe4; --ok:#1f7a6d; --okbg:#dff1ed; --part:#a86a12; --partbg:#fbeed6; --no:#b4412f; --nobg:#f9e3de; color-scheme:light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#12171b; --card:#1a2127; --ink:#e7edf1; --mute:#98a6b1; --line:#2d3841; --ok:#5fc6b5; --okbg:#173632; --part:#e2ab55; --partbg:#3a2c14; --no:#f08a76; --nobg:#3d211b; color-scheme:dark; } }
+:root[data-theme="dark"] { --bg:#12171b; --card:#1a2127; --ink:#e7edf1; --mute:#98a6b1; --line:#2d3841; --ok:#5fc6b5; --okbg:#173632; --part:#e2ab55; --partbg:#3a2c14; --no:#f08a76; --nobg:#3d211b; color-scheme:dark; }
+* { box-sizing:border-box } body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+main { max-width:980px; margin:0 auto; padding:16px 14px 40px; display:grid; gap:14px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; min-width:0; }
+h1 { font-size:20px; margin:0 } h2 { font-size:18px; margin:0 } h3 { font-size:15px; margin:14px 0 4px; color:var(--mute) } p { margin:0 } .mute { color:var(--mute) } .sm { font-size:14px }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+button { font:inherit; font-size:13.5px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:2px 11px; cursor:pointer }
+button[aria-pressed="true"] { background:var(--okbg); border-color:var(--ok); color:var(--ok); font-weight:600 }
+button:focus-visible, .node:focus-visible { outline:2px solid var(--ok); outline-offset:2px }
+.back { border-radius:8px; margin-bottom:10px }
+svg { width:100%; display:block; margin-top:10px } svg text { fill:var(--ink); font-size:12.5px; pointer-events:none } svg .h { font-weight:700; font-size:14px }
+.edge { stroke:var(--line); stroke-width:1.5 } .edge.guess { stroke-dasharray:4 4 }
+.node { cursor:pointer } .node circle { fill:var(--okbg); stroke:var(--ok); stroke-width:1.5 } .node.debt circle { fill:var(--nobg); stroke:var(--no) } .node.nodoc circle { stroke-dasharray:3 3 }
+.node.center circle { stroke-width:3 } .node:hover circle { stroke-width:3 } .dim { opacity:.15 }
+.key { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; color:var(--mute); margin-top:6px }
+ul { margin:0; padding-left:18px } li { margin:3px 0 } .why { color:var(--mute); font-size:13.5px; display:block }
+.hint { margin-top:10px; border-left:3px solid var(--line); padding:4px 12px; font-size:14px; color:var(--mute) }
+.empty { padding:40px; text-align:center; color:var(--mute) }
+</style>
+</head>
+<body>
+<main id="app"><div class="empty">불러오는 중</div></main>
+<script id="map-data" type="application/json">/*__MAP_DATA__*/null</script>
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const LABELS = 12; // 이름을 붙일 점 수 (겹치지 않게)
+const RESULT = { correct: "⭕ 맞음", partial: "🔺 일부", wrong: "❌ 틀림", "": "" };
+const $app = document.getElementById("app");
+let DATA = null, AREA = "", HINT = "";
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+function sv(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+function last(path) { return String(path).split("/").pop(); }
+
+// ---- 배치: 정해진 횟수만 도는 힘 배치 (같은 데이터면 같은 그림) ----
+function layout(names, links, W, H) {
+  const n = names.length, idx = new Map(names.map((x, i) => [x, i]));
+  const p = names.map((_, i) => { const a = (2 * Math.PI * i) / Math.max(n, 1); return { x: W / 2 + Math.cos(a) * W * 0.32, y: H / 2 + Math.sin(a) * H * 0.32 }; });
+  const E = links.map(l => [idx.get(l.a), idx.get(l.b)]).filter(([a, b]) => a != null && b != null);
+  const k = Math.sqrt((W * H) / Math.max(n, 1)) * 1.1;
+  for (let it = 0; it < 300; it++) {
+    const t = 12 * (1 - it / 300) + 0.5, d = p.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = p[i].x - p[j].x, dy = p[i].y - p[j].y, r = Math.hypot(dx, dy) || 0.01;
+      const f = (k * k) / r; dx /= r; dy /= r;
+      d[i].x += dx * f; d[i].y += dy * f; d[j].x -= dx * f; d[j].y -= dy * f;
+    }
+    for (const [a, b] of E) {
+      let dx = p[a].x - p[b].x, dy = p[a].y - p[b].y, r = Math.hypot(dx, dy) || 0.01;
+      const f = (r * r) / k * 0.35; dx /= r; dy /= r;
+      d[a].x -= dx * f; d[a].y -= dy * f; d[b].x += dx * f; d[b].y += dy * f;
+    }
+    for (let i = 0; i < n; i++) {
+      d[i].x += (W / 2 - p[i].x) * 0.04 * k; d[i].y += (H / 2 - p[i].y) * 0.04 * k;
+      const r = Math.hypot(d[i].x, d[i].y) || 1, m = Math.min(r, t);
+      p[i].x = Math.min(W - 60, Math.max(60, p[i].x + (d[i].x / r) * m));
+      p[i].y = Math.min(H - 24, Math.max(24, p[i].y + (d[i].y / r) * m));
+    }
+  }
+  return p;
+}
+
+function nodeEl(x, y, r, label, cls, onClick, named = true) {
+  const g = sv("g", { class: "node " + cls, tabindex: "0", role: "button", "aria-label": label + " 크게 보기" });
+  g.append(sv("title", {}, label), sv("circle", { cx: x, cy: y, r }));
+  if (named) g.append(sv("text", { x: x + r + 4, y: y + 4, class: cls.includes("center") ? "h" : "" }, clip(label, 18)));
+  g.addEventListener("click", onClick);
+  g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onClick(); } });
+  return g;
+}
+function hintFor(name) { HINT = `「${name}」은 아직 이 화면에 없어요. AI에게 「${name} 보여 줘」라고 하면 크게 볼 수 있어요.`; }
+
+// ---- 지도 ----
+function drawMap() {
+  const d = DATA, W = 900, H = 600;
+  const nodes = d.nodes.filter(n => !AREA || n.areas.includes(AREA));
+  const names = nodes.map(n => n.name), keep = new Set(names);
+  const links = d.links.filter(l => keep.has(l.a) && keep.has(l.b));
+  const sec = el("section", {},
+    el("h1", {}, "🧬 뇌 지도"),
+    el("p", { class: "mute sm" }, `개념 ${d.concepts.toLocaleString()} · 선 ${d.edges.toLocaleString()} (강한 연결 ${d.strong.toLocaleString()})` + (d.area ? ` · 「${d.area}」 안에서` : "")));
+  const chips = el("div", { class: "chips" });
+  for (const a of d.areas) {
+    const b = el("button", { "aria-pressed": String(AREA === a.name), title: a.name }, `${last(a.name) || "기타"} ${a.count}`);
+    b.addEventListener("click", () => { AREA = AREA === a.name ? "" : a.name; HINT = ""; render(); });
+    chips.append(b);
+  }
+  sec.append(chips);
+  if (!nodes.length) { sec.append(el("p", { class: "empty" }, "이 분야에는 강한 연결이 많은 개념이 없습니다.")); return sec; }
+  const pos = layout(names, links, W, H), at = new Map(names.map((x, i) => [x, pos[i]]));
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "개념은 점, 강한 연결은 선" });
+  const ge = sv("g", {}), gn = sv("g", {}); svg.append(ge, gn);
+  for (const l of links) { const a = at.get(l.a), b = at.get(l.b); ge.append(sv("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "edge" })); }
+  const top = Math.max(...nodes.map(n => n.strong), 1);
+  const named = new Set([...nodes].sort((a, b) => b.strong - a.strong).slice(0, LABELS).map(n => n.name));
+  for (const n of nodes) {
+    const p = at.get(n.name), r = 5 + 11 * Math.sqrt(n.strong / top);
+    gn.append(nodeEl(p.x, p.y, r, n.name, (n.debt ? "debt " : "") + (n.doc ? "" : "nodoc"), () => zoom(n.name), named.has(n.name)));
+  }
+  sec.append(svg, el("div", { class: "key" }, el("span", {}, "● 크기 = 강한 연결 수"), el("span", {}, "빨강 = 부채"), el("span", {}, "점선 테두리 = 노트 없음"), el("span", {}, "이름은 큰 점에만 — 점에 올리면 보이고, 누르면 크게 봅니다")));
+  return sec;
+}
+
+// ---- 개념 확대 ----
+function drawConcept(name) {
+  const z = DATA.details[name], W = 900, H = 380;
+  const sec = el("section", {});
+  const back = el("button", { class: "back" }, "← 지도로");
+  back.addEventListener("click", () => { DATA.focus = ""; HINT = ""; render(); });
+  const rv = z.review || {};
+  const state = [z.doc ? "📄 노트 있음" : "📄 노트 없음", z.debt ? "📒 부채" : null, `🔁 복습 ${rv.count || 0}번` + (rv.last ? ` (최근 ${RESULT[rv.last] || rv.last})` : "")].filter(Boolean).join(" · ");
+  sec.append(back, el("h1", {}, "🧩 " + z.center), el("p", { class: "mute sm" }, state));
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": z.center + "과 이어진 개념" });
+  const ge = sv("g", {}), gn = sv("g", {}); svg.append(ge, gn);
+  const cx = W / 2, cy = H / 2, n = z.near.length;
+  z.near.forEach((x, i) => {
+    const a = (2 * Math.PI * i) / Math.max(n, 1) - Math.PI / 2, px = cx + Math.cos(a) * 330, py = cy + Math.sin(a) * 140;
+    ge.append(sv("line", { x1: cx, y1: cy, x2: px, y2: py, class: "edge" + (x.guess ? " guess" : "") }));
+    gn.append(nodeEl(px, py, x.strong ? 9 : 6, x.name, (x.debt ? "debt " : "") + (x.doc ? "" : "nodoc"), () => (DATA.details[x.name] ? zoom(x.name) : (hintFor(x.name), render()))));
+  });
+  gn.append(nodeEl(cx, cy, 16, z.center, "center " + (z.debt ? "debt " : "") + (z.doc ? "" : "nodoc"), () => {}));
+  sec.append(svg);
+  if (HINT) sec.append(el("p", { class: "hint" }, HINT));
+  sec.append(el("h3", {}, "문서"));
+  sec.append(z.docs.length ? el("ul", {}, z.docs.map(r => el("li", { class: "sm" }, r))) : el("p", { class: "sm mute" }, "문서가 없습니다."));
+  sec.append(el("h3", {}, `이어진 것 (${n} / 전체 ${z.total})`));
+  sec.append(el("ul", {}, z.near.map(x => el("li", {}, `${x.strong ? "●" : "○"} ${x.name} ${x.kinds.join("")} · 세기 ${x.strength}` + (x.guess ? " (추정)" : ""), x.why.map(w => el("span", { class: "why" }, w))))));
+  sec.append(el("h3", {}, "복습 기록"));
+  sec.append(el("p", { class: "sm" + (rv.count ? "" : " mute") }, rv.count ? `${rv.at || ""} ${RESULT[rv.last] || "답 없음"}` + (rv.next ? ` · 다음 ${rv.next}` : "") : "아직 복습하지 않았습니다."));
+  return sec;
+}
+
+function zoom(name) { DATA.focus = name; HINT = ""; render(); window.scrollTo(0, 0); }
+function render(d) {
+  if (d !== undefined) { DATA = d; AREA = ""; HINT = ""; }
+  $app.textContent = "";
+  if (!DATA) { $app.append(el("div", { class: "empty" }, "지도 데이터가 없습니다. AI에게 「뇌 지도 보여 줘」라고 해 보세요.")); sizeChanged(); return; }
+  $app.append(DATA.focus && DATA.details[DATA.focus] ? drawConcept(DATA.focus) : drawMap());
+  if (HINT && !DATA.focus) $app.append(el("p", { class: "hint" }, HINT));
+  sizeChanged();
+}
+
+// ---- 데이터 받기: 파일에 넣은 것 → MCP Apps (채팅 화면). /api 는 부르지 않는다 ----
+let rpcId = 0, initId = null;
+function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (_) { /* 띄운 곳이 없다 */ } }
+function sizeChanged() {
+  if (window.parent === window) return;
+  post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } });
+}
+window.addEventListener("message", ev => {
+  if (ev.source !== window.parent) return; // 띄운 앱이 보낸 것만
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id != null && m.id === initId) {
+    post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+    const theme = m.result && m.result.hostContext && m.result.hostContext.theme;
+    if (theme === "dark" || theme === "light") document.documentElement.setAttribute("data-theme", theme);
+    return;
+  }
+  if (m.method === "ui/notifications/tool-result") {
+    const r = m.params || {};
+    const meta = r._meta || r.meta || {};
+    const sc = r.structuredContent || r.structured_content;
+    if ("brainware/map" in meta) render(meta["brainware/map"]);
+    else if (sc && "map" in sc) render(sc.map);
+  }
+});
+
+(function start() {
+  const raw = document.getElementById("map-data").textContent.trim();
+  let data = null;
+  try { data = JSON.parse(raw.replace("/*__MAP_DATA__*/", "")); } catch (_) { data = null; }
+  if (data) { render(data); return; }
+  if (window.parent !== window) {
+    initId = ++rpcId;
+    post({ jsonrpc: "2.0", id: initId, method: "ui/initialize",
+      params: { appInfo: { name: "brainware-map", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
+    return;
+  }
+  render(null);
+})();
+</script>
+</body>
+</html>

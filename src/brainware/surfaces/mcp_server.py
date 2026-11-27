@@ -334,8 +334,8 @@ def build_server(home: Path | None = None) -> MCPServer:
     install_log_filter()
     cfg: Config = start(home)
     apps = Apps()
-    html = (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-    apps.add_html_resource(MAP_URI, html, name="Brainware 지도")
+    html = (Path(__file__).parent / "web" / "map.html").read_text(encoding="utf-8")
+    apps.add_html_resource(MAP_URI, html, name="Brainware 뇌 지도")
 
     @apps.tool(
         resource_uri=MAP_URI,
