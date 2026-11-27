@@ -294,29 +294,26 @@ def build_server(home: Path | None = None) -> MCPServer:
         name="today",
         title="오늘 상황판",
         description=(
-            "상황판: 지금 프로젝트 · 따라가고 있나(🤝 나란히 · 🐢 뒤처짐 · 🛑 멈추고 복습) · "
-            "오늘 할 것 최대 3개 · 언제까지(마감과 이유) · 앞으로 막힐 곳. "
-            "사용자가 미루고 싶다고 하면 defer_concept와 defer_why(이유 한 줄)를 함께 준다 "
-            "(defer_until은 YYYY-MM-DD, 기본 내일). 미뤄도 판정은 그대로다. "
-            "💡 연결 제안(L-xxxxxx)은 사용자가 승인하면 link_yes, 거절하면 link_no에 "
-            "그 번호를 준다 — 사용자의 말 없이 승인하지 않는다. "
-            "사용자가 어떤 개념을 이미 안다고 하면 known_concept(되돌리려면 unknown_concept). "
-            "organize=[{concept, title, group, aliases}]는 개념에 쉬운 제목 · 묶음(주제 3~5개) · "
-            "노트에서 쓸 법한 다른 이름을 붙인다 (이미 뽑힌 개념에만, 원천은 그대로)."
+            "상황판: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
+            "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
+            "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 거절 · 되돌리기 · "
+            "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
     )
     async def today_tool(
-        defer_concept: str = "",
-        defer_why: str = "",
-        defer_until: str = "",
-        link_yes: str = "",
-        link_no: str = "",
-        known_concept: str = "",
-        unknown_concept: str = "",
+        defer: str = "",
+        why: str = "",
+        until: str = "",
+        link: str = "",
+        known: str = "",
+        yes: bool = True,
         organize: list[dict[str, Any]] | None = None,
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         note = ""
+        defer_concept, defer_why, defer_until = defer, why, until
+        link_yes, link_no = (link, "") if yes else ("", link)
+        known_concept, unknown_concept = (known, "") if yes else ("", known)
         if link_yes.strip() and ctx is not None and can_ask(ctx):  # 사람이 창에서 예를 눌러야 승인
             found = next((x for x in board.suggestions(cfg.home, load_graph(cfg.home))
                           if x.id == link_yes.strip()), None)  # fmt: skip
@@ -337,29 +334,29 @@ def build_server(home: Path | None = None) -> MCPServer:
                     note += f"사용자가 연결을 승인하지 않았다: {found.id}\n\n"
                     link_yes = ""
         if defer_concept.strip() and not defer_why.strip() and ctx is not None and can_ask(ctx):
-            opened, why = await elicit(
+            opened, form = await elicit(
                 ctx, f"⏸ 「{defer_concept.strip()}」을 미룰까요? 이유를 한 줄로", DeferForm
             )
-            if why is not None:
-                defer_why, defer_until = why.why, why.until.strip() or defer_until
+            if form is not None:
+                defer_why, defer_until = form.why, form.until.strip() or defer_until
             elif opened:
                 note += "사용자가 미루지 않았다\n\n"
                 defer_concept = ""
-        for sid, yes in ((link_yes, True), (link_no, False)):
+        for sid, ok in ((link_yes, True), (link_no, False)):
             if sid.strip():
                 try:
-                    x = board.decide(cfg.home, sid, yes, who=_client(ctx),
+                    x = board.decide(cfg.home, sid, ok, who=_client(ctx),
                                      knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                    done = "👍 연결 승인" if yes else "✋ 연결 거절"
+                    done = "👍 연결 승인" if ok else "✋ 연결 거절"
                     note += f"{done}: {x.debt_name} ↔ 노트 「{x.doc_title}」\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
-        for name, yes in ((known_concept, True), (unknown_concept, False)):
+        for name, ok in ((known_concept, True), (unknown_concept, False)):
             if name.strip():
                 try:
-                    got = board.set_known(cfg.home, name.strip(), yes, who=_client(ctx),
+                    got = board.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
                                           knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                    note += f"{'🙆 이미 아는 것으로' if yes else '↩ 다시 배울 것으로'}: {got}\n\n"
+                    note += f"{'🙆 이미 아는 것으로' if ok else '↩ 다시 배울 것으로'}: {got}\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
         if organize:
@@ -370,14 +367,14 @@ def build_server(home: Path | None = None) -> MCPServer:
             )
         if defer_concept.strip():
             try:
-                until = (
+                day = (
                     date.fromisoformat(defer_until)
                     if defer_until
                     else date.today() + timedelta(days=1)
                 )
-                board.defer(cfg.home, defer_concept.strip(), defer_why, until, who=_client(ctx),
+                board.defer(cfg.home, defer_concept.strip(), defer_why, day, who=_client(ctx),
                             knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                note += f"⏸ 미룸 기록: {defer_concept.strip()} — {defer_why.strip()} (~{until})\n\n"
+                note += f"⏸ 미룸 기록: {defer_concept.strip()} — {defer_why.strip()} (~{day})\n\n"
             except ValueError as e:
                 note += f"미룸을 기록하지 못했다: {e}\n\n"
         if n := len(review.pending(cfg.home)):
@@ -556,9 +553,9 @@ def build_server(home: Path | None = None) -> MCPServer:
         name="defer", title="미루기", description="미룸(이유): 판정은 그대로, 오늘에서만 뺀다"
     )
     def defer_prompt(concept: str, why: str, until: str = "") -> str:
-        when = f", defer_until={until}" if until.strip() else ""
+        when = f", until={until}" if until.strip() else ""
         return (
-            f"Brainware의 today를 defer_concept={concept}, defer_why={why}{when}로 불러 "
+            f"Brainware의 today를 defer={concept}, why={why}{when}로 불러 "
             "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
         )
 

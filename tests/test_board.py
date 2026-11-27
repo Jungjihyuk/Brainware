@@ -164,9 +164,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
 
 def test_mcp_defer(home: Path) -> None:
     async def body(c: Any) -> Any:
-        return await c.call_tool(
-            "today", {"defer_concept": "Checkpoint", "defer_why": "오늘은 회의"}
-        )
+        return await c.call_tool("today", {"defer": "Checkpoint", "why": "오늘은 회의"})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)

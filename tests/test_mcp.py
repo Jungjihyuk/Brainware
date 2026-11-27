@@ -67,6 +67,18 @@ def test_five_tools_or_fewer(home: Path) -> None:
     assert len(names) <= 6
 
 
+def test_today_args_are_grouped(home: Path) -> None:
+    """W-004 AC-8: today의 짝 인자를 묶어 8개보다 적다."""
+
+    async def body(c: Any) -> dict[str, Any]:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+        return dict(tools["today"].input_schema["properties"])
+
+    props = run(home, body)
+    assert set(props) == {"defer", "why", "until", "link", "known", "yes", "organize"}
+    assert len(props) < 8
+
+
 def test_map_has_ui_but_text_is_enough(home: Path) -> None:
     async def body(c: Any) -> tuple[Any, Any, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
