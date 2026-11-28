@@ -228,6 +228,59 @@ def _cmd_known(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_make(args: argparse.Namespace) -> int:
+    """10분 만들기 (W-002): 열린 과제 보기 · 재료와 부탁 문장 · 끝냄(--done) · 기록(--log)."""
+    from brainware import make
+    from brainware.adapters import load_graph, material
+    from brainware.graph.show import find
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    if args.log:
+        rows = make.made(cfg.home)
+        if not rows:
+            print("끝낸 만들기가 아직 없다")
+        for m in rows:
+            feel = f" · 「{m.feeling}」" if m.feeling else ""
+            print(redact(f"{m.on}  🛠 {m.concept} · {m.link}{feel}  ({m.surface} · {m.id})"))
+        return 0
+    if args.done:
+        try:
+            d = make.finish(cfg.home, args.done, args.link or "", args.note or "",
+                            surface="terminal", knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+        except make.MakeError as e:
+            print(e)
+            return 4
+        print(redact(f"🛠 만듦 기록: {d['concept']} · 결과 {d['link']} · AI 없이 (본인 표시)"))
+        return 0
+    name = " ".join(args.concept)
+    if not name.strip():
+        print("개념 이름을 주세요: brainware make <개념>  (끝내기 --done m-… --link …, 기록 --log)")
+        return 2
+    graph = load_graph(cfg.home)
+    c, cands = find(graph, name)
+    if c is None:
+        hint = (" 비슷한 개념: " + ", ".join(x.names[0] for x in cands)) if cands else ""
+        print(f"「{name}」 개념이 없다.{hint}")
+        return 4
+    found = make.open_task(cfg.home, c.names[0])
+    if found is not None:
+        print(redact(make.task_text(found)))
+        print(f'다 만들면: brainware make --done {found["id"]} --link <결과> --note "소감"')
+        return 0
+    sections = material.read(cfg.home, graph, c)
+    print(f"🛠 「{c.names[0]}」 10분 만들기 — 아직 고정된 과제가 없다")
+    for sec in sections:
+        print(redact(f"\n📄 {sec.doc} › {sec.heading}\n{sec.text}"))
+    if not sections:
+        print("(노트 · 이어 둔 노트 · 프로젝트 노트 초안이 없다)")
+    print(
+        "\nAI에게 붙여 넣을 부탁:\n"
+        f"  Brainware의 start_question을 concept=「{c.names[0]}」, make=true로 불러 "
+        "AI 없이 10분 안에 끝나는 과제 하나와 다 됨 기준을 만들어 고정해 줘."
+    )
+    return 0
+
+
 def _cmd_review(args: argparse.Namespace) -> int:
     from brainware import review
     from brainware.adapters import load_graph, material
@@ -385,6 +438,7 @@ def _print_notes_log(home: Path) -> None:
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
+    from brainware import make
     from brainware.adapters import load_graph, read_project, registered_projects
     from brainware.graph.project import classify, render
     from brainware.review import signals_reviews
@@ -401,7 +455,7 @@ def _cmd_project(args: argparse.Namespace) -> int:
             print(f"LanternSpec 프로젝트가 아니다 (lantern.yaml 없음): {root}")
             return 4
         proj = read_project(root)
-        print(render(proj, classify(proj, graph, reviews)))
+        print(render(proj, classify(proj, graph, reviews, make.made_on(cfg.home))))
     return 0
 
 
@@ -471,6 +525,13 @@ def main(argv: list[str] | None = None) -> int:
     p_known.add_argument("--undo", action="store_true", help="되돌린다")
     p_known.set_defaults(func=_cmd_known)
 
+    p_make = sub.add_parser("make", help="10분 만들기: 과제 보기 · 끝내기(--done) · 기록(--log)")
+    p_make.add_argument("concept", nargs="*", help="개념 이름")
+    p_make.add_argument("--done", metavar="ID", help="끝낼 과제 번호 (m-…)")
+    p_make.add_argument("--link", help="결과 링크 (파일 경로 · 저장소 주소)")
+    p_make.add_argument("--note", help="한 줄 소감")
+    p_make.add_argument("--log", action="store_true", help="끝낸 만들기 기록")
+    p_make.set_defaults(func=_cmd_make)
     p_review = sub.add_parser("review", help="복습: 질문 고정 → 답 → 힌트 → 판정 → 간격")
     p_review.add_argument("concept", nargs="+")
     p_review.add_argument("--answer", help="답 (주면 묻지 않는다)")

@@ -65,9 +65,22 @@ def test_classify_groups(proj_root: Path) -> None:
     assert (views["D-002"].group, views["D-002"].stage) == ("모르는 것", "🌱 물음")
     assert not views["D-002"].ai_only
     assert (views["D-003"].group, views["D-003"].stage) == ("자라는 중", "📝 앎")  # 카드 설명
-    assert (views["D-004"].group, views["D-004"].stage) == ("자라는 중", "🛠 만듦")
+    # W-002 AC-10: 카드가 "연습 중"이어도 만든 기록이 없으면 🛠가 아니다
+    assert views["D-004"].stage != "🛠 만듦" and "카드는 연습 중" in views["D-004"].why
     assert (views["D-005"].group, views["D-005"].stage) == ("자라는 중", "📝 앎")  # 노트
     assert views["D-005"].note == "Prompt Template"
+
+
+def test_made_record_is_made_stage(proj_root: Path) -> None:
+    """W-002 AC-11: 만듦 기록이 있으면 🛠 만듦 · 자라는 중, 이유에 만든 날짜."""
+    from brainware.graph.concepts import concept_key
+
+    proj = read_project(proj_root)
+    card = next(d for d in proj.debts if d.id == "D-004")
+    made = {concept_key(card.name): date(2026, 11, 27)}
+    views = {v.card.id: v for v in classify(proj, vault_graph(), [], made)}
+    assert (views["D-004"].group, views["D-004"].stage) == ("자라는 중", "🛠 만듦")
+    assert "2026-11-27에 만들었다" in views["D-004"].why
 
 
 def test_remembered_from_review(proj_root: Path) -> None:
@@ -124,7 +137,7 @@ def test_signals_feed_gaps(proj_root: Path) -> None:
 def test_render_text(proj_root: Path) -> None:
     proj = read_project(proj_root)
     out = render(proj, classify(proj, vault_graph(), []))
-    assert "아는 것 1" in out and "자라는 중 3" in out and "모르는 것 1" in out
+    assert "아는 것 1" in out and "자라는 중 2" in out and "모르는 것 2" in out
     assert "[x] W-001-T01 상태 스키마 정하기 — AI만 (claude-opus-5-5)" in out
     assert "[x] W-002-T03 리듀서 — 함께 (지혁, claude-opus-5-5)" in out
     assert "[ ] W-001-T03 재개 흐름 — 기록 없음 (-)" in out

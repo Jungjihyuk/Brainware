@@ -294,9 +294,10 @@ def board(
     suggestions: list[Suggestion] | None = None,
     known: set[str] | None = None,
     labels: dict[str, tp.Label] | None = None,
+    made: dict[str, date] | None = None,
 ) -> Board:
     """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸."""
-    views = classify(project, graph, reviews)
+    views = classify(project, graph, reviews, made)
     dls = deadlines(project, views, reviews, today)
     active = {k: d for k, d in (defers or {}).items() if d.until >= today}
     for d in project.debts:  # 별칭으로 미뤄도 그 막힌 것의 모든 이름에 미룸이 닿는다

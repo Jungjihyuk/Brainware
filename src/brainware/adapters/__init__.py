@@ -83,5 +83,7 @@ def load_events(home: Path, graph: Graph) -> list[Event]:
                 near |= set(ev.noted_docs(graph, m.ref))
     docs = [d for r, d in graph.docs.items() if r in near or d.title in titles]
     out += obsidian.born_events(home, [d for d in docs if d.source == obsidian.SOURCE])
-    out += ev.from_reviews(read_log(home)) + ev.from_own(home)
+    from brainware import make
+
+    out += ev.from_reviews(read_log(home)) + ev.from_makes(make.read_log(home)) + ev.from_own(home)
     return out + ev.derive(out, graph)

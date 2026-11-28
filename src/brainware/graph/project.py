@@ -67,7 +67,14 @@ def remembered_on(debt: Debt, reviews: list[Review], until: date | None = None) 
     return start
 
 
-def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[ConceptView]:
+def classify(
+    project: Project,
+    graph: Graph,
+    reviews: list[Review],
+    made: dict[str, date] | None = None,
+) -> list[ConceptView]:
+    """막힌 것마다 단계 · 묶음 · 이유. `made`는 개념 열쇠 → 처음 10분 만들기를 끝낸 날 (W-002)."""
+    made = made or {}
     note_of: dict[str, str] = {}
     for c in graph.concepts.values():
         if c.has_doc:  # 지식 문서가 있는 개념만 노트다 (부채 자신은 아니다)
@@ -104,8 +111,8 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
         elif rev and remembered_on(card, reviews) is not None:
             stage, group = "🔁 기억함", "아는 것"
             why = f"{rev.on.isoformat()} 복습을 힌트 없이 맞혔다"
-        elif card.status == "practicing":
-            stage, group, why = "🛠 만듦", "자라는 중", f"부채 카드 {card.id}가 연습 중"
+        elif (on := next((made[k] for k in keys if k in made), None)) is not None:
+            stage, group, why = "🛠 만듦", "자라는 중", f"{on.isoformat()}에 만들었다 (10분 만들기)"
         elif note or card.explained:
             stage, group = "📝 앎", "자라는 중"
             why = (
@@ -118,6 +125,8 @@ def classify(project: Project, graph: Graph, reviews: list[Review]) -> list[Conc
         else:
             stage, group = "🌱 물음", "모르는 것"
             why = f"부채 카드 {card.id}에서 {card.ask_count}번 물었고 노트 · 설명이 없다"
+        if card.status == "practicing" and stage not in ("🛠 만듦", "🚀 씀", "🔁 기억함"):
+            why += " · 카드는 연습 중 (만든 기록은 아직 없음)"
         out.append(ConceptView(card, stage, group, why, tasks, ai_only, note))
     return out
 
