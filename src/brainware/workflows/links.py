@@ -5,7 +5,8 @@
 - 승인은 되돌릴 수 있다 (`undo`) — AI가 잘못 승인해도 사람이 되돌린다.
 - 사람이 승인하면 `~/.brainware/links.jsonl`에만 적는다. 카드 · 볼트 · 프로젝트는 그대로 (R1).
   그래프는 승인한 연결을 🔗 근거로 읽는다. 거절하면 같은 제안을 다시 내지 않는다.
-- 제안 · 승인 · 거절은 사건(💡 · 👍)으로도 남아 지나온 길에 보인다.
+- 승인 · 거절 · 되돌림은 이 기록에만 적는다. 지나온 길의 👍 사건은 `status.events`가 이 파일을
+  읽어 만든다 (한 사실은 한 곳에, W-007).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from brainware import store
-from brainware.core.model import APPROVED, Doc, Draft, Event
+from brainware.core.model import Doc, Draft
 from brainware.core.text import concept_key, nfc
 from brainware.graph.edges import Graph
 
@@ -125,16 +126,16 @@ def decide(
     knowledge_roots: tuple[Path, ...] = (),
 ) -> None:
     """승인 · 거절을 남긴다 (Brainware 기록에만). 지나온 길에 👍 승인 · 거절이 보인다."""
-    from brainware.status import events
-
     now = datetime.now()
     row = {"kind": YES if yes else NO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),
            "at": now.isoformat(timespec="seconds"), "who": who, "why": s.why}  # fmt: skip
     store.append_record(home, LOG_REL, row, knowledge_roots)
-    what = f"노트 「{s.doc_title}」 " + ("연결 승인" if yes else "연결 거절")
-    ev = Event(now, APPROVED, who, what, dst=s.doc_ref, why=s.why,
-               refs=[s.debt_ref, s.doc_ref])  # fmt: skip
-    events.record(home, ev, knowledge_roots)
+
+
+def doc_title(graph: Graph, doc_ref: str) -> str:
+    """문서 제목: 그래프에 있으면 그 제목, 없으면 파일 이름."""
+    doc = graph.docs.get(doc_ref)
+    return doc.title if doc else doc_ref.rsplit("/", 1)[-1].removesuffix(".md")
 
 
 def decided_links(home: Path, graph: Graph) -> list[tuple[Suggestion, str]]:
@@ -142,8 +143,7 @@ def decided_links(home: Path, graph: Graph) -> list[tuple[Suggestion, str]]:
     out: list[tuple[Suggestion, str]] = []
     for (debt_ref, doc_ref), kind in sorted(decisions(home).items()):
         d = graph.debts.get(debt_ref)
-        doc = graph.docs.get(doc_ref)
-        title = doc.title if doc else doc_ref.rsplit("/", 1)[-1].removesuffix(".md")
+        title = doc_title(graph, doc_ref)
         s = Suggestion(suggestion_id(debt_ref, doc_ref), debt_ref, d.name if d else debt_ref,
                        d.id if d else "", doc_ref, title, "")  # fmt: skip
         out.append((s, kind))
@@ -154,12 +154,7 @@ def undo(
     home: Path, s: Suggestion, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> None:
     """정한 것을 되돌린다 (승인한 연결이 풀리고, 다시 제안될 수 있다)."""
-    from brainware.status import events
-
     now = datetime.now()
     row = {"kind": UNDO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),
            "at": now.isoformat(timespec="seconds"), "who": who}  # fmt: skip
     store.append_record(home, LOG_REL, row, knowledge_roots)
-    ev = Event(now, APPROVED, who, f"노트 「{s.doc_title}」 연결 되돌림", dst=s.doc_ref,
-               refs=[s.debt_ref, s.doc_ref])  # fmt: skip
-    events.record(home, ev, knowledge_roots)

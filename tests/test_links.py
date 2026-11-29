@@ -225,3 +225,80 @@ def test_nfd_file_name_is_matched(world: tuple[Path, Path, Path]) -> None:
     v = next(v for v in classify(next(iter(load_projects(home))), g, []) if v.card.id == "D-002")
     assert v.stage == "📝 앎"
     assert board.suggestions(home, g) == []
+
+
+def _thumbs(home: Path) -> list[tuple[str, str, str, str, list[str]]]:
+    """지나온 길의 👍 사건: (글, 이유, 누가, 받는 문서, 닿는 것)."""
+    from brainware.core.model import APPROVED
+    from brainware.status import events
+
+    g = load_graph(home)
+    return [(e.what, e.why, e.who, e.dst, e.refs) for e in events.load(home, g)
+            if e.kind == APPROVED]  # fmt: skip
+
+
+def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None:
+    """W-007 AC-2: 승인 · 되돌림 · 거절의 👍 사건 글이 바꾸기 전과 같다 (기록 방식과 상관없이)."""
+    from datetime import datetime, timedelta
+
+    from brainware.core.model import APPROVED
+    from brainware.status import events
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    before = datetime.now() - timedelta(seconds=1)
+    s = board.suggestions(home, load_graph(home))[0]
+    board.decide(home, s.id, True, who="mcp")
+    board.undo(home, s.id)
+    board.decide(home, s.id, False)
+    doc = "2. Study/AI/구조화된 출력 정리.md"
+    refs = [s.debt_ref, doc]
+    assert _thumbs(home) == [
+        ("노트 「구조화된 출력 정리」 연결 승인", s.why, "mcp", doc, refs),
+        ("노트 「구조화된 출력 정리」 연결 되돌림", "", "사람", doc, refs),
+        ("노트 「구조화된 출력 정리」 연결 거절", s.why, "사람", doc, refs),
+    ]
+    g = load_graph(home)
+    got = [e for e in events.load(home, g) if e.kind == APPROVED]
+    assert all(e.exact and before <= e.at <= datetime.now() for e in got)
+    assert "👍 승인  노트 「구조화된 출력 정리」 연결 승인  (초안과 내용이 같다" in events.render(
+        got
+    )
+
+
+def test_decisions_live_only_in_links_log(world: tuple[Path, Path, Path]) -> None:
+    """W-007 AC-1: 승인 · 되돌림 · 거절은 links.jsonl에만, events.jsonl에는 아무것도 없다."""
+    from brainware import store
+    from brainware.status import events
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    s = board.suggestions(home, load_graph(home))[0]
+    board.decide(home, s.id, True)
+    board.undo(home, s.id)
+    board.decide(home, s.id, False)
+    kinds = [r["kind"] for r in store.read_lines(links.log_path(home))]
+    assert kinds == [links.YES, links.UNDO, links.NO]
+    assert store.read_lines(events.log_path(home)) == []
+
+
+def test_old_thumb_rows_are_not_doubled(world: tuple[Path, Path, Path]) -> None:
+    """W-007 AC-3: 예전 버전이 events.jsonl에 남긴 👍 줄이 있어도 지나온 길에는 한 번만."""
+    from datetime import datetime
+
+    from brainware.core.model import APPROVED, Event
+    from brainware.status import events
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    s = board.suggestions(home, load_graph(home))[0]
+    board.decide(home, s.id, True)
+    old = Event(datetime.now(), APPROVED, "사람", f"노트 「{s.doc_title}」 연결 승인",
+                dst=s.doc_ref, why=s.why, refs=[s.debt_ref, s.doc_ref])  # fmt: skip
+    events.record(home, old)  # 예전 버전이 하던 대로
+    board.defer(home, "Checkpoint", "이번 주는 바쁨", datetime.now().date())
+    assert [t[0] for t in _thumbs(home)] == [f"노트 「{s.doc_title}」 연결 승인"]
+    assert [e.kind for e in events.from_own(home)] == ["미룸"]  # 다른 사건은 그대로
