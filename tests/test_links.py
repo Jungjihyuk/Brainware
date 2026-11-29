@@ -159,7 +159,7 @@ def test_mcp_link_yes(world: tuple[Path, Path, Path]) -> None:
 
     async def go() -> str:
         async with Client(build_server(home)) as c:
-            res = await c.call_tool("today", {"link": sid})
+            res = await c.call_tool("checkpoint", {"link": sid})
             return "\n".join(getattr(x, "text", "") for x in res.content)
 
     text = asyncio.run(go())
@@ -182,7 +182,7 @@ def test_mcp_link_no(world: tuple[Path, Path, Path]) -> None:
 
     async def go() -> str:
         async with Client(build_server(home)) as c:
-            res = await c.call_tool("today", {"link": sid, "yes": False})
+            res = await c.call_tool("checkpoint", {"link": sid, "yes": False})
             return "\n".join(getattr(x, "text", "") for x in res.content)
 
     assert "✋ 연결 거절" in asyncio.run(go())

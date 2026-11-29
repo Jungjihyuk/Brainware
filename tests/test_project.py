@@ -160,7 +160,7 @@ def test_cli_project_and_registered(
     (home / "config.toml").write_text(f'[projects]\npaths = ["{proj_root}"]\n', encoding="utf-8")
     assert registered_projects(home) == [proj_root]
     assert main(["--home", str(home), "project"]) == 0
-    assert main(["--home", str(home), "today"]) == 0
+    assert main(["--home", str(home), "checkpoint"]) == 0
     out = capsys.readouterr().out
     assert "🌱 물었지만 노트 없음" in out
     assert main(["--home", str(home), "project", str(tmp_path)]) == 4  # lantern.yaml 없음

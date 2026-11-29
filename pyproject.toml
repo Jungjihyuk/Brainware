@@ -1,6 +1,6 @@
 [project]
 name = "brainware"
-version = "0.0.1"
+version = "0.1.0"
 description = "Second Brain 문서를 읽기만 하며 뇌 지도로 잇고 복습하게 하는 도구"
 requires-python = ">=3.12"
 dependencies = [

@@ -140,15 +140,15 @@ def test_full_round_leaves_vault_unchanged(home: Path, tmp_path: Path) -> None:
 
     async def go() -> str:
         async with Client(build_server(home)) as c:
-            await c.call_tool("start_question", {"concept": "Checkpoint", "make": True})
+            await c.call_tool("review", {"concept": "Checkpoint", "make": True})
             fixed = await c.call_tool(
-                "start_question",
+                "review",
                 {"concept": "Checkpoint", "make": True, "question": "과제", "rubric": ["기준"]},
             )
             mid = next(
                 w for w in getattr(fixed.content[0], "text", "").split() if w.startswith("m-")
             )
-            done = await c.call_tool("record_answer", {"id": mid, "answer": "~/x.py"})
+            done = await c.call_tool("grade", {"id": mid, "answer": "~/x.py"})
             return getattr(done.content[0], "text", "")
 
     assert "🛠 만듦 기록" in asyncio.run(go())

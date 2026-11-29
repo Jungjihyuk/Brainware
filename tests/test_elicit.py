@@ -75,7 +75,7 @@ Q: dict[str, Any] = {
 
 def test_material_first_then_nothing_recorded(home: Path) -> None:
     """질문 없이 부르면 AI에게 노트의 절을 주고 기록은 남기지 않는다. 창도 띄우지 않는다."""
-    res, asked = _run(home, [], lambda c: c.call_tool("start_question", {"concept": "Checkpoint"}))
+    res, asked = _run(home, [], lambda c: c.call_tool("review", {"concept": "Checkpoint"}))
     assert asked == [] and review.history(home) == []
     assert "thread_id로 이어 쓴다" in _text(res) and "AI 회사로" in _text(res)
 
@@ -85,51 +85,49 @@ def test_answer_in_dialog_then_ai_grades(home: Path) -> None:
         {"answer": "  ", "dont_know": False},  # 빈 답은 다시 묻는다
         {"answer": "thread_id로 이어 쓴다", "dont_know": False},
     ]
-    res, asked = _run(home, answers, lambda c: c.call_tool("start_question", Q))
+    res, asked = _run(home, answers, lambda c: c.call_tool("review", Q))
     text = _text(res)
     assert asked[0].startswith("🎯 Checkpoint") and "SqliteSaver" not in asked[0]  # 기준 숨김
     assert "답이 비어 있습니다" in asked[1]
-    assert "사용자의 답" in text and "SqliteSaver는 파일에" in text and "record_answer(" in text
+    assert "사용자의 답" in text and "SqliteSaver는 파일에" in text and "grade(" in text
     v = review.history(home, "Checkpoint")[-1]
     assert v.verdict is None  # 판정은 AI가 record_answer로 따로 남긴다
 
 
 def test_dont_know_is_recorded_once(home: Path) -> None:
-    res, _ = _run(
-        home, [{"answer": "", "dont_know": True}], lambda c: c.call_tool("start_question", Q)
-    )
+    res, _ = _run(home, [{"answer": "", "dont_know": True}], lambda c: c.call_tool("review", Q))
     assert "모르겠어요 → 틀림으로 기록됨" in _text(res) and "정답에 들어갈 것" in _text(res)
     v = review.history(home, "Checkpoint")[-1]
     assert v.verdict is not None and v.verdict["result"] == "wrong" and not v.pending
 
 
 def test_review_dialog_closed_leaves_no_verdict(home: Path) -> None:
-    res, _ = _run(home, [None], lambda c: c.call_tool("start_question", Q))
+    res, _ = _run(home, [None], lambda c: c.call_tool("review", Q))
     assert "복습 창을 닫았다" in _text(res)
     assert review.history(home, "Checkpoint")[-1].verdict is None
 
 
 def test_no_back_channel_falls_back_to_chat(home: Path) -> None:
     """앱이 창을 띄울 수 있다고 해 놓고 길이 없으면 오류 대신 대화로 이어 간다."""
-    res, asked = _run(home, [], lambda c: c.call_tool("start_question", Q), mode="auto")
+    res, asked = _run(home, [], lambda c: c.call_tool("review", Q), mode="auto")
     assert asked == [] and "질문 고정 · id q-" in _text(res)
     res, asked = _run(
         home, [],
-        lambda c: c.call_tool("today", {"defer": "Checkpoint"}), mode="auto",
+        lambda c: c.call_tool("checkpoint", {"defer": "Checkpoint"}), mode="auto",
     )  # fmt: skip
     assert asked == [] and "미룸을 기록하지 못했다" in _text(res)
 
 
 def test_empty_answers_stop_asking(home: Path) -> None:
     empty: list[dict[str, Any] | None] = [{"answer": "", "dont_know": False}] * 9
-    res, asked = _run(home, empty, lambda c: c.call_tool("start_question", Q))
+    res, asked = _run(home, empty, lambda c: c.call_tool("review", Q))
     assert len(asked) == 3 and "빈 답만 왔다" in _text(res)
     assert review.history(home, "Checkpoint")[-1].verdict is None
 
 
 def test_answer_wins_over_dont_know(home: Path) -> None:
     res, _ = _run(
-        home, [{"answer": "내 답", "dont_know": True}], lambda c: c.call_tool("start_question", Q)
+        home, [{"answer": "내 답", "dont_know": True}], lambda c: c.call_tool("review", Q)
     )
     assert "사용자의 답" in _text(res) and "내 답" in _text(res)
 
@@ -146,7 +144,7 @@ def test_broken_dialog_falls_back_with_id(home: Path, bad: str) -> None:
 
     async def go() -> Any:
         async with Client(build_server(home), elicitation_callback=on_elicit, mode="legacy") as c:
-            return await c.call_tool("start_question", Q)
+            return await c.call_tool("review", Q)
 
     assert "질문 고정 · id q-" in _text(asyncio.run(go()))
 
@@ -157,7 +155,7 @@ def test_dialog_text_is_masked(home: Path) -> None:
     token = "ntn_FAKE_DIALOG_0123456789"
     Secret(token)
     q = {**Q, "question": f"이것은? {token}"}
-    _, asked = _run(home, [None], lambda c: c.call_tool("start_question", q))
+    _, asked = _run(home, [None], lambda c: c.call_tool("review", q))
     assert token not in asked[0]
 
 
@@ -166,21 +164,21 @@ def test_link_is_not_approved_without_dialog(world: tuple[Path, Path, Path]) -> 
     _move_renamed(vault, proj)
     _index(home)
     sid = board.suggestions(home, load_graph(home))[0].id
-    res, _ = _run(home, [], lambda c: c.call_tool("today", {"link": sid}), mode="auto")
+    res, _ = _run(home, [], lambda c: c.call_tool("checkpoint", {"link": sid}), mode="auto")
     assert links.approved(home) == {} and "brainware link --yes" in _text(res)
 
 
 def test_pending_reviews_come_with_answer_and_note(home: Path) -> None:
     q = review.start_question(home, "Checkpoint", "무엇인가?", ["상태 저장"])
     review.record_answer(home, q["id"], "상태를 저장", "correct", judged_by="self", surface="tui")
-    res, _ = _run(home, [], lambda c: c.call_tool("record_answer", {}))
+    res, _ = _run(home, [], lambda c: c.call_tool("grade", {}))
     text = _text(res)
     assert q["id"] in text and "답: 상태를 저장" in text and "thread_id로 이어 쓴다" in text
-    res, _ = _run(home, [], lambda c: c.call_tool("today", {}))
+    res, _ = _run(home, [], lambda c: c.call_tool("checkpoint", {}))
     assert "AI 채점 대기 1개" in _text(res)
     grade = {"id": q["id"], "result": "partial", "note": "thread_id 빠짐"}
-    _run(home, [], lambda c: c.call_tool("record_answer", grade))
-    res, _ = _run(home, [], lambda c: c.call_tool("record_answer", {}))
+    _run(home, [], lambda c: c.call_tool("grade", grade))
+    res, _ = _run(home, [], lambda c: c.call_tool("grade", {}))
     assert "채점 대기인 복습이 없다" in _text(res)
 
 
@@ -190,11 +188,11 @@ def test_link_needs_human_yes(world: tuple[Path, Path, Path]) -> None:  # noqa: 
     _index(home)
     sid = board.suggestions(home, load_graph(home))[0].id
     # 사람이 아니요 → 승인되지 않는다 (AI가 link를 불러도)
-    res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("today", {"link": sid}))
+    res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("checkpoint", {"link": sid}))
     assert asked[0].startswith("💡 연결할까요?") and "사용자가 연결을 승인하지 않았다" in _text(res)
     assert links.approved(home) == {}
     # 사람이 예 → 승인
-    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("today", {"link": sid}))
+    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("checkpoint", {"link": sid}))
     assert "👍 연결 승인" in _text(res) and links.approved(home)
 
 
@@ -202,7 +200,7 @@ def test_defer_reason_from_dialog(home: Path) -> None:
     res, asked = _run(
         home,
         [{"why": "이번 주는 구현 먼저", "until": ""}],
-        lambda c: c.call_tool("today", {"defer": "Checkpoint"}),
+        lambda c: c.call_tool("checkpoint", {"defer": "Checkpoint"}),
     )
     assert asked[0].startswith("⏸ 「Checkpoint」을 미룰까요?")
     assert "⏸ 미룸 기록: Checkpoint — 이번 주는 구현 먼저" in _text(res)

@@ -2,7 +2,7 @@
 
 | 그림 | 어디서 |
 |---|---|
-| 글 | `brainware today` · MCP `today`의 글 결과 |
+| 글 | `brainware checkpoint` · MCP `checkpoint`의 글 결과 |
 | 파일 | `~/.brainware/board.html` — 돌 때마다 다시 쓴다. 서버 없이 브라우저 · ADE 탭에서 |
 | 채팅 화면 | MCP Apps (`ui://brainware/board.html`) — 같은 HTML이 도구 결과를 그린다 |
 
