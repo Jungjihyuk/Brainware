@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from brainware import review
-from brainware.surfaces.cli import main
+from brainware.interfaces.cli import main
+from brainware.workflows import review
 
 N_PROC = 6
 PER_PROC = 25

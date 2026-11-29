@@ -20,14 +20,15 @@ from typing import Any
 
 import pytest
 
-from brainware import index, pace
+from brainware import index
 from brainware.config import VaultConfig
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import build_graph
+from brainware.interfaces import board
+from brainware.interfaces.cli import main
+from brainware.interfaces.mcp_server import BOARD_URI, TOOL_NAMES, build_server
 from brainware.secret import Secret
-from brainware.surfaces import board
-from brainware.surfaces.cli import main
-from brainware.surfaces.mcp_server import BOARD_URI, TOOL_NAMES, build_server
+from brainware.status import pace
 from fake_lantern import make_project
 from leak import find_leaks
 from test_adapters import PLAIN_NOTES, PLAIN_TODO, plain_adapter
@@ -209,7 +210,7 @@ def test_apps_host_gets_structured_and_no_repeat(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """MCP Apps를 협상한 앱: structuredContent도 주고, 그림을 다시 옮겨 적지 말라는 안내를 앞에."""
-    from brainware.surfaces import mcp_server
+    from brainware.interfaces import mcp_server
 
     def always(ctx: Any) -> bool:
         return True
@@ -273,8 +274,8 @@ def test_trail_text_is_redacted(home: Path, tmp_path: Path) -> None:
 
 
 def test_near_map_is_only_the_neighborhood(home: Path) -> None:
-    from brainware.adapters import load_graph
     from brainware.graph.show import NEAR_LIMIT, find, neighborhood
+    from brainware.interfaces.load import load_graph
 
     g = load_graph(home)
     c, _ = find(g, "Checkpoint")

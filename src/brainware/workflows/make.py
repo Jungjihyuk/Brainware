@@ -20,7 +20,7 @@ from typing import Any
 from brainware import store
 from brainware.core.model import local
 from brainware.graph.concepts import concept_key
-from brainware.review import fixed_hash
+from brainware.workflows.review import fixed_hash
 
 LOG_REL = "makes.jsonl"
 PREFIX = "m-"

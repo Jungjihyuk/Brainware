@@ -23,52 +23,42 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import asdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from brainware import store
-from brainware.core.model import Event, Project, local
+from brainware.adapters import lanternspec, obsidian, read_project, registered_projects
+from brainware.core.model import (
+    ASKED,
+    BORN,
+    DOC_BORN,
+    DRAFT_GONE,
+    DRAFTED,
+    FINISHED,
+    GRADE,
+    ICON,
+    KINDS,
+    LINKED,
+    MADE,
+    MOVED,
+    PLACED,
+    QUESTION,
+    STARTED,
+    VERDICT,
+    Event,
+    Project,
+    local,
+    on_day,
+)
 from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
+from brainware.workflows import make
+from brainware.workflows.review import read_log as review_log
 
 LOG_REL = "events.jsonl"
 _SLACK = timedelta(minutes=5)  # 초안과 노트의 시각 차이 허용 (커밋은 파일보다 늦게 찍힌다)
-
-BORN = "생김"
-ASKED = "물음"
-STARTED = "시작"
-FINISHED = "끝"
-DRAFTED = "초안"
-DRAFT_GONE = "초안 빠짐"
-DOC_BORN = "노트 생김"
-MOVED = "옮김"
-LINKED = "연결"
-QUESTION = "복습"
-VERDICT = "내 판정"
-GRADE = "AI 채점"
-SUGGESTED = "제안"
-APPROVED = "승인"
-DEFERRED = "미룸"
-KNOWN = "이미 앎"  # 사람이 이미 안다고 했다 (P18)
-UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
-MADE = "만듦"  # 10분 만들기를 끝냈다 (W-002)
-PLACED = (
-    "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
-)
-
-ICON = {
-    BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
-    DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
-    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩", MADE: "🛠",
-}  # fmt: skip
-KINDS = tuple(ICON)
-
-
-def on_day(d: date) -> datetime:
-    return datetime.combine(d, time())
-
 
 # --- 원천에서 다시 계산하는 사건 ------------------------------------------------
 
@@ -91,7 +81,7 @@ def from_project(p: Project) -> list[Event]:
 
 def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
     """복습 기록(질문 고정 · 내 판정 · AI 채점)을 사건으로."""
-    from brainware.review import RESULT_KO
+    from brainware.workflows.review import RESULT_KO
 
     out: list[Event] = []
     rows = list(rows)
@@ -325,3 +315,28 @@ def render(events: list[Event], limit: int = 30) -> str:
             f"  {stamp}  {ICON.get(e.kind, '·')} {e.kind}  {what}" + (f"  ({tail})" if tail else "")
         )
     return "\n".join(lines)
+
+
+# --- 모으기: 원천 · 기록에서 사건을 다시 모은다 (ADR-018, 전에는 adapters) ---
+
+
+def load(home: Path, graph: Graph) -> list[Event]:
+    """사건을 원천에서 다시 모은다: 할 일 · 막힌 것 · 물음 · 초안 · 노트가 생긴 때 · 복습 · 제안."""
+    out: list[Event] = []
+    for root in registered_projects(home):
+        if not root.is_dir():
+            continue
+        p = read_project(root)
+        out += from_project(p) + lanternspec.events(root, p)
+    # 노트가 생긴 때는 막힌 것과 닿은 노트 · 초안과 같은 제목의 노트만 본다 (전부 훑지 않는다)
+    titles = {e.what for e in out if e.kind == DRAFTED}
+    near: set[str] = set()
+    for c in graph.concepts.values():
+        if any(m.kind != "doc" for m in c.members):
+            near |= {m.ref for m in c.members}
+            for m in c.members:
+                near |= set(noted_docs(graph, m.ref))
+    docs = [d for r, d in graph.docs.items() if r in near or d.title in titles]
+    out += obsidian.born_events(home, [d for d in docs if d.source == obsidian.SOURCE])
+    out += from_reviews(review_log(home)) + from_makes(make.read_log(home)) + from_own(home)
+    return out + derive(out, graph)

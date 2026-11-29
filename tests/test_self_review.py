@@ -13,11 +13,12 @@ from typing import Any
 
 import pytest
 
-from brainware import index, review
+from brainware import index
 from brainware.config import VaultConfig
-from brainware.review import ReviewError, grade_pending, record_answer, start_question
-from brainware.surfaces.cli import main
-from brainware.surfaces.web.server import BrainwareServer
+from brainware.interfaces.cli import main
+from brainware.interfaces.web.server import BrainwareServer
+from brainware.workflows import review
+from brainware.workflows.review import ReviewError, grade_pending, record_answer, start_question
 
 KEY = "k" * 43
 D0 = date(2026, 11, 25)
@@ -80,7 +81,7 @@ def test_screen_review_is_self_and_pending(srv: BrainwareServer, home: Path) -> 
 
 
 def test_screen_shows_note_after_answer_and_dont_know(srv: BrainwareServer, home: Path) -> None:
-    from brainware.surfaces.web import server as web
+    from brainware.interfaces.web import server as web
 
     st, m = call(srv, "POST", "/api/review/material", {"concept": "Checkpoint"})
     assert st == 200 and [x["heading"] for x in m["sections"]] == [

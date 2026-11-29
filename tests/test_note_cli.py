@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from brainware import notes
-from brainware.surfaces import cli
+from brainware.interfaces import cli
+from brainware.workflows import notes
 
 NOTE = Path("2. Study") / "Brainware" / "Checkpointer.md"
 

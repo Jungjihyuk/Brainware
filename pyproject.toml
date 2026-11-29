@@ -9,8 +9,8 @@ dependencies = [
 ]
 
 [project.scripts]
-brainware = "brainware.surfaces.cli:main"
-brainware-mcp = "brainware.surfaces.mcp_server:main"
+brainware = "brainware.interfaces.cli:main"
+brainware-mcp = "brainware.interfaces.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]

@@ -16,14 +16,16 @@ from datetime import date, datetime
 from importlib import resources
 from pathlib import Path
 
-from brainware import events, links, review, store
-from brainware.core.model import Event, Topic
+from brainware import store
+from brainware.core.model import DEFERRED, KNOWN, UNKNOWN, Event, Topic
 from brainware.core.text import concept_key
 from brainware.graph.edges import Graph
-from brainware.links import Suggestion
-from brainware.pace import Board, Defer, board, render, to_dict
-from brainware.pace.topics import Label
 from brainware.secret import redact
+from brainware.status import events
+from brainware.status.pace import Board, Defer, board, render, to_dict
+from brainware.status.topics import Label
+from brainware.workflows import links, review
+from brainware.workflows.links import Suggestion
 
 TIMELINE_LIMIT = 30  # 개념 하나의 타임라인에 보이는 사건 수 (최근 것부터)
 
@@ -35,14 +37,14 @@ DATA_MARK = "/*__BOARD_DATA__*/null"
 
 def template() -> str:
     """상황판 HTML (바깥 스크립트 · 글꼴 없음). 데이터가 없으면 MCP Apps · 로컬 서버에서 받는다."""
-    return resources.files("brainware.surfaces.web").joinpath("board.html").read_text("utf-8")
+    return resources.files("brainware.interfaces.web").joinpath("board.html").read_text("utf-8")
 
 
 def defers(home: Path) -> dict[str, Defer]:
     """Brainware 자기 기록의 ⏸ 미룸 (같은 개념은 마지막 것)."""
     out: dict[str, Defer] = {}
     for e in sorted(events.from_own(home), key=lambda e: e.at):
-        if e.kind != events.DEFERRED:
+        if e.kind != DEFERRED:
             continue
         try:
             until = date.fromisoformat(e.dst)
@@ -65,9 +67,7 @@ def defer(
     if not why.strip():
         raise ValueError("미룰 때는 이유를 한 줄 남긴다")
     at = datetime.now()
-    ev = Event(
-        at, events.DEFERRED, who, concept, dst=until.isoformat(), why=why.strip(), refs=[concept]
-    )
+    ev = Event(at, DEFERRED, who, concept, dst=until.isoformat(), why=why.strip(), refs=[concept])
     events.record(home, ev, knowledge_roots)
 
 
@@ -75,9 +75,9 @@ def known(home: Path) -> set[str]:
     """사람이 "이미 알아요"라고 한 개념 (마지막 말이 이긴다)."""
     out: set[str] = set()
     for e in sorted(events.from_own(home), key=lambda e: e.at):
-        if e.kind == events.KNOWN:
+        if e.kind == KNOWN:
             out.add(concept_key(e.what))
-        elif e.kind == events.UNKNOWN:
+        elif e.kind == UNKNOWN:
             out.discard(concept_key(e.what))
     return out
 
@@ -98,7 +98,7 @@ def set_known(
     name = v.item.name
     if not yes and isinstance(v.item, Topic) and v.item.known:
         raise ValueError(f"프로젝트의 아는 기술 목록에 있어 여기서는 되돌릴 수 없다: {name}")
-    kind = events.KNOWN if yes else events.UNKNOWN
+    kind = KNOWN if yes else UNKNOWN
     events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
     return name
 
@@ -160,15 +160,16 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
 
     지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트.
     """
-    from brainware.adapters import SOURCES, load_graph, load_projects
-    from brainware.gaps import Signals, find_gaps
+    from brainware.adapters import SOURCES
     from brainware.graph.project import project_signals
+    from brainware.interfaces.load import load_graph, load_projects
+    from brainware.status.gaps import Signals, find_gaps
 
     today = today or date.today()
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    from brainware import make
+    from brainware.workflows import make
 
     made = make.made_on(home)
     sig = Signals(reviews=reviews, made=set(made))
@@ -215,7 +216,8 @@ def maps(graph: Graph, refs: list[str]) -> dict[str, dict[str, object]]:
 
 def suggestions(home: Path, graph: Graph) -> list[Suggestion]:
     """💡 연결 제안: 등록한 프로젝트들의 노트 초안 ↔ 지식 문서 (P14)."""
-    from brainware.adapters import lanternspec, load_projects
+    from brainware.adapters import lanternspec
+    from brainware.interfaces.load import load_projects
 
     drafts = [
         d for p in load_projects(home) for d in lanternspec.drafts(p.root, p)
@@ -227,7 +229,7 @@ def decide(
     home: Path, sid: str, yes: bool, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> Suggestion:
     """제안 번호(L-xxxxxx)로 승인 · 거절. 없으면 ValueError."""
-    from brainware.adapters import load_graph
+    from brainware.interfaces.load import load_graph
 
     found = next((s for s in suggestions(home, load_graph(home)) if s.id == sid.strip()), None)
     if found is None:
@@ -240,7 +242,7 @@ def undo(
     home: Path, sid: str, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> Suggestion:
     """정한 연결(승인 · 거절)을 번호로 되돌린다. 없으면 ValueError."""
-    from brainware.adapters import load_graph
+    from brainware.interfaces.load import load_graph
 
     found = next((s for s, _ in links.decided_links(home, load_graph(home)) if s.id == sid.strip()),
                  None)  # fmt: skip
@@ -252,7 +254,7 @@ def undo(
 
 def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event]]:
     """막힌 것마다 그 개념의 지나온 길 (P13). 열쇠는 막힌 것의 이름."""
-    from brainware.adapters import load_events
+    from brainware.status.events import load as load_events
 
     all_events = load_events(home, graph)
     out: dict[str, list[Event]] = {}
@@ -270,9 +272,10 @@ def concept_text(home: Path, name: str, limit: int = 15, graph: Graph | None = N
 
     사건 글(카드의 물음 줄 · 커밋 메시지)이 들어가므로 토큰은 여기서 가린다 (AC-S6).
     """
-    from brainware.adapters import load_events, load_graph
     from brainware.graph.show import find
     from brainware.graph.show import render as render_concept
+    from brainware.interfaces.load import load_graph
+    from brainware.status.events import load as load_events
 
     graph = graph or load_graph(home)
     out = render_concept(graph, name, limit=limit)
@@ -308,12 +311,12 @@ def write(home: Path, b: Board | None, knowledge_roots: tuple[Path, ...] = ()) -
 
 def text(b: Board | None, gaps: list[object]) -> str:
     """글 상황판 + 부족한 곳 수 한 줄."""
-    from brainware.gaps import Gap, Mark
+    from brainware.status.gaps import Gap, Mark
 
     gs = [g for g in gaps if isinstance(g, Gap)]
     counts = " · ".join(f"{m.icon} {m.label} {sum(1 for g in gs if g.mark == m)}" for m in Mark)
     if b is None:
-        from brainware.gaps import summary, today_list
+        from brainware.status.gaps import summary, today_list
 
         return summary(gs, today_list(gs)) + "\n(등록한 프로젝트가 없어 따라가나 · 마감은 없다)"
     return render(b) + f"\n\n부족한 곳: {counts}"

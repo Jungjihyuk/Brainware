@@ -17,10 +17,10 @@ from typing import Any
 import pytest
 
 from brainware import secret, store
+from brainware.interfaces.cli import main
+from brainware.interfaces.web.server import BrainwareServer
 from brainware.secret import MASK, Secret, notion_token_from_keychain, redact
 from brainware.sources import notion_http
-from brainware.surfaces.cli import main
-from brainware.surfaces.web.server import BrainwareServer
 
 FAKE = "ntn_FAKE_TOKEN_4f9c2a7e1b3d5f60_DO_NOT_LEAK"
 PAGE = "0123456789abcdef0123456789abcdef"

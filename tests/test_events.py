@@ -13,13 +13,16 @@ from pathlib import Path
 
 import pytest
 
-from brainware import events as ev
-from brainware.adapters import load_events, load_graph, obsidian
+from brainware.adapters import obsidian
+from brainware.core import model as k
 from brainware.core.model import Debt, Doc, Event, Project, Task, local
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 from brainware.graph.show import find
+from brainware.interfaces.load import load_graph
 from brainware.sources import lanternspec as ls
+from brainware.status import events as ev
+from brainware.status.events import load as load_events
 from fake_lantern import make_project
 
 T = "노드에 장기 기억 넣기"
@@ -42,11 +45,11 @@ DOC = Doc(ref=f"Study/{T}.md", title=T, source="노트", area="Study")
 def test_draft_then_note_is_a_move_and_a_link() -> None:
     g = _graph([_debt(created=date(2026, 11, 25))], [DOC])
     raw = [
-        Event(datetime(2026, 11, 25, 14, 15, 20), ev.DRAFTED, "claude", T, refs=["p:D-005"]),
-        Event(datetime(2026, 11, 25, 14, 15, 35), ev.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref]),
-        Event(datetime(2026, 11, 25, 14, 18), ev.PLACED, "", T, dst=DOC.ref, refs=[DOC.ref]),
-        Event(datetime(2026, 11, 25, 14, 22), ev.DRAFT_GONE, "t", T, refs=["p:D-005"]),
-        Event(datetime(2026, 11, 25), ev.BORN, "도구", "막힌 것", refs=["p:D-005"], exact=False),
+        Event(datetime(2026, 11, 25, 14, 15, 20), k.DRAFTED, "claude", T, refs=["p:D-005"]),
+        Event(datetime(2026, 11, 25, 14, 15, 35), k.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref]),
+        Event(datetime(2026, 11, 25, 14, 18), k.PLACED, "", T, dst=DOC.ref, refs=[DOC.ref]),
+        Event(datetime(2026, 11, 25, 14, 22), k.DRAFT_GONE, "t", T, refs=["p:D-005"]),
+        Event(datetime(2026, 11, 25), k.BORN, "도구", "막힌 것", refs=["p:D-005"], exact=False),
     ]
     events = raw + ev.derive(raw, g)
     c, _ = find(g, T)
@@ -54,7 +57,7 @@ def test_draft_then_note_is_a_move_and_a_link() -> None:
     line = ev.for_concept(g, c.key, events)
     kinds = [e.kind for e in line]
     # 📄 노트 생김 · 자리 바뀜은 숨김
-    assert kinds == [ev.BORN, ev.DRAFTED, ev.MOVED, ev.LINKED, ev.DRAFT_GONE]
+    assert kinds == [k.BORN, k.DRAFTED, k.MOVED, k.LINKED, k.DRAFT_GONE]
     moved = line[2]
     assert (
         moved.at == datetime(2026, 11, 25, 14, 18) and moved.exact
@@ -69,20 +72,20 @@ def test_draft_then_note_is_a_move_and_a_link() -> None:
 def _move(*extra: Event) -> Event:
     g = _graph([_debt()], [DOC])
     raw = [
-        Event(datetime(2026, 11, 25, 14, 15, 20), ev.DRAFTED, "claude", T, refs=["p:D-005"]),
+        Event(datetime(2026, 11, 25, 14, 15, 20), k.DRAFTED, "claude", T, refs=["p:D-005"]),
         *extra,
     ]
-    return next(e for e in ev.derive(raw, g) if e.kind == ev.MOVED)
+    return next(e for e in ev.derive(raw, g) if e.kind == k.MOVED)
 
 
-BORN_WITH_DRAFT = Event(datetime(2026, 11, 25, 14, 15, 35), ev.DOC_BORN, "", T, dst=DOC.ref,
+BORN_WITH_DRAFT = Event(datetime(2026, 11, 25, 14, 15, 35), k.DOC_BORN, "", T, dst=DOC.ref,
                         refs=[DOC.ref])  # fmt: skip
-GONE = Event(datetime(2026, 11, 25, 14, 22), ev.DRAFT_GONE, "t", T, refs=["p:D-005"])
+GONE = Event(datetime(2026, 11, 25, 14, 22), k.DRAFT_GONE, "t", T, refs=["p:D-005"])
 
 
 def test_move_time_not_pushed_by_later_edit() -> None:
     # 옮긴 뒤 노트를 고쳐 ctime이 15:30으로 늦어졌다 → 그 시각을 믿지 않고 "늦어도 14:22"
-    edited = Event(datetime(2026, 11, 25, 15, 30), ev.PLACED, "", T, dst=DOC.ref, refs=[DOC.ref])
+    edited = Event(datetime(2026, 11, 25, 15, 30), k.PLACED, "", T, dst=DOC.ref, refs=[DOC.ref])
     m = _move(BORN_WITH_DRAFT, edited, GONE)
     assert (m.at, m.exact) == (GONE.at, False)
     # 초안이 빠진 기록도 없으면 놓인 때를 쓰되 정확하다고 하지 않는다
@@ -92,20 +95,20 @@ def test_move_time_not_pushed_by_later_edit() -> None:
 
 def test_copied_note_uses_its_own_birth() -> None:
     # 복사: 새 파일이 초안보다 늦게 생겼다 → 그때가 옮긴 때 (ctime을 보지 않는다)
-    copied = Event(datetime(2026, 11, 25, 16, 0), ev.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
+    copied = Event(datetime(2026, 11, 25, 16, 0), k.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
     m = _move(copied)
     assert (m.at, m.exact) == (copied.at, True)
 
 
 def test_link_same_day_as_date_only_debt_is_not_exact() -> None:
     g = _graph([_debt()], [DOC])
-    asked = Event(datetime(2026, 11, 25), ev.ASKED, "ai", "물음", refs=["p:D-005"], exact=False)
-    born = Event(datetime(2026, 11, 25, 9, 0), ev.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
-    link = next(e for e in ev.derive([asked, born], g) if e.kind == ev.LINKED)
+    asked = Event(datetime(2026, 11, 25), k.ASKED, "ai", "물음", refs=["p:D-005"], exact=False)
+    born = Event(datetime(2026, 11, 25, 9, 0), k.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
+    link = next(e for e in ev.derive([asked, born], g) if e.kind == k.LINKED)
     assert link.at == born.at and not link.exact  # 막힌 것이 그날 9시보다 늦게 생겼을 수 있다
     # 노트가 그 전날부터 있었으면 연결은 막힌 것이 생긴 날 (날짜만)
-    older = Event(datetime(2026, 11, 24, 9, 0), ev.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
-    link = next(e for e in ev.derive([asked, older], g) if e.kind == ev.LINKED)
+    older = Event(datetime(2026, 11, 24, 9, 0), k.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
+    link = next(e for e in ev.derive([asked, older], g) if e.kind == k.LINKED)
     assert (link.at, link.exact) == (asked.at, False)
 
 
@@ -116,9 +119,9 @@ def test_no_invented_times() -> None:
     assert ev.from_project(p) == []
     assert ev.derive([], g) == []
     # 날짜만 아는 물음이 노트보다 늦으면, 연결도 날짜만 (시각 없음)
-    asked = Event(datetime(2026, 11, 25), ev.ASKED, "ai", "물음", refs=["p:D-005"], exact=False)
-    born = Event(datetime(2026, 10, 1, 9, 0), ev.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
-    link = next(e for e in ev.derive([asked, born], g) if e.kind == ev.LINKED)
+    asked = Event(datetime(2026, 11, 25), k.ASKED, "ai", "물음", refs=["p:D-005"], exact=False)
+    born = Event(datetime(2026, 10, 1, 9, 0), k.DOC_BORN, "", T, dst=DOC.ref, refs=[DOC.ref])
+    link = next(e for e in ev.derive([asked, born], g) if e.kind == k.LINKED)
     assert link.at == datetime(2026, 11, 25) and not link.exact
     assert "  —  " in ev.render([link])
 
@@ -133,15 +136,15 @@ def test_tasks_only_those_named_in_asks() -> None:
     ]  # fmt: skip
     g = _graph([debt], [])
     p = Project(Path("p"), "p", "도구", [debt], tasks)
-    asked = Event(datetime(2026, 11, 25), ev.ASKED, "claude-opus-5-5", "왜?", why="W-005-T02",
+    asked = Event(datetime(2026, 11, 25), k.ASKED, "claude-opus-5-5", "왜?", why="W-005-T02",
                   refs=["p:D-005", "W-005-T02"], exact=False)  # fmt: skip
     c, _ = find(g, T)
     assert c is not None
     line = ev.for_concept(g, c.key, ev.from_project(p) + [asked])
     assert [(e.kind, e.why) for e in line] == [
-        (ev.ASKED, "W-005-T02"),
-        (ev.STARTED, "W-005-T02"),
-        (ev.FINISHED, "W-005-T02"),
+        (k.ASKED, "W-005-T02"),
+        (k.STARTED, "W-005-T02"),
+        (k.FINISHED, "W-005-T02"),
     ]
 
 
@@ -156,7 +159,7 @@ def test_reviews_become_events_in_local_time() -> None:
         {"type": "question", "at": "날짜 아님"},
     ]  # fmt: skip
     out = ev.from_reviews(rows)
-    assert [e.kind for e in out] == [ev.QUESTION, ev.VERDICT, ev.GRADE]
+    assert [e.kind for e in out] == [k.QUESTION, k.VERDICT, k.GRADE]
     assert out[0].at == local(at) and out[0].at.tzinfo is None
     assert "힌트 1" in out[1].what and "2026-11-26" in out[1].what
     assert out[2].refs == [T]  # 채점에는 개념 이름이 없어도 질문에서 찾는다
@@ -165,7 +168,7 @@ def test_reviews_become_events_in_local_time() -> None:
 def test_own_record_roundtrip(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
-    e = Event(datetime(2026, 11, 25, 14, 20), ev.SUGGESTED, "Brainware", "연결할까요?",
+    e = Event(datetime(2026, 11, 25, 14, 20), k.SUGGESTED, "Brainware", "연결할까요?",
               dst=DOC.ref, refs=["p:D-005", DOC.ref])  # fmt: skip
     ev.record(home, e)
     assert ev.from_own(home) == [e]
@@ -231,7 +234,7 @@ def test_note_born_time_only_in_open_scope(vault_home: Path) -> None:
     ]
     out = obsidian.born_events(vault_home, docs)
     assert {e.dst for e in out} == {"2. Study/Checkpoint.md"}
-    assert {e.kind for e in out} == {ev.DOC_BORN, ev.PLACED}
+    assert {e.kind for e in out} == {k.DOC_BORN, k.PLACED}
 
 
 def test_load_events_end_to_end(vault_home: Path, tmp_path: Path) -> None:
@@ -249,5 +252,5 @@ def test_load_events_end_to_end(vault_home: Path, tmp_path: Path) -> None:
     c, _ = find(g, "Checkpoint")
     assert c is not None
     kinds = {e.kind for e in ev.for_concept(g, c.key, events)}
-    assert {ev.BORN, ev.ASKED, ev.LINKED} <= kinds  # 같은 이름의 노트와 한 점 → 연결
+    assert {k.BORN, k.ASKED, k.LINKED} <= kinds  # 같은 이름의 노트와 한 점 → 연결
     assert all("비밀" not in e.what for e in events)

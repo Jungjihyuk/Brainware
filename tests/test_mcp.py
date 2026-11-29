@@ -13,10 +13,11 @@ from typing import Any
 
 import pytest
 
-from brainware import index, review
+from brainware import index
 from brainware.config import UnsafeHomeError, VaultConfig
+from brainware.interfaces.mcp_server import MAP_META, MAP_URI, TOOL_NAMES, build_server, map_result
 from brainware.secret import Secret
-from brainware.surfaces.mcp_server import MAP_META, MAP_URI, TOOL_NAMES, build_server, map_result
+from brainware.workflows import review
 from leak import find_leaks
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_mcp_9f0e1d2c3b4a"
@@ -271,7 +272,7 @@ def test_map_screen_uses_tool_result_only(home: Path) -> None:
 
 def test_no_old_names_in_guides(home: Path) -> None:
     """W-004 AC-10: 안내문 · 도구 설명 · 프롬프트 · README에 옛 도구 · 인자 이름이 없다."""
-    from brainware.surfaces.mcp_server import INSTRUCTIONS
+    from brainware.interfaces.mcp_server import INSTRUCTIONS
 
     old = ("show_map", "show_concept", "defer_concept", "defer_why", "link_yes", "known_concept")
 
@@ -296,9 +297,9 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
     import re
 
     import brainware
-    from brainware.surfaces import board as board_mod
-    from brainware.surfaces import cli
-    from brainware.surfaces import mcp_server as mcp_mod
+    from brainware.interfaces import board as board_mod
+    from brainware.interfaces import cli
+    from brainware.interfaces import mcp_server as mcp_mod
 
     old = re.compile(r"\b(today|start_question|record_answer)\b")
 
@@ -324,7 +325,7 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
         )
     root = Path(__file__).parent.parent
     readme = (root / "README.md").read_text(encoding="utf-8")
-    page = (root / "src/brainware/surfaces/web/board.html").read_text(encoding="utf-8")
+    page = (root / "src/brainware/interfaces/web/board.html").read_text(encoding="utf-8")
     assert not old.findall(seen)
     # README는 바뀐 이름을 알리는 한 줄에만 옛 이름이 있다
     lines = [ln for ln in readme.splitlines() if old.search(ln)]
@@ -336,7 +337,7 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
 
 def test_make_mode_through_review_tools(home: Path) -> None:
     """W-002 AC-1 · 3 · 5 · 6: 재료 → 과제 고정 → 다시 시작하면 같은 과제 → 링크로 끝냄."""
-    from brainware import make
+    from brainware.workflows import make
 
     async def body(c: Any) -> list[str]:
         out = [text(await c.call_tool("review", {"concept": "Checkpoint", "make": True}))]
@@ -377,7 +378,7 @@ def test_make_mode_through_review_tools(home: Path) -> None:
 
 def test_make_without_material_asks_user() -> None:
     """W-002 AC-2: 재료가 하나도 없으면 사용자에게 무엇을 만들지 물으라고 안내한다."""
-    from brainware.surfaces.mcp_server import make_prepare_text
+    from brainware.interfaces.mcp_server import make_prepare_text
 
     t = make_prepare_text("Serde", [])
     assert "재료가 없다" in t and "무엇을 만들어 보고 싶은지 물어" in t

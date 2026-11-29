@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from brainware.config import UnsafeHomeError
-from brainware.surfaces.cli import main
-from brainware.surfaces.web.server import BrainwareServer, NotLoopbackError
+from brainware.interfaces.cli import main
+from brainware.interfaces.web.server import BrainwareServer, NotLoopbackError
 
 KEY = "test-key-0123456789abcdef"
 

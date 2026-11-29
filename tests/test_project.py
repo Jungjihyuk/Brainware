@@ -11,13 +11,13 @@ import pytest
 
 from brainware.adapters import read_project, registered_projects
 from brainware.adapters.obsidian import docs as obs_docs
-from brainware.gaps import Mark, Review, Signals, find_gaps
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 from brainware.graph.project import classify, project_signals, render
+from brainware.interfaces.cli import main
 from brainware.sources.lanternspec import docs_root, is_ai
 from brainware.sources.obsidian import Note
-from brainware.surfaces.cli import main
+from brainware.status.gaps import Mark, Review, Signals, find_gaps
 from fake_lantern import make_project
 
 

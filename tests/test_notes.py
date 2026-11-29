@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from brainware import audit, notes
+from brainware import audit
 from brainware.config import VaultConfig
+from brainware.workflows import notes
 
 
 def _setup(tmp_path: Path, write_dir: str = "2. Study/Brainware") -> tuple[Path, VaultConfig]:
@@ -110,8 +111,8 @@ def test_audit_counts_made_notes_apart(tmp_path: Path) -> None:
 def test_made_note_is_indexed_as_evidence(tmp_path: Path) -> None:
     """W-003 AC-11: 쓰기 폴더가 읽는 범위 안이면, 만든 노트가 다시 색인되어 개념의 노트가 된다."""
     from brainware import index
-    from brainware.adapters import load_graph
     from brainware.graph.show import find
+    from brainware.interfaces.load import load_graph
 
     home, v = _setup(tmp_path)
     index.build(home, v, (v.path,))

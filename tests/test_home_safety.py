@@ -8,7 +8,7 @@ import pytest
 
 from brainware import audit
 from brainware.config import UnsafeHomeError, check_home_safe, load_config, start
-from brainware.surfaces.cli import main
+from brainware.interfaces.cli import main
 
 
 @pytest.fixture

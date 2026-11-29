@@ -20,12 +20,12 @@ from datetime import date, timedelta
 
 from brainware.core.model import Debt, Event, Project, Task
 from brainware.core.text import concept_key
-from brainware.gaps import TODAY_MAX, Gap, Mark, Review, today_list
 from brainware.graph.edges import Graph
 from brainware.graph.project import ConceptView, classify, remembered_on
-from brainware.links import Suggestion
-from brainware.pace import topics as tp
-from brainware.pace.rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
+from brainware.status import topics as tp
+from brainware.status.gaps import TODAY_MAX, Gap, Mark, Review, today_list
+from brainware.status.pace_rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
+from brainware.workflows.links import Suggestion
 
 KNOWN = ("🚀 씀", "🔁 기억함")
 STAGES = ("🌱 물음", "📝 앎", "🔁 기억함", "🛠 만듦", "🚀 씀")  # 정의서 6장 순서 (덜 자란 것부터)

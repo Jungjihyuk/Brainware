@@ -1,6 +1,7 @@
 """터미널 상황판 `brainware tui` (P12의 네 번째 그림): 터미널 칸 하나에 띄워 두는 상황판.
 
-판단은 `pace`, 데이터는 `surfaces.board.load` — 글 · `board.html` · MCP Apps와 같은 한 벌을 그린다.
+판단은 `status.pace`, 데이터는 `interfaces.board.load` — 글 · `board.html` · MCP Apps가
+같은 한 벌을 그린다.
 
 | 칸 | 보이는 것 |
 |---|---|
@@ -39,12 +40,12 @@ from textual.widgets import (
     Tree,
 )
 
-from brainware import review
 from brainware.core.model import Section
-from brainware.pace import Board, due_rows, due_title
-from brainware.pace.topics import RESULT_KO, STATE_KO
+from brainware.interfaces import board as boards
 from brainware.secret import redact
-from brainware.surfaces import board as boards
+from brainware.status.pace import Board, due_rows, due_title
+from brainware.status.topics import RESULT_KO, STATE_KO
+from brainware.workflows import review
 
 WATCH_SECONDS = 3.0
 BAR = 24
@@ -406,7 +407,7 @@ class BrainwareTUI(App[None]):
             t.append(f"지난 복습  {last}\n")
         evs = b.timelines.get(self.selected, [])
         if evs:
-            from brainware.events import ICON
+            from brainware.status.events import ICON
 
             t.append("\n지나온 길\n", style="bold")
             last_day = None
@@ -445,8 +446,9 @@ class BrainwareTUI(App[None]):
         if not self.selected:
             self.notify("고른 개념이 없다", severity="warning")
             return
-        from brainware.adapters import load_graph, material
         from brainware.graph.show import find
+        from brainware.interfaces.load import load_graph
+        from brainware.workflows import material
 
         graph = load_graph(self.home)
         c, _ = find(graph, self.selected)

@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from brainware import store
-from brainware.core.model import Doc, Draft, Event
+from brainware.core.model import APPROVED, Doc, Draft, Event
 from brainware.core.text import concept_key, nfc
 from brainware.graph.edges import Graph
 
@@ -125,14 +125,14 @@ def decide(
     knowledge_roots: tuple[Path, ...] = (),
 ) -> None:
     """승인 · 거절을 남긴다 (Brainware 기록에만). 지나온 길에 👍 승인 · 거절이 보인다."""
-    from brainware import events
+    from brainware.status import events
 
     now = datetime.now()
     row = {"kind": YES if yes else NO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),
            "at": now.isoformat(timespec="seconds"), "who": who, "why": s.why}  # fmt: skip
     store.append_record(home, LOG_REL, row, knowledge_roots)
     what = f"노트 「{s.doc_title}」 " + ("연결 승인" if yes else "연결 거절")
-    ev = Event(now, events.APPROVED, who, what, dst=s.doc_ref, why=s.why,
+    ev = Event(now, APPROVED, who, what, dst=s.doc_ref, why=s.why,
                refs=[s.debt_ref, s.doc_ref])  # fmt: skip
     events.record(home, ev, knowledge_roots)
 
@@ -154,12 +154,12 @@ def undo(
     home: Path, s: Suggestion, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> None:
     """정한 것을 되돌린다 (승인한 연결이 풀리고, 다시 제안될 수 있다)."""
-    from brainware import events
+    from brainware.status import events
 
     now = datetime.now()
     row = {"kind": UNDO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),
            "at": now.isoformat(timespec="seconds"), "who": who}  # fmt: skip
     store.append_record(home, LOG_REL, row, knowledge_roots)
-    ev = Event(now, events.APPROVED, who, f"노트 「{s.doc_title}」 연결 되돌림", dst=s.doc_ref,
+    ev = Event(now, APPROVED, who, f"노트 「{s.doc_title}」 연결 되돌림", dst=s.doc_ref,
                refs=[s.debt_ref, s.doc_ref])  # fmt: skip
     events.record(home, ev, knowledge_roots)

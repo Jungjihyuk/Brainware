@@ -50,7 +50,7 @@ def load(home: Path) -> list[Doc]:
 def born_events(home: Path, docs: list[Doc]) -> list[Event]:
     """노트가 볼트에 생긴 시각 (파일 정보만 본다, 내용은 읽지 않는다 · 닫힌 범위는 열지 않는다)."""
     from brainware.config import load_config
-    from brainware.events import DOC_BORN, PLACED
+    from brainware.core.model import DOC_BORN, PLACED
 
     vault = load_config(home).vault
     if vault is None:
