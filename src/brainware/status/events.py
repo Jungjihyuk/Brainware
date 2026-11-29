@@ -30,6 +30,7 @@ from typing import Any
 from brainware import store
 from brainware.adapters import lanternspec, obsidian, read_project, registered_projects
 from brainware.core.model import (
+    APPROVED,
     ASKED,
     BORN,
     DOC_BORN,
@@ -54,7 +55,7 @@ from brainware.core.model import (
 from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
-from brainware.workflows import make
+from brainware.workflows import links, make
 from brainware.workflows.review import read_log as review_log
 
 LOG_REL = "events.jsonl"
@@ -146,8 +147,12 @@ def record(home: Path, ev: Event, knowledge_roots: tuple[Path, ...] = ()) -> Non
 
 
 def from_own(home: Path) -> list[Event]:
+    """Brainware가 `events.jsonl`에 남긴 사건. 👍 승인 줄은 건너뛴다 (예전 버전이 남긴 것,
+    같은 결정이 `links.jsonl`에 있어 `from_links`가 만든다, W-007)."""
     out: list[Event] = []
     for r in store.read_lines(log_path(home)):
+        if r.get("kind") == APPROVED:
+            continue
         try:
             at = local(datetime.fromisoformat(str(r["at"])))
             refs = [str(x) for x in r.get("refs", [])]
@@ -166,6 +171,27 @@ def from_own(home: Path) -> list[Event]:
             )
         except (KeyError, ValueError):
             continue
+    return out
+
+
+_LINK_WHAT = {links.YES: "연결 승인", links.NO: "연결 거절", links.UNDO: "연결 되돌림"}
+
+
+def from_links(rows: Iterable[dict[str, Any]], graph: Graph) -> list[Event]:
+    """연결 승인 · 거절 · 되돌림 기록(`links.jsonl`)의 줄마다 👍 사건 하나 (W-007)."""
+    out: list[Event] = []
+    for r in rows:
+        what = _LINK_WHAT.get(str(r.get("kind")))
+        debt, doc = str(r.get("debt", "")), nfc(str(r.get("doc", "")))
+        if what is None or not debt or not doc:
+            continue
+        try:
+            at = local(datetime.fromisoformat(str(r["at"])))
+        except (KeyError, ValueError):
+            continue
+        out.append(Event(at, APPROVED, str(r.get("who", "")),
+                         f"노트 「{links.doc_title(graph, doc)}」 {what}", dst=doc,
+                         why=str(r.get("why", "")), refs=[debt, doc]))  # fmt: skip
     return out
 
 
@@ -339,4 +365,5 @@ def load(home: Path, graph: Graph) -> list[Event]:
     docs = [d for r, d in graph.docs.items() if r in near or d.title in titles]
     out += obsidian.born_events(home, [d for d in docs if d.source == obsidian.SOURCE])
     out += from_reviews(review_log(home)) + from_makes(make.read_log(home)) + from_own(home)
+    out += from_links(store.read_lines(links.log_path(home)), graph)
     return out + derive(out, graph)

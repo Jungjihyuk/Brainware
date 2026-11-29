@@ -265,3 +265,40 @@ def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None
     assert "👍 승인  노트 「구조화된 출력 정리」 연결 승인  (초안과 내용이 같다" in events.render(
         got
     )
+
+
+def test_decisions_live_only_in_links_log(world: tuple[Path, Path, Path]) -> None:
+    """W-007 AC-1: 승인 · 되돌림 · 거절은 links.jsonl에만, events.jsonl에는 아무것도 없다."""
+    from brainware import store
+    from brainware.status import events
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    s = board.suggestions(home, load_graph(home))[0]
+    board.decide(home, s.id, True)
+    board.undo(home, s.id)
+    board.decide(home, s.id, False)
+    kinds = [r["kind"] for r in store.read_lines(links.log_path(home))]
+    assert kinds == [links.YES, links.UNDO, links.NO]
+    assert store.read_lines(events.log_path(home)) == []
+
+
+def test_old_thumb_rows_are_not_doubled(world: tuple[Path, Path, Path]) -> None:
+    """W-007 AC-3: 예전 버전이 events.jsonl에 남긴 👍 줄이 있어도 지나온 길에는 한 번만."""
+    from datetime import datetime
+
+    from brainware.core.model import APPROVED, Event
+    from brainware.status import events
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    s = board.suggestions(home, load_graph(home))[0]
+    board.decide(home, s.id, True)
+    old = Event(datetime.now(), APPROVED, "사람", f"노트 「{s.doc_title}」 연결 승인",
+                dst=s.doc_ref, why=s.why, refs=[s.debt_ref, s.doc_ref])  # fmt: skip
+    events.record(home, old)  # 예전 버전이 하던 대로
+    board.defer(home, "Checkpoint", "이번 주는 바쁨", datetime.now().date())
+    assert [t[0] for t in _thumbs(home)] == [f"노트 「{s.doc_title}」 연결 승인"]
+    assert [e.kind for e in events.from_own(home)] == ["미룸"]  # 다른 사건은 그대로
