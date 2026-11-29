@@ -194,3 +194,49 @@ def test_index_refuses_without_read_folders(
     out = capsys.readouterr().out
     assert "읽을 폴더가 없어" in out and "brainware init" in out
     assert not (home / "index").exists()
+
+
+def _mcp_texts(home: Path) -> dict[str, str]:
+    import asyncio
+
+    from mcp import Client
+
+    from brainware.interfaces.mcp_server import build_server
+
+    calls = {
+        "brain_map": {},
+        "checkpoint": {},
+        "review": {"concept": "A"},
+        "grade": {},
+        "document": {"title": "t", "body": "b"},
+    }
+
+    async def go() -> dict[str, str]:
+        out: dict[str, str] = {}
+        async with Client(build_server(home)) as c:
+            for name, args in calls.items():
+                res = await c.call_tool(name, args)
+                out[name] = "\n".join(getattr(x, "text", "") for x in res.content)
+        return out
+
+    return asyncio.run(go())
+
+
+def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
+    """AC-1: 설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 상황판은 없다."""
+    home = tmp_path / "home"
+    home.mkdir()
+    for name, text in _mcp_texts(home).items():
+        first = text.splitlines()[0]
+        assert first.startswith("⚙ 설정이 없다") and "brainware init" in first, name
+        assert "지도: 개념" not in text and "오늘 할 것" not in text, name
+    assert not (home / "board.html").exists() and not (home / "notes.jsonl").exists()
+
+
+def test_mcp_brain_map_without_read_folders(tmp_path: Path) -> None:
+    """AC-7: 볼트는 있고 읽을 폴더가 없으면 읽지 않고 그렇다고 알린다."""
+    v = _vault(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text(f'[vault]\npath = "{v}"\n', encoding="utf-8")
+    assert _mcp_texts(home)["brain_map"].startswith("⚙ 읽을 폴더가 없어")

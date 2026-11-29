@@ -29,7 +29,7 @@ from mcp_types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
 from brainware import __version__
-from brainware.config import Config, start
+from brainware.config import Config, setup_problem, start
 from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
@@ -365,6 +365,21 @@ def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult
     return CallToolResult.model_validate(result)
 
 
+def setup_text(home: Path) -> str:
+    """설정이 모자라면 도구 결과로 낼 안내 (W-008). 괜찮으면 빈 글."""
+    problem = setup_problem(home)
+    if not problem:
+        return ""
+    return (
+        problem + "\n설정을 만든 뒤 앱에서 Brainware를 다시 연결한다 (Claude Code: /mcp). "
+        "(AI에게: 사용자에게 이 안내를 그대로 전하고, 다른 도구로 대신 답하지 않는다.)"
+    )
+
+
+def _text_result(text: str) -> CallToolResult:
+    return CallToolResult.model_validate({"content": [{"type": "text", "text": text}]})
+
+
 def build_server(home: Path | None = None) -> MCPServer:
     """MCP 서버를 만든다. 기록 폴더가 위험하면 여기서 거부한다 (AC-S3)."""
     install_log_filter()
@@ -383,6 +398,8 @@ def build_server(home: Path | None = None) -> MCPServer:
         ),
     )
     def brain_map(name: str = "", ctx: Context[Any] | None = None) -> CallToolResult:
+        if need := setup_text(cfg.home):
+            return _text_result(need)
         return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
     apps.add_html_resource(BOARD_URI, board.template(), name="Brainware 상황판")
@@ -408,6 +425,8 @@ def build_server(home: Path | None = None) -> MCPServer:
         organize: list[dict[str, Any]] | None = None,
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
+        if need := setup_text(cfg.home):
+            return _text_result(need)
         note = ""
         defer_concept, defer_why, defer_until = defer, why, until
         link_yes, link_no = (link, "") if yes else ("", link)
@@ -524,6 +543,8 @@ def build_server(home: Path | None = None) -> MCPServer:
         make: bool = False,
         ctx: Context[Any] | None = None,
     ) -> str:
+        if need := setup_text(cfg.home):
+            return need
         graph = load_graph(cfg.home)
         c, cands = find(graph, concept)
         if c is None:
@@ -570,6 +591,8 @@ def build_server(home: Path | None = None) -> MCPServer:
         note: str = "",
         ctx: Context[Any] | None = None,
     ) -> str:
+        if need := setup_text(cfg.home):
+            return need
         surface = _client(ctx)
         if make.is_make_id(id):
             return redact(make_finish(cfg, id, answer, note, surface))
@@ -659,6 +682,8 @@ def build_server(home: Path | None = None) -> MCPServer:
     async def document(
         title: str, body: str, concept: str = "", ctx: Context[Any] | None = None
     ) -> str:
+        if need := setup_text(cfg.home):
+            return need
         return redact(await document_note(cfg, title, body, concept, ctx))
 
     return server
