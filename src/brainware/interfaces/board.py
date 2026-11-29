@@ -17,7 +17,7 @@ from importlib import resources
 from pathlib import Path
 
 from brainware import store
-from brainware.core.model import Event, Topic
+from brainware.core.model import DEFERRED, KNOWN, UNKNOWN, Event, Topic
 from brainware.core.text import concept_key
 from brainware.graph.edges import Graph
 from brainware.secret import redact
@@ -44,7 +44,7 @@ def defers(home: Path) -> dict[str, Defer]:
     """Brainware 자기 기록의 ⏸ 미룸 (같은 개념은 마지막 것)."""
     out: dict[str, Defer] = {}
     for e in sorted(events.from_own(home), key=lambda e: e.at):
-        if e.kind != events.DEFERRED:
+        if e.kind != DEFERRED:
             continue
         try:
             until = date.fromisoformat(e.dst)
@@ -67,9 +67,7 @@ def defer(
     if not why.strip():
         raise ValueError("미룰 때는 이유를 한 줄 남긴다")
     at = datetime.now()
-    ev = Event(
-        at, events.DEFERRED, who, concept, dst=until.isoformat(), why=why.strip(), refs=[concept]
-    )
+    ev = Event(at, DEFERRED, who, concept, dst=until.isoformat(), why=why.strip(), refs=[concept])
     events.record(home, ev, knowledge_roots)
 
 
@@ -77,9 +75,9 @@ def known(home: Path) -> set[str]:
     """사람이 "이미 알아요"라고 한 개념 (마지막 말이 이긴다)."""
     out: set[str] = set()
     for e in sorted(events.from_own(home), key=lambda e: e.at):
-        if e.kind == events.KNOWN:
+        if e.kind == KNOWN:
             out.add(concept_key(e.what))
-        elif e.kind == events.UNKNOWN:
+        elif e.kind == UNKNOWN:
             out.discard(concept_key(e.what))
     return out
 
@@ -100,7 +98,7 @@ def set_known(
     name = v.item.name
     if not yes and isinstance(v.item, Topic) and v.item.known:
         raise ValueError(f"프로젝트의 아는 기술 목록에 있어 여기서는 되돌릴 수 없다: {name}")
-    kind = events.KNOWN if yes else events.UNKNOWN
+    kind = KNOWN if yes else UNKNOWN
     events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
     return name
 

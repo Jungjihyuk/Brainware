@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
 
+from brainware.core.model import Asked, Review, TaskUse
 from brainware.graph.concepts import concept_key
 from brainware.graph.edges import Graph
 
@@ -54,33 +55,6 @@ class Mark(Enum):
     @property
     def action(self) -> str:
         return self.value[2]
-
-
-@dataclass
-class Review:
-    concept: str
-    on: date
-    correct: bool
-    hint_used: bool = False
-    next_due: date | None = None
-    partial: bool = False
-
-
-@dataclass
-class Asked:
-    concept: str
-    on: date
-    where: str  # 어디서 물었나 (예: 프로젝트 이름)
-    aliases: list[str] = field(default_factory=list[str])
-    note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것, F-001)
-    tag: str = ""  # 도구의 번호 (예: D-003). 본문이 아니라 작은 꼬리표로만 보인다
-
-
-@dataclass
-class TaskUse:
-    concept: str
-    task: str  # 예: "T-004"
-    worker: str  # "human" | "ai"
 
 
 @dataclass

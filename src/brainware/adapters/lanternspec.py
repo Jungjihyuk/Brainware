@@ -173,7 +173,7 @@ def read_project(root: Path) -> Project:
 
 def events(root: Path, project: Project) -> list[Event]:
     """LanternSpec에서만 알 수 있는 사건: 카드의 '어디서 나왔나' 줄 · 노트 초안의 git 기록."""
-    from brainware.status.events import ASKED, DRAFT_GONE, DRAFTED, on_day
+    from brainware.core.model import ASKED, DRAFT_GONE, DRAFTED, on_day
 
     workers = {t.id: ", ".join(t.workers) for t in project.tasks if t.workers}
     raw = ls.read_project(root)

@@ -17,10 +17,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from brainware.core.model import Debt, Project, Task
+from brainware.core.model import Asked, Debt, Project, Review, Task, TaskUse
 from brainware.graph.concepts import concept_key
 from brainware.graph.edges import Graph
-from brainware.status.gaps import Asked, Review, TaskUse
 
 GROUPS = ("아는 것", "자라는 중", "모르는 것")
 

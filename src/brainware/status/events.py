@@ -23,52 +23,39 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import asdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from brainware import store
-from brainware.core.model import Event, Project, local
+from brainware.core.model import (
+    ASKED,
+    BORN,
+    DOC_BORN,
+    DRAFT_GONE,
+    DRAFTED,
+    FINISHED,
+    GRADE,
+    ICON,
+    KINDS,
+    LINKED,
+    MADE,
+    MOVED,
+    PLACED,
+    QUESTION,
+    STARTED,
+    VERDICT,
+    Event,
+    Project,
+    local,
+    on_day,
+)
 from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
 
 LOG_REL = "events.jsonl"
 _SLACK = timedelta(minutes=5)  # 초안과 노트의 시각 차이 허용 (커밋은 파일보다 늦게 찍힌다)
-
-BORN = "생김"
-ASKED = "물음"
-STARTED = "시작"
-FINISHED = "끝"
-DRAFTED = "초안"
-DRAFT_GONE = "초안 빠짐"
-DOC_BORN = "노트 생김"
-MOVED = "옮김"
-LINKED = "연결"
-QUESTION = "복습"
-VERDICT = "내 판정"
-GRADE = "AI 채점"
-SUGGESTED = "제안"
-APPROVED = "승인"
-DEFERRED = "미룸"
-KNOWN = "이미 앎"  # 사람이 이미 안다고 했다 (P18)
-UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
-MADE = "만듦"  # 10분 만들기를 끝냈다 (W-002)
-PLACED = (
-    "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
-)
-
-ICON = {
-    BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
-    DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
-    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩", MADE: "🛠",
-}  # fmt: skip
-KINDS = tuple(ICON)
-
-
-def on_day(d: date) -> datetime:
-    return datetime.combine(d, time())
-
 
 # --- 원천에서 다시 계산하는 사건 ------------------------------------------------
 

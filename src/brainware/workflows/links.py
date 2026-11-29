@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from brainware import store
-from brainware.core.model import Doc, Draft, Event
+from brainware.core.model import APPROVED, Doc, Draft, Event
 from brainware.core.text import concept_key, nfc
 from brainware.graph.edges import Graph
 
@@ -132,7 +132,7 @@ def decide(
            "at": now.isoformat(timespec="seconds"), "who": who, "why": s.why}  # fmt: skip
     store.append_record(home, LOG_REL, row, knowledge_roots)
     what = f"노트 「{s.doc_title}」 " + ("연결 승인" if yes else "연결 거절")
-    ev = Event(now, events.APPROVED, who, what, dst=s.doc_ref, why=s.why,
+    ev = Event(now, APPROVED, who, what, dst=s.doc_ref, why=s.why,
                refs=[s.debt_ref, s.doc_ref])  # fmt: skip
     events.record(home, ev, knowledge_roots)
 
@@ -160,6 +160,6 @@ def undo(
     row = {"kind": UNDO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),
            "at": now.isoformat(timespec="seconds"), "who": who}  # fmt: skip
     store.append_record(home, LOG_REL, row, knowledge_roots)
-    ev = Event(now, events.APPROVED, who, f"노트 「{s.doc_title}」 연결 되돌림", dst=s.doc_ref,
+    ev = Event(now, APPROVED, who, f"노트 「{s.doc_title}」 연결 되돌림", dst=s.doc_ref,
                refs=[s.debt_ref, s.doc_ref])  # fmt: skip
     events.record(home, ev, knowledge_roots)

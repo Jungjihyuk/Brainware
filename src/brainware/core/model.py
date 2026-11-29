@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 
 # 작업자 이름이 AI 모델인가 (할 일의 "한 사람"에 적힌 이름으로 판단)
@@ -155,7 +155,7 @@ class Event:
     """
 
     at: datetime
-    kind: str  # events.KINDS 중 하나
+    kind: str  # KINDS 중 하나
     who: str
     what: str
     src: str = ""
@@ -163,3 +163,69 @@ class Event:
     why: str = ""
     refs: list[str] = field(default_factory=list[str])
     exact: bool = True
+
+
+# --- 사건 종류: Event.kind의 어휘 (어댑터 · 계산 · 화면이 함께 쓴다, ADR-018) ---
+
+BORN = "생김"
+ASKED = "물음"
+STARTED = "시작"
+FINISHED = "끝"
+DRAFTED = "초안"
+DRAFT_GONE = "초안 빠짐"
+DOC_BORN = "노트 생김"
+MOVED = "옮김"
+LINKED = "연결"
+QUESTION = "복습"
+VERDICT = "내 판정"
+GRADE = "AI 채점"
+SUGGESTED = "제안"
+APPROVED = "승인"
+DEFERRED = "미룸"
+KNOWN = "이미 앎"  # 사람이 이미 안다고 했다 (P18)
+UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
+MADE = "만듦"  # 10분 만들기를 끝냈다 (W-002)
+PLACED = (
+    "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
+)
+
+ICON = {
+    BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
+    DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
+    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩", MADE: "🛠",
+}  # fmt: skip
+KINDS = tuple(ICON)
+
+
+def on_day(d: date) -> datetime:
+    return datetime.combine(d, time())
+
+
+# --- 부족한 곳 · 프로젝트 보기가 함께 받는 신호 (ADR-018) ---
+
+
+@dataclass
+class Review:
+    concept: str
+    on: date
+    correct: bool
+    hint_used: bool = False
+    next_due: date | None = None
+    partial: bool = False
+
+
+@dataclass
+class Asked:
+    concept: str
+    on: date
+    where: str  # 어디서 물었나 (예: 프로젝트 이름)
+    aliases: list[str] = field(default_factory=list[str])
+    note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것, F-001)
+    tag: str = ""  # 도구의 번호 (예: D-003). 본문이 아니라 작은 꼬리표로만 보인다
+
+
+@dataclass
+class TaskUse:
+    concept: str
+    task: str  # 예: "T-004"
+    worker: str  # "human" | "ai"
