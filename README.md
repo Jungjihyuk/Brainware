@@ -29,7 +29,7 @@ Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.**
 |---|---|
 | Obsidian 볼트 | 파일을 읽기 모드로만 연다. 볼트를 읽는 길은 `Scope` 하나뿐이다. 볼트에 쓰는 코드는 `store/note_writer.py` 한 곳이고, 쓰기 폴더 바로 안에 **같은 이름이 없을 때만** 새 파일을 만든다 (덮어쓰기 · 폴더 밖 · 링크 따라가기 거부) — 테스트가 가로채기 · 코드 검사로 확인한다 |
 | 새 노트 승인 | AI는 `document`로 초안을 내밀기만 한다. 승인은 사람에게 직접 뜨는 창(MCP 승인 창)이나 터미널에서 제목을 입력할 때만 받는다. 창에 자동으로 답하는 hook(`Elicitation`)이 설정돼 있으면 창을 쓰지 않는다 |
-| 닫힌 폴더 | `4. Work` · `1. Life Canvas`는 열지도 · 나열하지도 않는다. 색인 · 화면 · 도구 응답 어디에도 나오지 않는다 |
+| 닫힌 폴더 | 설정에서 닫은 폴더(`deny`)는 열지도 · 나열하지도 않는다. 색인 · 화면 · 도구 응답 어디에도 나오지 않는다. 읽을 폴더(`allow`)를 고르지 않으면 아무것도 읽지 않는다 |
 | Notion | `GET` · `POST /v1/search` · `POST /v1/databases/{id}/query`만 보낸다. 그 밖의 요청은 보내기 전에 거부한다. 통합은 **콘텐츠 읽기 권한만** 주고 만든다 |
 | LanternSpec 프로젝트 | 부채 카드 · 할 일 문서를 읽기만 한다 (`lanternspec` 패키지를 import하지 않음) |
 | 자기 기록 | `~/.brainware/`에만 쓴다. 기록 폴더가 볼트 안이거나 볼트를 품으면 **시작하지 않는다** |
@@ -50,17 +50,18 @@ git clone <이 저장소> Brainware && cd Brainware
 uv sync
 ```
 
-기록 폴더와 볼트 경로를 적는다 (`~/.brainware/config.toml`):
+처음 설정을 만든다 (`~/.brainware/config.toml`):
+
+```sh
+uv run brainware init
+```
+
+볼트 경로를 넣으면 볼트 맨 위 폴더가 번호로 나온다. 읽을 폴더 · 닫을 폴더를 번호로 고르고, 승인한 새 노트를 만들 쓰기 폴더를 넣는다 (비우면 노트 만들기는 꺼진다, 폴더는 미리 만들어 둔다). 볼트에는 아무것도 쓰지 않는다. 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다.
+설정이 없거나 읽을 폴더가 없으면 MCP 도구는 이 명령을 하라고 안내한다.
+
+LanternSpec 프로젝트를 등록하면 오늘 할 것에 🌱 · 🤖가 들어간다 (선택, 설정 파일에 손으로 적는다):
 
 ```toml
-[vault]
-path = "/Users/<나>/Documents/life/MY_BRAIN"
-allow = ["2. Study", "3. Projects"]
-deny = ["4. Work", "1. Life Canvas"]
-# 승인한 새 노트를 만들 폴더 (선택, 미리 만들어 둔다). 비우면 노트 만들기는 꺼진다
-# write_dir = "2. Study/Brainware"
-
-# LanternSpec 프로젝트를 등록하면 오늘 할 것에 🌱 · 🤖가 들어간다 (선택)
 [projects]
 paths = ["/Users/<나>/Documents/GitHub/<내 프로젝트>"]
 ```
@@ -184,6 +185,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 
 | 명령 | 하는 일 |
 |---|---|
+| `brainware init` | 처음 설정: 볼트 경로 · 읽을 · 닫을 · 쓰기 폴더를 묻고 `config.toml`을 만든다 |
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
 | `brainware checkpoint [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |

@@ -240,3 +240,12 @@ def test_mcp_brain_map_without_read_folders(tmp_path: Path) -> None:
     home.mkdir()
     (home / "config.toml").write_text(f'[vault]\npath = "{v}"\n', encoding="utf-8")
     assert _mcp_texts(home)["brain_map"].startswith("⚙ 읽을 폴더가 없어")
+
+
+def test_readme_install_starts_with_init() -> None:
+    """AC-8: README 설치 절은 `brainware init`으로 시작하고, 개인 폴더 이름 예시가 없다."""
+    readme = (SRC.parent.parent / "README.md").read_text(encoding="utf-8")
+    install = readme.split("## 설치", 1)[1].split("\n## ", 1)[0]
+    assert install.index("brainware init") < install.index("brainware index")
+    assert not [name for name in PERSONAL if name in install]
+    assert "| 닫힌 폴더 | 설정에서 닫은 폴더" in readme
