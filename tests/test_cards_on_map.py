@@ -133,5 +133,5 @@ def test_cli_show_and_review_card(home: Path, capsys: pytest.CaptureFixture[str]
     out = capsys.readouterr().out
     assert "상태 기계" not in out  # 이어 둔 다른 노트의 제목줄을 기준으로 쓰지 않는다 (P17)
     assert "채점 기준: 무엇인가 / 왜 쓰나 / 어떻게 동작하나" in out
-    assert main(["--home", str(home), "today"]) == 0
+    assert main(["--home", str(home), "checkpoint"]) == 0
     assert "4. Work" not in capsys.readouterr().out

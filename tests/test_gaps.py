@@ -131,7 +131,7 @@ def test_cli_today_and_gaps(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         p.write_text(text, encoding="utf-8")
     home = tmp_path / "home"
     index.build(home, VaultConfig(root), (root,))
-    assert main(["--home", str(home), "today"]) == 0
+    assert main(["--home", str(home), "checkpoint"]) == 0
     assert main(["--home", str(home), "gaps"]) == 0
     out = capsys.readouterr().out
     assert "1. 🕳 빈 개념 · 빈 개념 — 문서 2개가 말하지만(A, B)" in out

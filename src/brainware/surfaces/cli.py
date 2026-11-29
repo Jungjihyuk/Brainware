@@ -111,7 +111,7 @@ def _cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_today(args: argparse.Namespace) -> int:
+def _cmd_checkpoint(args: argparse.Namespace) -> int:
     from datetime import date
 
     from brainware.gaps import Gap, Mark
@@ -120,13 +120,13 @@ def _cmd_today(args: argparse.Namespace) -> int:
     cfg = start(Path(args.home).expanduser() if args.home else None)
     on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
     b, gaps = board.load(cfg.home, on)
-    if args.command == "today" and getattr(args, "line", False):
+    if args.command == "checkpoint" and getattr(args, "line", False):
         from brainware.pace import line
 
         board.write(cfg.home, b, cfg.knowledge_roots)
         print(line(b) if b else "🧬 등록한 프로젝트가 없다")
         return 0
-    if args.command == "today":
+    if args.command == "checkpoint":
         print(board.text(b, gaps))
         path = board.write(cfg.home, b, cfg.knowledge_roots)
         print(f"\n🖼 상황판: {path}")
@@ -275,7 +275,7 @@ def _cmd_make(args: argparse.Namespace) -> int:
         print("(노트 · 이어 둔 노트 · 프로젝트 노트 초안이 없다)")
     print(
         "\nAI에게 붙여 넣을 부탁:\n"
-        f"  Brainware의 start_question을 concept=「{c.names[0]}」, make=true로 불러 "
+        f"  Brainware의 review를 concept=「{c.names[0]}」, make=true로 불러 "
         "AI 없이 10분 안에 끝나는 과제 하나와 다 됨 기준을 만들어 고정해 줘."
     )
     return 0
@@ -492,15 +492,15 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("concept", nargs="+")
     p_show.add_argument("--limit", type=int, default=20)
     p_show.set_defaults(func=_cmd_show)
-    p_today = sub.add_parser(
-        "today",
+    p_checkpoint = sub.add_parser(
+        "checkpoint",
         help="상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 (~/.brainware/board.html도)",
     )
-    p_today.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
-    p_today.add_argument(
+    p_checkpoint.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
+    p_checkpoint.add_argument(
         "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
     )
-    p_today.set_defaults(func=_cmd_today)
+    p_checkpoint.set_defaults(func=_cmd_checkpoint)
     p_tui = sub.add_parser(
         "tui", help="터미널 상황판: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
     )
@@ -519,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
     p_defer.set_defaults(func=_cmd_defer)
     p_gaps = sub.add_parser("gaps", help="부족한 곳 일곱 가지를 이유와 함께")
     p_gaps.add_argument("--limit", type=int, default=5)
-    p_gaps.set_defaults(func=_cmd_today)
+    p_gaps.set_defaults(func=_cmd_checkpoint)
     p_known = sub.add_parser("known", help="이미 아는 개념: 숙지할 것에서 뺀다 (기록에만 남는다)")
     p_known.add_argument("concept", nargs="+")
     p_known.add_argument("--undo", action="store_true", help="되돌린다")

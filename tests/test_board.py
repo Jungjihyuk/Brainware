@@ -118,10 +118,17 @@ def test_defer_keeps_verdict_but_hides_from_today(home: Path) -> None:
     assert later is not None and target in [i.concept for i in later.today]
 
 
-def test_cli_today_writes_board_and_defer(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--home", str(home), "today", "--on", "2026-12-05"]) == 0
+def test_cli_checkpoint_writes_board_and_defer(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
     out = capsys.readouterr().out
     assert "따라가나" in out and f"🖼 상황판: {home / 'board.html'}" in out
+    # W-005 AC-7: 옛 명령 이름은 없다 (별칭 없음, ADR-017)
+    with pytest.raises(SystemExit) as gone:
+        main(["--home", str(home), "today"])
+    assert gone.value.code == 2
+    capsys.readouterr()
     assert main(["--home", str(home), "defer", "Checkpoint", "--why", "내일 하자"]) == 0
     assert "⏸ 미룸: Checkpoint" in capsys.readouterr().out
     assert main(["--home", str(home), "defer", "Checkpoint", "--why", " "]) == 4
