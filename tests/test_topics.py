@@ -278,13 +278,13 @@ def test_mcp_known_organize_and_review_with_spaces(home: Path) -> None:
 
     async def go() -> tuple[str, str, str]:
         async with Client(build_server(home)) as c:
-            a = await c.call_tool("today", {"known": "Command"})
-            u = await c.call_tool("today", {"known": "Command", "yes": False})
+            a = await c.call_tool("checkpoint", {"known": "Command"})
+            u = await c.call_tool("checkpoint", {"known": "Command", "yes": False})
             assert "↩ 다시 배울 것으로: Command" in "\n".join(
                 getattr(y, "text", "") for y in u.content
             )
             rows = [{"concept": "LangGraph StateGraph", "title": "그래프 뼈대", "group": "흐름"}]
-            o = await c.call_tool("today", {"organize": rows})
+            o = await c.call_tool("checkpoint", {"organize": rows})
             p = await c.get_prompt(
                 "review",
                 {"concept": "노드", "w2": "다시", "w3": "시도와", "w4": "대체", "w5": "경로"},

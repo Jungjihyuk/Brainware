@@ -66,14 +66,17 @@ def test_five_tools_or_fewer(home: Path) -> None:
     assert sorted(names) == sorted(TOOL_NAMES)
     assert len(names) == 5
     assert "show_map" not in names and "show_concept" not in names
+    # W-005 AC-1 (ADR-017): 하는 일로 지은 이름, 옛 이름은 별칭 없이 없앴다
+    assert set(names) == {"brain_map", "checkpoint", "review", "grade", "document"}
+    assert not {"today", "start_question", "record_answer"} & set(names)
 
 
-def test_today_args_are_grouped(home: Path) -> None:
-    """W-004 AC-8: today의 짝 인자를 묶어 8개보다 적다."""
+def test_checkpoint_args_are_grouped(home: Path) -> None:
+    """W-004 AC-8: checkpoint의 짝 인자를 묶어 8개보다 적다."""
 
     async def body(c: Any) -> dict[str, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
-        return dict(tools["today"].input_schema["properties"])
+        return dict(tools["checkpoint"].input_schema["properties"])
 
     props = run(home, body)
     assert set(props) == {"defer", "why", "until", "link", "known", "yes", "organize"}
@@ -100,11 +103,11 @@ def test_review_done_with_text_only(home: Path) -> None:
     """화면 없이: 오늘 할 것 → 개념 보기 → 질문 고정 → 답 기록 → 다시 오늘 할 것."""
 
     async def body(c: Any) -> list[str]:
-        out = [text(await c.call_tool("today", {}))]
+        out = [text(await c.call_tool("checkpoint", {}))]
         out.append(text(await c.call_tool("brain_map", {"name": "Checkpoint"})))
         q = text(
             await c.call_tool(
-                "start_question",
+                "review",
                 {
                     "concept": "Checkpoint",
                     "question": "스레드가 둘일 때 상태는 어디에 남나?",
@@ -118,7 +121,7 @@ def test_review_done_with_text_only(home: Path) -> None:
         out.append(
             text(
                 await c.call_tool(
-                    "record_answer",
+                    "grade",
                     {
                         "id": qid.group(1),
                         "answer": "상태를 thread별로 저장",
@@ -129,7 +132,7 @@ def test_review_done_with_text_only(home: Path) -> None:
                 )  # fmt: skip
             )
         )
-        out.append(text(await c.call_tool("today", {})))
+        out.append(text(await c.call_tool("checkpoint", {})))
         out.append(text(await c.call_tool("brain_map", {"name": "Checkpoint"})))
         return out
 
@@ -149,7 +152,7 @@ def test_ai_supplied_question(home: Path) -> None:
     async def body(c: Any) -> str:
         return text(
             await c.call_tool(
-                "start_question",
+                "review",
                 {
                     "concept": "State",
                     "question": "리듀서는 왜 필요한가?",
@@ -163,14 +166,12 @@ def test_ai_supplied_question(home: Path) -> None:
     assert review.read_log(home)[0]["asked_by"] == "ai"
 
 
-def test_grade_pending_through_record_answer(home: Path) -> None:
+def test_grade_pending_through_grade_tool(home: Path) -> None:
     q = review.start_question(home, "Checkpoint", "질문", ["기준"], surface="web")
     review.record_answer(home, q["id"], "답", "correct", judged_by="self", surface="web")
 
     async def body(c: Any) -> str:
-        return text(
-            await c.call_tool("record_answer", {"id": q["id"], "result": "wrong", "note": "틀림"})
-        )
+        return text(await c.call_tool("grade", {"id": q["id"], "result": "wrong", "note": "틀림"}))
 
     out = run(home, body)
     assert "AI 채점 기록: 틀림 (사용자 판정 맞음과 다름)" in out
@@ -181,12 +182,8 @@ def test_grade_pending_through_record_answer(home: Path) -> None:
 def test_errors_are_text(home: Path) -> None:
     async def body(c: Any) -> list[str]:
         return [
-            text(await c.call_tool("start_question", {"concept": "없는 개념"})),
-            text(
-                await c.call_tool(
-                    "record_answer", {"id": "q-x", "answer": "a", "result": "correct"}
-                )
-            ),
+            text(await c.call_tool("review", {"concept": "없는 개념"})),
+            text(await c.call_tool("grade", {"id": "q-x", "answer": "a", "result": "correct"})),
             text(await c.call_tool("brain_map", {"name": "checkpoint"})),
         ]
 
@@ -200,10 +197,10 @@ def test_no_denied_and_no_token_in_responses(home: Path) -> None:
 
     async def body(c: Any) -> str:
         parts = [text(await c.call_tool("brain_map", {}))]
-        parts.append(text(await c.call_tool("today", {})))
+        parts.append(text(await c.call_tool("checkpoint", {})))
         for n in ("Checkpoint", "State", "MOC", "Secret"):
             parts.append(text(await c.call_tool("brain_map", {"name": n})))
-        parts.append(text(await c.call_tool("start_question", {"concept": "State"})))
+        parts.append(text(await c.call_tool("review", {"concept": "State"})))
         return "\n".join(parts)
 
     out = run(home, body)
@@ -298,11 +295,11 @@ def test_make_mode_through_review_tools(home: Path) -> None:
     from brainware import make
 
     async def body(c: Any) -> list[str]:
-        out = [text(await c.call_tool("start_question", {"concept": "Checkpoint", "make": True}))]
+        out = [text(await c.call_tool("review", {"concept": "Checkpoint", "make": True}))]
         out.append(
             text(
                 await c.call_tool(
-                    "start_question",
+                    "review",
                     {
                         "concept": "Checkpoint",
                         "make": True,
@@ -312,17 +309,13 @@ def test_make_mode_through_review_tools(home: Path) -> None:
                 )  # fmt: skip
             )
         )
-        out.append(
-            text(await c.call_tool("start_question", {"concept": "Checkpoint", "make": True}))
-        )
+        out.append(text(await c.call_tool("review", {"concept": "Checkpoint", "make": True})))
         mid = re.search(r"id (m-[0-9a-f]+)", out[1])
         assert mid
-        out.append(text(await c.call_tool("record_answer", {"id": mid.group(1)})))
+        out.append(text(await c.call_tool("grade", {"id": mid.group(1)})))
         out.append(
             text(
-                await c.call_tool(
-                    "record_answer", {"id": mid.group(1), "answer": "~/a.py", "note": "됐다"}
-                )
+                await c.call_tool("grade", {"id": mid.group(1), "answer": "~/a.py", "note": "됐다"})
             )
         )
         return out

@@ -140,13 +140,13 @@ def _run(home: Path, body: Any) -> Any:
 def test_mcp_today_carries_board(home: Path) -> None:
     async def body(c: Any) -> tuple[Any, Any, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
-        res = await c.call_tool("today", {})
+        res = await c.call_tool("checkpoint", {})
         ui = await c.read_resource(BOARD_URI)
         return tools, res, ui
 
     tools, res, ui = _run(home, body)
     assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) == 5
-    meta: dict[str, Any] = dict(tools["today"].meta or {})
+    meta: dict[str, Any] = dict(tools["checkpoint"].meta or {})
     ui_meta: dict[str, Any] = meta.get("ui") or {}
     assert ui_meta.get("resourceUri") == BOARD_URI
     text = "\n".join(getattr(x, "text", "") for x in res.content)
@@ -164,7 +164,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
 
 def test_mcp_defer(home: Path) -> None:
     async def body(c: Any) -> Any:
-        return await c.call_tool("today", {"defer": "Checkpoint", "why": "오늘은 회의"})
+        return await c.call_tool("checkpoint", {"defer": "Checkpoint", "why": "오늘은 회의"})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)
@@ -184,18 +184,18 @@ def test_fake_adapter_drives_board() -> None:
 
 
 def test_prompts_are_slash_commands(home: Path) -> None:
-    """MCP 프롬프트 = Claude Code의 /mcp__bw__today 등. 도구 수(5)에는 들지 않는다."""
+    """MCP 프롬프트 = Claude Code의 /mcp__bw__checkpoint 등. 도구 수(5)에는 들지 않는다."""
 
     async def body(c: Any) -> tuple[list[str], Any, int]:
         names = [p.name for p in (await c.list_prompts()).prompts]
-        got = await c.get_prompt("today", {})
+        got = await c.get_prompt("checkpoint", {})
         tools = len((await c.list_tools()).tools)
         return names, got, tools
 
     names, got, tools = _run(home, body)
-    assert set(names) == {"today", "review", "defer"} and tools == 5
+    assert set(names) == {"checkpoint", "review", "defer"} and tools == 5
     msg = got.messages[0].content
-    assert "today" in getattr(msg, "text", "")
+    assert "checkpoint" in getattr(msg, "text", "")
 
 
 def test_apps_host_gets_structured_and_no_repeat(
@@ -210,7 +210,7 @@ def test_apps_host_gets_structured_and_no_repeat(
     monkeypatch.setattr(mcp_server, "client_supports_apps", always)
 
     async def body(c: Any) -> Any:
-        return await c.call_tool("today", {})
+        return await c.call_tool("checkpoint", {})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)
