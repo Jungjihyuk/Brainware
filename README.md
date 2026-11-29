@@ -69,7 +69,7 @@ paths = ["/Users/<나>/Documents/GitHub/<내 프로젝트>"]
 
 ```sh
 uv run brainware index          # 두 번째부터는 바뀐 파일만 다시 읽는다
-uv run brainware today          # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
+uv run brainware checkpoint     # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
 uv run brainware show "Checkpoint"
 ```
 
@@ -86,7 +86,9 @@ uv run brainware show "Checkpoint"
 ## 세 앱에 연결하기 (MCP)
 
 MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
-`brain_map` · `today` · `start_question` · `record_answer` · `document`.
+`brain_map` · `checkpoint` · `review` · `grade` · `document`.
+`checkpoint`는 상황판, `review`는 복습 시작(질문 고정), `grade`는 답 채점 · 기록이다.
+0.1.0에서 이름이 바뀌었다 (옛 이름은 없음): `today` → `checkpoint`, `start_question` → `review`, `record_answer` → `grade`. 터미널 `brainware today`도 `brainware checkpoint`가 됐다.
 `document`는 이해한 것을 노트로 남기자고 내미는 도구다. 노트는 사용자가 승인할 때만 생긴다.
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
@@ -98,7 +100,7 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 
 | 명령 | 하는 일 |
 |---|---|
-| `/mcp__bw__today` | 상황판 (따라가나 · 오늘 · 언제까지) |
+| `/mcp__bw__checkpoint` | 상황판 (따라가나 · 오늘 · 언제까지) |
 | `/mcp__bw__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
 | `/mcp__bw__defer <개념> <이유> [날짜]` | 미룸(이유) |
 
@@ -148,7 +150,7 @@ uv run brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux �
 Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은 그릴 수 없다). 그래서 터미널에서 그림을 보려면 이 TUI를 옆 칸에 띄우거나 `board.html`을 연다.
 
 ### 상황판 (서버 없이)
-`brainware today` · MCP `today`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `today`를 부르면 같은 상황판이 채팅 안에 뜬다.
+`brainware checkpoint` · MCP `checkpoint`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `checkpoint`를 부르면 같은 상황판이 채팅 안에 뜬다.
 
 | 칸 | 보이는 것 |
 |---|---|
@@ -160,20 +162,20 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 
 - **개념**은 프로젝트 문서의 `시스템 구조` 표 "기술" 칸에서 뽑는다. 처음 쓴 날과 작업은 git 기록에서 (코드 위치의 첫 커밋).
 - **AI가 막힌 것은 보이지 않는다.** 물은 대화가 모두 무인 반복(`loop-`)인 카드는 부채로 세지 않는다. 기술 칸의 기술과 짝이 맞으면 그 이름만 빌려 쓰고, 짝이 없으면 어디에도 나오지 않는다. 사람이 한 번이라도 물었거나 애매하면 사람의 것으로 남긴다.
-- 쉬운 제목과 묶음은 AI가 `today(organize=…)`로 붙인다 (`~/.brainware/topics.jsonl`에만, 개념을 새로 만들지 못함).
-- 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (되돌리기 `--undo`, MCP `today`의 `known`, 되돌리기는 `known` + `yes=false`).
+- 쉬운 제목과 묶음은 AI가 `checkpoint(organize=…)`로 붙인다 (`~/.brainware/topics.jsonl`에만, 개념을 새로 만들지 못함).
+- 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (되돌리기 `--undo`, MCP `checkpoint`의 `known`, 되돌리기는 `known` + `yes=false`).
 
-할 일이 끝날 때 한 줄만 보려면 `brainware today --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
+할 일이 끝날 때 한 줄만 보려면 `brainware checkpoint --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
 
-💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `today`의 `link`로 승인한다 (거절은 `yes=false`) (노트 · 카드는 그대로).
+💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `checkpoint`의 `link`로 승인한다 (거절은 `yes=false`) (노트 · 카드는 그대로).
 
-미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `today`의 `defer` · `why` · `until`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
+미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `checkpoint`의 `defer` · `why` · `until`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
 
 ### 🛠 10분 만들기
 
 복습을 맞힌 개념에도 "🛠 만든 적 없음"이 뜬다면, 그 개념으로 **AI 없이 10분 안에 끝나는 과제** 하나를 만들어 본다.
-AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `start_question(make=true)`로 노트의 그 절을 받아 과제와 "다 됨" 기준을 만들고 고정한다 (`m-` 번호, 같은 개념으로 다시 시작하면 그 과제가 그대로 온다).
-다 만들면 결과 링크(파일 경로 · 저장소 주소)와 한 줄 소감으로 `record_answer(id=m-…)` — 링크가 없으면 끝나지 않는다. "AI 없이"는 본인 표시다.
+AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`로 노트의 그 절을 받아 과제와 "다 됨" 기준을 만들고 고정한다 (`m-` 번호, 같은 개념으로 다시 시작하면 그 과제가 그대로 온다).
+다 만들면 결과 링크(파일 경로 · 저장소 주소)와 한 줄 소감으로 `grade(id=m-…)` — 링크가 없으면 끝나지 않는다. "AI 없이"는 본인 표시다.
 끝낸 기록은 `~/.brainware/makes.jsonl`에만 남고, 부족한 곳 · 개념 보기(지나온 길 🛠) · 프로젝트 보기(🛠 만듦)의 증거가 된다. LanternSpec 카드가 "연습 중"인 것만으로는 🛠가 아니다. 만든 것을 노트로 남기고 싶으면 "노트로 남겨 줘" (승인 뒤 `document`).
 
 ---
@@ -184,7 +186,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `start_question(mak
 |---|---|
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
-| `brainware today [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |
+| `brainware checkpoint [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
 | `brainware tui [--on 날짜]` | 터미널 상황판 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |

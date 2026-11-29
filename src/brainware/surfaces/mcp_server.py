@@ -28,7 +28,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
-from brainware import make, notes, review
+from brainware import __version__, make, notes, review
 from brainware.adapters import load_graph, material
 from brainware.config import Config, start
 from brainware.core.model import Section
@@ -503,7 +503,9 @@ def build_server(home: Path | None = None) -> MCPServer:
             result["content"] = content
         return CallToolResult.model_validate(result)
 
-    server = MCPServer("brainware", instructions=INSTRUCTIONS, extensions=[apps])
+    server = MCPServer(
+        "brainware", instructions=INSTRUCTIONS, version=__version__, extensions=[apps]
+    )
 
     @server.tool(
         name="review",

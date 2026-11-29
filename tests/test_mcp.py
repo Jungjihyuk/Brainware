@@ -290,6 +290,50 @@ def test_no_old_names_in_guides(home: Path) -> None:
     assert "brain_map" in text_all and "defer=X" in text_all
 
 
+def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
+    """W-005 AC-9 · 10: 안내 글 · 프롬프트 · README · 상황판에 옛 이름이 없고 버전은 0.1.0."""
+    import ast
+    import re
+
+    import brainware
+    from brainware.surfaces import board as board_mod
+    from brainware.surfaces import cli
+    from brainware.surfaces import mcp_server as mcp_mod
+
+    old = re.compile(r"\b(today|start_question|record_answer)\b")
+
+    async def body(c: Any) -> tuple[str, str]:
+        tools = (await c.list_tools()).tools
+        prompts = (await c.list_prompts()).prompts
+        texts = [f"{t.name} {t.title} {t.description}" for t in tools]
+        texts += [f"{p.name} {p.title} {p.description}" for p in prompts]
+        for name, args in (("checkpoint", {}), ("review", {"concept": "X"}),
+                           ("defer", {"concept": "X", "why": "Y"})):  # fmt: skip
+            got = await c.get_prompt(name, args)
+            texts.append(getattr(got.messages[0].content, "text", ""))
+        return "\n".join(texts), c.server_info.version
+
+    seen, version = run(home, body)
+    # 도구가 돌려주는 안내 글은 이 세 파일의 글자열에서 나온다 (코드 안쪽 이름은 세지 않는다)
+    for mod in (mcp_mod, cli, board_mod):
+        tree = ast.parse(Path(str(mod.__file__)).read_text(encoding="utf-8"))
+        seen += "\n".join(
+            n.value
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        )
+    root = Path(__file__).parent.parent
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    page = (root / "src/brainware/surfaces/web/board.html").read_text(encoding="utf-8")
+    assert not old.findall(seen)
+    # README는 바뀐 이름을 알리는 한 줄에만 옛 이름이 있다
+    lines = [ln for ln in readme.splitlines() if old.search(ln)]
+    assert len(lines) == 1 and "0.1.0" in lines[0] and "`today` → `checkpoint`" in lines[0]
+    assert "brainware today" not in page and "brainware checkpoint" in page
+    assert brainware.__version__ == "0.1.0" == version
+    assert 'version = "0.1.0"' in (root / "pyproject.toml").read_text(encoding="utf-8")
+
+
 def test_make_mode_through_review_tools(home: Path) -> None:
     """W-002 AC-1 · 3 · 5 · 6: 재료 → 과제 고정 → 다시 시작하면 같은 과제 → 링크로 끝냄."""
     from brainware import make
