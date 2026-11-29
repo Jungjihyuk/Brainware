@@ -117,3 +117,16 @@ class Scope:
             raise PermissionError(f"닫힌 범위라 열지 않는다: {rel}")
         with (self.root / rel_p).open("rb") as f:
             return f.read()
+
+
+def top_folders(root: Path) -> list[str]:
+    """볼트 최상위 폴더 이름만 (숨김 · 링크 · 건너뛰는 폴더 제외). 파일을 열지 않는다.
+
+    읽을 폴더를 고르기 전(`brainware init`)에만 쓴다. 이름 말고는 아무것도 보지 않는다.
+    """
+    out: list[str] = []
+    for p in sorted(root.iterdir(), key=lambda x: x.name):
+        if p.name.startswith(".") or p.name in SKIP_DIRS or p.is_symlink() or not p.is_dir():
+            continue
+        out.append(p.name)
+    return out

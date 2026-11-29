@@ -12,6 +12,7 @@ import pytest
 from brainware.config import UnsafeHomeError
 from brainware.interfaces.cli import main
 from brainware.interfaces.web.server import BrainwareServer, NotLoopbackError
+from vault_defaults import TOML
 
 KEY = "test-key-0123456789abcdef"
 
@@ -125,7 +126,10 @@ def test_web_refuses_home_in_vault(tmp_path: Path) -> None:
     vault = tmp_path / "vault"
     home = vault / ".bw"
     home.mkdir(parents=True)
-    (home / "config.toml").write_text(f'[vault]\npath = "{vault}"\n', encoding="utf-8")
+    (home / "config.toml").write_text(
+        f'[vault]\npath = "{vault}"\n{TOML}',
+        encoding="utf-8",
+    )
     with pytest.raises(UnsafeHomeError):
         from brainware.config import start
 

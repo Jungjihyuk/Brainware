@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -13,8 +14,12 @@ from pathlib import Path
 
 from brainware.sources.readonly import Scope, ScopeError, check_rel
 
-DEFAULT_ALLOW = ("2. Study", "3. Projects")
-DEFAULT_DENY = ("4. Work", "1. Life Canvas")
+# 읽을 · 닫을 폴더는 사람이 고른다 (`brainware init`, ADR-001). 기본값은 비어 있다 — 읽을 폴더가
+# 없으면 볼트를 읽지 않는다 (W-008)
+DEFAULT_ALLOW: tuple[str, ...] = ()
+DEFAULT_DENY: tuple[str, ...] = ()
+CONFIG_NAME = "config.toml"
+INIT_HINT = "터미널에서 `brainware init`을 실행해 볼트 경로와 읽을 폴더를 고른다"
 
 
 class UnsafeHomeError(RuntimeError):
@@ -148,3 +153,50 @@ def start(home: Path | None = None, vault_override: Path | None = None) -> Confi
     roots = (vault.path, *cfg.knowledge_roots)
     check_home_safe(cfg.home, roots)
     return Config(home=cfg.home, vault=vault, knowledge_roots=roots)
+
+
+def setup_problem(home: Path | None = None) -> str:
+    """설정이 모자라면 무엇이 모자란지와 할 일을 한 줄로. 괜찮으면 빈 글 (W-008)."""
+    f = (home or default_home()) / CONFIG_NAME
+    if not f.is_file():
+        return f"⚙ 설정이 없다 ({f}). {INIT_HINT}."
+    try:
+        with f.open("rb") as fh:
+            data = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return f"⚙ 설정 파일을 읽지 못했다 ({f}: {e}). {INIT_HINT}."
+    v = data.get("vault")
+    if not isinstance(v, dict) or "path" not in v:
+        return f"⚙ 설정에 볼트 경로가 없다 ({f}). {INIT_HINT}."
+    vd: dict[str, object] = v  # pyright: ignore[reportUnknownVariableType]
+    if not _str_tuple(vd.get("allow"), DEFAULT_ALLOW):
+        return f"⚙ 읽을 폴더가 없어 볼트를 읽지 않았다 ({f}). {INIT_HINT}."
+    return ""
+
+
+def _toml(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)  # JSON 글자열은 TOML 기본 글자열로도 맞다
+
+
+def _toml_list(items: tuple[str, ...] | list[str]) -> str:
+    return "[" + ", ".join(_toml(x) for x in items) + "]"
+
+
+def render(
+    vault: VaultConfig, projects: list[str] | None = None, knowledge: list[str] | None = None
+) -> str:
+    """설정 파일 글 (TOML). `brainware init`이 쓴다. 프로젝트 · 지식 저장소 경로는 그대로 옮긴다."""
+    lines = [
+        "# Brainware 설정 — `brainware init`이 만들었다. 손으로 고쳐도 된다.",
+        "[vault]",
+        f"path = {_toml(str(vault.path))}",
+        f"allow = {_toml_list(vault.allow)}",
+        f"deny = {_toml_list(vault.deny)}",
+    ]
+    if vault.write_dir:
+        lines.append(f"write_dir = {_toml(vault.write_dir)}")
+    if projects:
+        lines += ["", "[projects]", f"paths = {_toml_list(projects)}"]
+    if knowledge:
+        lines += ["", "[knowledge]", f"roots = {_toml_list(knowledge)}"]
+    return "\n".join(lines) + "\n"

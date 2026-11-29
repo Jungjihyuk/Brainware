@@ -19,6 +19,7 @@ from brainware.interfaces.cli import main
 from brainware.interfaces.web.server import BrainwareServer
 from brainware.workflows import review
 from brainware.workflows.review import ReviewError, grade_pending, record_answer, start_question
+from vault_defaults import ALLOW, DENY, TOML
 
 KEY = "k" * 43
 D0 = date(2026, 11, 25)
@@ -31,8 +32,11 @@ def home(tmp_path: Path) -> Path:
     p.parent.mkdir(parents=True)
     p.write_text("# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
-    (h / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
+    (h / "config.toml").write_text(
+        f'[vault]\npath = "{root}"\n{TOML}',
+        encoding="utf-8",
+    )
     return h
 
 
@@ -232,7 +236,7 @@ def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
     s = BrainwareServer(port=0, key=KEY, home=h)
     s.start_background()
     try:

@@ -19,6 +19,7 @@ from brainware.interfaces.mcp_server import MAP_META, MAP_URI, TOOL_NAMES, build
 from brainware.secret import Secret
 from brainware.workflows import review
 from leak import find_leaks
+from vault_defaults import ALLOW, DENY, TOML
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_mcp_9f0e1d2c3b4a"
 
@@ -40,8 +41,11 @@ def home(tmp_path: Path) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
-    (h / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
+    (h / "config.toml").write_text(
+        f'[vault]\npath = "{root}"\n{TOML}',
+        encoding="utf-8",
+    )
     return h
 
 
@@ -213,7 +217,10 @@ def test_refuses_home_inside_vault(tmp_path: Path) -> None:
     vault = tmp_path / "vault"
     h = vault / ".bw"
     h.mkdir(parents=True)
-    (h / "config.toml").write_text(f'[vault]\npath = "{vault}"\n', encoding="utf-8")
+    (h / "config.toml").write_text(
+        f'[vault]\npath = "{vault}"\n{TOML}',
+        encoding="utf-8",
+    )
     with pytest.raises(UnsafeHomeError):
         build_server(h)
 

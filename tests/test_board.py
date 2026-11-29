@@ -32,6 +32,7 @@ from brainware.status import pace
 from fake_lantern import make_project
 from leak import find_leaks
 from test_adapters import PLAIN_NOTES, PLAIN_TODO, plain_adapter
+from vault_defaults import ALLOW, DENY, TOML
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_board_5e6f7a8b"
 TODAY = date(2026, 11, 25)
@@ -51,9 +52,10 @@ def home(tmp_path: Path) -> Path:
         p.write_text(text, encoding="utf-8")
     proj = make_project(tmp_path / "proj")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
     (h / "config.toml").write_text(
-        f'[vault]\npath = "{root}"\n\n[projects]\npaths = ["{proj}"]\n', encoding="utf-8"
+        f'[vault]\npath = "{root}"\n{TOML}\n[projects]\npaths = ["{proj}"]\n',
+        encoding="utf-8",
     )
     return h
 
@@ -330,9 +332,10 @@ def test_near_map_data_is_redacted(tmp_path: Path) -> None:
     (root / "2. Study" / f"{token}.md").write_text("[[Checkpoint]]\n", encoding="utf-8")
     proj = make_project(tmp_path / "proj")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
     (h / "config.toml").write_text(
-        f'[vault]\npath = "{root}"\n\n[projects]\npaths = ["{proj}"]\n', encoding="utf-8"
+        f'[vault]\npath = "{root}"\n{TOML}\n[projects]\npaths = ["{proj}"]\n',
+        encoding="utf-8",
     )
     Secret(token)
     b, _ = board.load(h, TODAY)

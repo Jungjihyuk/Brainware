@@ -16,6 +16,7 @@ from brainware.interfaces.cli import main
 from brainware.interfaces.load import load_graph
 from brainware.sources.obsidian import Note
 from leak import find_leaks
+from vault_defaults import ALLOW, DENY
 
 
 def note(
@@ -153,7 +154,7 @@ def test_cli_show_from_vault(tmp_path: Path, capsys: pytest.CaptureFixture[str])
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     home = tmp_path / "home"
-    index.build(home, VaultConfig(root), (root,))
+    index.build(home, VaultConfig(root, ALLOW, DENY), (root,))
     assert main(["--home", str(home), "show", "Checkpoint"]) == 0
     out = capsys.readouterr().out
     assert "💪 강한 연결 · 근거 2가지  State" in out
