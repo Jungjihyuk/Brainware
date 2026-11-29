@@ -25,8 +25,8 @@ LAYERS = {
 }  # fmt: skip
 FOLDERS = {"core", "sources", "store", "index", "adapters", "graph", "workflows", "status",
            "interfaces"}  # fmt: skip
-# 알고 남긴 예외: 연결 승인 사건을 events.jsonl에도 적는다 → IDEA-019에서 links.jsonl 한 곳으로
-KNOWN = {("workflows/links.py", "status")}
+# 알고 남긴 예외: 없음 (W-007에서 workflows/links → status/events를 없앴다)
+KNOWN: set[tuple[str, str]] = set()
 
 
 def _layer_of_file(p: Path) -> str:
@@ -70,7 +70,7 @@ def test_only_nine_folders() -> None:
 
 
 def test_imports_only_go_down() -> None:
-    """AC-6 · 7 · 8: 거꾸로 가는 import는 알고 남긴 예외 한 곳뿐이다."""
+    """W-006 AC-6 · 7 · 8, W-007 AC-4: 거꾸로 가는 import가 하나도 없다."""
     back: set[tuple[str, str]] = set()
     lines: list[str] = []
     for p in sorted(SRC.rglob("*.py")):
