@@ -225,3 +225,43 @@ def test_nfd_file_name_is_matched(world: tuple[Path, Path, Path]) -> None:
     v = next(v for v in classify(next(iter(load_projects(home))), g, []) if v.card.id == "D-002")
     assert v.stage == "📝 앎"
     assert board.suggestions(home, g) == []
+
+
+def _thumbs(home: Path) -> list[tuple[str, str, str, str, list[str]]]:
+    """지나온 길의 👍 사건: (글, 이유, 누가, 받는 문서, 닿는 것)."""
+    from brainware.core.model import APPROVED
+    from brainware.status import events
+
+    g = load_graph(home)
+    return [(e.what, e.why, e.who, e.dst, e.refs) for e in events.load(home, g)
+            if e.kind == APPROVED]  # fmt: skip
+
+
+def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None:
+    """W-007 AC-2: 승인 · 되돌림 · 거절의 👍 사건 글이 바꾸기 전과 같다 (기록 방식과 상관없이)."""
+    from datetime import datetime, timedelta
+
+    from brainware.core.model import APPROVED
+    from brainware.status import events
+
+    vault, proj, home = world
+    _move_renamed(vault, proj)
+    _index(home)
+    before = datetime.now() - timedelta(seconds=1)
+    s = board.suggestions(home, load_graph(home))[0]
+    board.decide(home, s.id, True, who="mcp")
+    board.undo(home, s.id)
+    board.decide(home, s.id, False)
+    doc = "2. Study/AI/구조화된 출력 정리.md"
+    refs = [s.debt_ref, doc]
+    assert _thumbs(home) == [
+        ("노트 「구조화된 출력 정리」 연결 승인", s.why, "mcp", doc, refs),
+        ("노트 「구조화된 출력 정리」 연결 되돌림", "", "사람", doc, refs),
+        ("노트 「구조화된 출력 정리」 연결 거절", s.why, "사람", doc, refs),
+    ]
+    g = load_graph(home)
+    got = [e for e in events.load(home, g) if e.kind == APPROVED]
+    assert all(e.exact and before <= e.at <= datetime.now() for e in got)
+    assert "👍 승인  노트 「구조화된 출력 정리」 연결 승인  (초안과 내용이 같다" in events.render(
+        got
+    )
