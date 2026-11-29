@@ -143,8 +143,8 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
 
 
 def _cmd_link(args: argparse.Namespace) -> int:
-    from brainware.adapters import load_graph
     from brainware.interfaces import board
+    from brainware.interfaces.load import load_graph
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     if args.undo:
@@ -230,9 +230,9 @@ def _cmd_known(args: argparse.Namespace) -> int:
 
 def _cmd_make(args: argparse.Namespace) -> int:
     """10분 만들기 (W-002): 열린 과제 보기 · 재료와 부탁 문장 · 끝냄(--done) · 기록(--log)."""
-    from brainware.adapters import load_graph, material
     from brainware.graph.show import find
-    from brainware.workflows import make
+    from brainware.interfaces.load import load_graph
+    from brainware.workflows import make, material
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     if args.log:
@@ -282,9 +282,9 @@ def _cmd_make(args: argparse.Namespace) -> int:
 
 
 def _cmd_review(args: argparse.Namespace) -> int:
-    from brainware.adapters import load_graph, material
     from brainware.graph.show import find
-    from brainware.workflows import review
+    from brainware.interfaces.load import load_graph
+    from brainware.workflows import material, review
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     name = " ".join(args.concept)
@@ -438,8 +438,9 @@ def _print_notes_log(home: Path) -> None:
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
-    from brainware.adapters import load_graph, read_project, registered_projects
+    from brainware.adapters import read_project, registered_projects
     from brainware.graph.project import classify, render
+    from brainware.interfaces.load import load_graph
     from brainware.workflows import make
     from brainware.workflows.review import signals_reviews
 

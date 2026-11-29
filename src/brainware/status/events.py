@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from brainware import store
+from brainware.adapters import lanternspec, obsidian, read_project, registered_projects
 from brainware.core.model import (
     ASKED,
     BORN,
@@ -53,6 +54,8 @@ from brainware.core.model import (
 from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
+from brainware.workflows import make
+from brainware.workflows.review import read_log as review_log
 
 LOG_REL = "events.jsonl"
 _SLACK = timedelta(minutes=5)  # 초안과 노트의 시각 차이 허용 (커밋은 파일보다 늦게 찍힌다)
@@ -312,3 +315,28 @@ def render(events: list[Event], limit: int = 30) -> str:
             f"  {stamp}  {ICON.get(e.kind, '·')} {e.kind}  {what}" + (f"  ({tail})" if tail else "")
         )
     return "\n".join(lines)
+
+
+# --- 모으기: 원천 · 기록에서 사건을 다시 모은다 (ADR-018, 전에는 adapters) ---
+
+
+def load(home: Path, graph: Graph) -> list[Event]:
+    """사건을 원천에서 다시 모은다: 할 일 · 막힌 것 · 물음 · 초안 · 노트가 생긴 때 · 복습 · 제안."""
+    out: list[Event] = []
+    for root in registered_projects(home):
+        if not root.is_dir():
+            continue
+        p = read_project(root)
+        out += from_project(p) + lanternspec.events(root, p)
+    # 노트가 생긴 때는 막힌 것과 닿은 노트 · 초안과 같은 제목의 노트만 본다 (전부 훑지 않는다)
+    titles = {e.what for e in out if e.kind == DRAFTED}
+    near: set[str] = set()
+    for c in graph.concepts.values():
+        if any(m.kind != "doc" for m in c.members):
+            near |= {m.ref for m in c.members}
+            for m in c.members:
+                near |= set(noted_docs(graph, m.ref))
+    docs = [d for r, d in graph.docs.items() if r in near or d.title in titles]
+    out += obsidian.born_events(home, [d for d in docs if d.source == obsidian.SOURCE])
+    out += from_reviews(review_log(home)) + from_makes(make.read_log(home)) + from_own(home)
+    return out + derive(out, graph)

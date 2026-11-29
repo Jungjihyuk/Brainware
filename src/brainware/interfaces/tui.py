@@ -446,8 +446,9 @@ class BrainwareTUI(App[None]):
         if not self.selected:
             self.notify("고른 개념이 없다", severity="warning")
             return
-        from brainware.adapters import load_graph, material
         from brainware.graph.show import find
+        from brainware.interfaces.load import load_graph
+        from brainware.workflows import material
 
         graph = load_graph(self.home)
         c, _ = find(graph, self.selected)

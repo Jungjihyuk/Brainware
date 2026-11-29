@@ -160,8 +160,9 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
 
     지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트.
     """
-    from brainware.adapters import SOURCES, load_graph, load_projects
+    from brainware.adapters import SOURCES
     from brainware.graph.project import project_signals
+    from brainware.interfaces.load import load_graph, load_projects
     from brainware.status.gaps import Signals, find_gaps
 
     today = today or date.today()
@@ -215,7 +216,8 @@ def maps(graph: Graph, refs: list[str]) -> dict[str, dict[str, object]]:
 
 def suggestions(home: Path, graph: Graph) -> list[Suggestion]:
     """💡 연결 제안: 등록한 프로젝트들의 노트 초안 ↔ 지식 문서 (P14)."""
-    from brainware.adapters import lanternspec, load_projects
+    from brainware.adapters import lanternspec
+    from brainware.interfaces.load import load_projects
 
     drafts = [
         d for p in load_projects(home) for d in lanternspec.drafts(p.root, p)
@@ -227,7 +229,7 @@ def decide(
     home: Path, sid: str, yes: bool, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> Suggestion:
     """제안 번호(L-xxxxxx)로 승인 · 거절. 없으면 ValueError."""
-    from brainware.adapters import load_graph
+    from brainware.interfaces.load import load_graph
 
     found = next((s for s in suggestions(home, load_graph(home)) if s.id == sid.strip()), None)
     if found is None:
@@ -240,7 +242,7 @@ def undo(
     home: Path, sid: str, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> Suggestion:
     """정한 연결(승인 · 거절)을 번호로 되돌린다. 없으면 ValueError."""
-    from brainware.adapters import load_graph
+    from brainware.interfaces.load import load_graph
 
     found = next((s for s, _ in links.decided_links(home, load_graph(home)) if s.id == sid.strip()),
                  None)  # fmt: skip
@@ -252,7 +254,7 @@ def undo(
 
 def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event]]:
     """막힌 것마다 그 개념의 지나온 길 (P13). 열쇠는 막힌 것의 이름."""
-    from brainware.adapters import load_events
+    from brainware.status.events import load as load_events
 
     all_events = load_events(home, graph)
     out: dict[str, list[Event]] = {}
@@ -270,9 +272,10 @@ def concept_text(home: Path, name: str, limit: int = 15, graph: Graph | None = N
 
     사건 글(카드의 물음 줄 · 커밋 메시지)이 들어가므로 토큰은 여기서 가린다 (AC-S6).
     """
-    from brainware.adapters import load_events, load_graph
     from brainware.graph.show import find
     from brainware.graph.show import render as render_concept
+    from brainware.interfaces.load import load_graph
+    from brainware.status.events import load as load_events
 
     graph = graph or load_graph(home)
     out = render_concept(graph, name, limit=limit)

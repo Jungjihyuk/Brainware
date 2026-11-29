@@ -12,13 +12,14 @@ from typing import Any
 import pytest
 
 from brainware import index
-from brainware.adapters import lanternspec, load_graph, load_projects
+from brainware.adapters import lanternspec
 from brainware.config import load_config
 from brainware.core.model import Doc, Project, Task, Topic
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import build_graph
 from brainware.interfaces import board
 from brainware.interfaces.cli import main
+from brainware.interfaces.load import load_graph, load_projects
 from brainware.sources.lanternspec import first_commits
 from brainware.status import pace
 from brainware.status import topics as tp

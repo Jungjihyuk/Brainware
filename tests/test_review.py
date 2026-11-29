@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 
 from brainware import index
-from brainware.adapters import load_graph
 from brainware.config import VaultConfig
 from brainware.interfaces.cli import main
+from brainware.interfaces.load import load_graph
 from brainware.status.gaps import Mark, Signals, find_gaps
 from brainware.workflows import review
 from brainware.workflows.review import ReviewError, record_answer, start_question

@@ -13,13 +13,13 @@ from pathlib import Path
 import pytest
 
 from brainware import audit, index
-from brainware.adapters import load_graph, load_projects
 from brainware.config import VaultConfig, load_config
 from brainware.graph.edges import Kind
 from brainware.graph.project import classify
 from brainware.graph.show import find
 from brainware.interfaces import board
 from brainware.interfaces.cli import main
+from brainware.interfaces.load import load_graph, load_projects
 from brainware.status import pace
 from brainware.workflows import links
 from fake_lantern import make_project

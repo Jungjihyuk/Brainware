@@ -274,8 +274,8 @@ def test_trail_text_is_redacted(home: Path, tmp_path: Path) -> None:
 
 
 def test_near_map_is_only_the_neighborhood(home: Path) -> None:
-    from brainware.adapters import load_graph
     from brainware.graph.show import NEAR_LIMIT, find, neighborhood
+    from brainware.interfaces.load import load_graph
 
     g = load_graph(home)
     c, _ = find(g, "Checkpoint")

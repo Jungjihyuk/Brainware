@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from brainware import index
-from brainware.adapters import load_graph, material
 from brainware.config import load_config
 from brainware.core.model import Section
 from brainware.graph.show import find
-from brainware.workflows import review
+from brainware.interfaces.load import load_graph
+from brainware.workflows import material, review
 from fake_lantern import make_project
 from leak import find_leaks
 

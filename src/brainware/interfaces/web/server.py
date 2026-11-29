@@ -143,8 +143,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
         elif path == "/api/map" and self.server.home is not None:
-            from brainware.adapters import load_graph
             from brainware.graph.show import map_data
+            from brainware.interfaces.load import load_graph
 
             area = parse_qs(urlsplit(self.path).query).get("area", [""])[0]
             self._json(HTTPStatus.OK, map_data(load_graph(self.server.home), area))
@@ -197,9 +197,9 @@ class _Handler(BaseHTTPRequestHandler):
         body = self._body()
         if body is None:
             return
-        from brainware.adapters import load_graph, material
         from brainware.graph.show import find
-        from brainware.workflows import review
+        from brainware.interfaces.load import load_graph
+        from brainware.workflows import material, review
 
         try:
             if path == "/api/review/start":
