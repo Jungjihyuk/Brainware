@@ -46,7 +46,7 @@ def load_docs(home: Path) -> list[Doc]:
 
 def load_projects(home: Path) -> list[Project]:
     """등록한 프로젝트. 사람이 승인한 연결(P14, `~/.brainware/links.jsonl`)을 막힌 것에 붙인다."""
-    from brainware.links import approved
+    from brainware.workflows.links import approved
 
     ok = approved(home)
     projects = [read_project(r) for r in registered_projects(home) if r.is_dir()]
@@ -64,8 +64,8 @@ def load_graph(home: Path) -> Graph:
 
 def load_events(home: Path, graph: Graph) -> list[Event]:
     """사건을 원천에서 다시 모은다: 할 일 · 막힌 것 · 물음 · 초안 · 노트가 생긴 때 · 복습 · 제안."""
-    from brainware import events as ev
-    from brainware.review import read_log
+    from brainware.status import events as ev
+    from brainware.workflows.review import read_log
 
     out: list[Event] = []
     for root in registered_projects(home):
@@ -83,7 +83,7 @@ def load_events(home: Path, graph: Graph) -> list[Event]:
                 near |= set(ev.noted_docs(graph, m.ref))
     docs = [d for r, d in graph.docs.items() if r in near or d.title in titles]
     out += obsidian.born_events(home, [d for d in docs if d.source == obsidian.SOURCE])
-    from brainware import make
+    from brainware.workflows import make
 
     out += ev.from_reviews(read_log(home)) + ev.from_makes(make.read_log(home)) + ev.from_own(home)
     return out + ev.derive(out, graph)

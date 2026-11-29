@@ -51,7 +51,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         return 0
     before = audit.load_snapshot(cfg.home)
     after = audit.take_snapshot(vault, notion_now)
-    from brainware import notes
+    from brainware.workflows import notes
 
     made = {d.path: d.sha256 for d in notes.created(cfg.home)}
     res = audit.compare(before, after, made)
@@ -104,7 +104,7 @@ def _cmd_notion(args: argparse.Namespace) -> int:
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    from brainware.surfaces import board
+    from brainware.interfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     print(board.concept_text(cfg.home, " ".join(args.concept), limit=args.limit))
@@ -114,14 +114,14 @@ def _cmd_show(args: argparse.Namespace) -> int:
 def _cmd_checkpoint(args: argparse.Namespace) -> int:
     from datetime import date
 
-    from brainware.gaps import Gap, Mark
-    from brainware.surfaces import board
+    from brainware.interfaces import board
+    from brainware.status.gaps import Gap, Mark
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
     b, gaps = board.load(cfg.home, on)
     if args.command == "checkpoint" and getattr(args, "line", False):
-        from brainware.pace import line
+        from brainware.status.pace import line
 
         board.write(cfg.home, b, cfg.knowledge_roots)
         print(line(b) if b else "🧬 등록한 프로젝트가 없다")
@@ -144,7 +144,7 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
 
 def _cmd_link(args: argparse.Namespace) -> int:
     from brainware.adapters import load_graph
-    from brainware.surfaces import board
+    from brainware.interfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     if args.undo:
@@ -166,7 +166,7 @@ def _cmd_link(args: argparse.Namespace) -> int:
         done = "👍 연결 승인" if args.yes else "✋ 연결 거절"
         print(f"{done}: {s.debt_name} [{s.debt_tag}] ↔ 노트 「{s.doc_title}」 (Brainware 기록에만)")
         return 0
-    from brainware import links
+    from brainware.workflows import links
 
     graph = load_graph(cfg.home)
     items = board.suggestions(cfg.home, graph)
@@ -188,7 +188,7 @@ def _cmd_link(args: argparse.Namespace) -> int:
 def _cmd_tui(args: argparse.Namespace) -> int:
     from datetime import date
 
-    from brainware.surfaces import tui
+    from brainware.interfaces import tui
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     tui.run(cfg.home, date.fromisoformat(args.on) if args.on else None, cfg.knowledge_roots)
@@ -198,7 +198,7 @@ def _cmd_tui(args: argparse.Namespace) -> int:
 def _cmd_defer(args: argparse.Namespace) -> int:
     from datetime import date, timedelta
 
-    from brainware.surfaces import board
+    from brainware.interfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     until = date.fromisoformat(args.until) if args.until else date.today() + timedelta(days=1)
@@ -215,7 +215,7 @@ def _cmd_defer(args: argparse.Namespace) -> int:
 
 
 def _cmd_known(args: argparse.Namespace) -> int:
-    from brainware.surfaces import board
+    from brainware.interfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     try:
@@ -230,9 +230,9 @@ def _cmd_known(args: argparse.Namespace) -> int:
 
 def _cmd_make(args: argparse.Namespace) -> int:
     """10분 만들기 (W-002): 열린 과제 보기 · 재료와 부탁 문장 · 끝냄(--done) · 기록(--log)."""
-    from brainware import make
     from brainware.adapters import load_graph, material
     from brainware.graph.show import find
+    from brainware.workflows import make
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     if args.log:
@@ -282,9 +282,9 @@ def _cmd_make(args: argparse.Namespace) -> int:
 
 
 def _cmd_review(args: argparse.Namespace) -> int:
-    from brainware import review
     from brainware.adapters import load_graph, material
     from brainware.graph.show import find
+    from brainware.workflows import review
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     name = " ".join(args.concept)
@@ -341,7 +341,7 @@ def _cmd_review(args: argparse.Namespace) -> int:
 
 
 def _cmd_log(args: argparse.Namespace) -> int:
-    from brainware import review
+    from brainware.workflows import review
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     if args.notes:
@@ -372,7 +372,7 @@ def is_terminal() -> bool:
 
 def _cmd_note(args: argparse.Namespace) -> int:
     """노트 초안: 목록 · 보기 · 터미널에서 제목을 입력해 승인 · --no 거절 (W-003)."""
-    from brainware import notes
+    from brainware.workflows import notes
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     roots = cfg.knowledge_roots
@@ -425,7 +425,7 @@ def _cmd_note(args: argparse.Namespace) -> int:
 
 
 def _print_notes_log(home: Path) -> None:
-    from brainware import notes
+    from brainware.workflows import notes
 
     decided = [d for d in notes.drafts(home).values() if d.status != notes.PROPOSED]
     if not decided:
@@ -438,10 +438,10 @@ def _print_notes_log(home: Path) -> None:
 
 
 def _cmd_project(args: argparse.Namespace) -> int:
-    from brainware import make
     from brainware.adapters import load_graph, read_project, registered_projects
     from brainware.graph.project import classify, render
-    from brainware.review import signals_reviews
+    from brainware.workflows import make
+    from brainware.workflows.review import signals_reviews
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     roots = [Path(args.path)] if args.path else registered_projects(cfg.home)
@@ -460,7 +460,7 @@ def _cmd_project(args: argparse.Namespace) -> int:
 
 
 def _cmd_web(args: argparse.Namespace) -> int:
-    from brainware.surfaces.web.server import BrainwareServer
+    from brainware.interfaces.web.server import BrainwareServer
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     srv = BrainwareServer(port=args.port, home=cfg.home, knowledge_roots=cfg.knowledge_roots)

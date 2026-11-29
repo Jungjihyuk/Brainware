@@ -11,18 +11,20 @@ from typing import Any
 
 import pytest
 
-from brainware import index, pace, review
+from brainware import index
 from brainware.adapters import lanternspec, load_graph, load_projects
 from brainware.config import load_config
 from brainware.core.model import Doc, Project, Task, Topic
-from brainware.gaps import Review
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import build_graph
-from brainware.pace import topics as tp
-from brainware.pace.rules import Walk, judge
+from brainware.interfaces import board
+from brainware.interfaces.cli import main
 from brainware.sources.lanternspec import first_commits
-from brainware.surfaces import board
-from brainware.surfaces.cli import main
+from brainware.status import pace
+from brainware.status import topics as tp
+from brainware.status.gaps import Review
+from brainware.status.pace_rules import Walk, judge
+from brainware.workflows import review
 from fake_lantern import CARD, make_project
 from leak import find_leaks
 
@@ -274,7 +276,7 @@ def test_same_data_in_text_and_screen(home: Path) -> None:
 def test_mcp_known_organize_and_review_with_spaces(home: Path) -> None:
     from mcp import Client
 
-    from brainware.surfaces.mcp_server import build_server
+    from brainware.interfaces.mcp_server import build_server
 
     async def go() -> tuple[str, str, str]:
         async with Client(build_server(home)) as c:

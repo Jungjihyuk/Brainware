@@ -13,13 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from brainware import events as ev
 from brainware.adapters import load_events, load_graph, obsidian
 from brainware.core.model import Debt, Doc, Event, Project, Task, local
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 from brainware.graph.show import find
 from brainware.sources import lanternspec as ls
+from brainware.status import events as ev
 from fake_lantern import make_project
 
 T = "노드에 장기 기억 넣기"

@@ -20,9 +20,9 @@ import pytest
 
 from brainware import audit
 from brainware.config import VaultConfig
+from brainware.interfaces.cli import main
 from brainware.secret import Secret
 from brainware.sources import notion_http
-from brainware.surfaces.cli import main
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "brainware"
 WRITE_MODES = set("wax+")

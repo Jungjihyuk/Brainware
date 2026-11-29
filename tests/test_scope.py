@@ -10,8 +10,8 @@ import pytest
 
 from brainware import audit
 from brainware.config import VaultConfig, start
+from brainware.interfaces.cli import main
 from brainware.sources.readonly import Scope, ScopeError
-from brainware.surfaces.cli import main
 from leak import find_leaks
 
 ALLOW = ("2. Study", "3. Projects")

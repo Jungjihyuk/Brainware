@@ -10,13 +10,13 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from brainware import pace
 from brainware.core.model import Debt, Doc, Project, Task
-from brainware.gaps import Review, Signals, find_gaps
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 from brainware.graph.project import project_signals
-from brainware.pace.rules import CHECK_DAYS, Walk
+from brainware.status import pace
+from brainware.status.gaps import Review, Signals, find_gaps
+from brainware.status.pace_rules import CHECK_DAYS, Walk
 
 TODAY = date(2026, 12, 10)
 AI = "claude-opus-5-5"

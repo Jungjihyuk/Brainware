@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from brainware import make
+from brainware.workflows import make
 
 
 def test_start_fixes_and_returns_same_open_task(tmp_path: Path) -> None:
@@ -72,7 +72,7 @@ def test_cli_make_without_task_prints_material_and_ask(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """W-002 AC-4: 고정된 과제가 없으면 노트 절과 AI에게 붙여 넣을 부탁 문장."""
-    from brainware.surfaces.cli import main
+    from brainware.interfaces.cli import main
 
     assert main(["--home", str(home), "make", "Checkpoint"]) == 0
     out = capsys.readouterr().out
@@ -83,7 +83,7 @@ def test_cli_make_without_task_prints_material_and_ask(
 
 def test_cli_make_done_and_log(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """W-002 AC-5 · 6 · 7: 터미널에서 끝냄 · 링크 없으면 거절 · MCP에서 끝낸 것도 목록에."""
-    from brainware.surfaces.cli import main
+    from brainware.interfaces.cli import main
 
     t = make.start(home, "Checkpoint", "대화 두 개 저장", ["둘 다 읽힘"], surface="mcp")
     assert main(["--home", str(home), "make", "Checkpoint"]) == 0
@@ -105,8 +105,8 @@ def test_made_clears_never_made_gap_and_shows_in_trail(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """W-002 AC-8 · AC-9: 만듦 기록이 있으면 '🛠 만든 적 없음'이 사라지고 지나온 길에 🛠 줄."""
-    from brainware import review
-    from brainware.surfaces.cli import main
+    from brainware.interfaces.cli import main
+    from brainware.workflows import review
 
     q = review.start_question(home, "Checkpoint", "질문", ["기준"])
     review.record_answer(home, q["id"], "답", "correct", judged_by="ai")
@@ -132,7 +132,7 @@ def test_full_round_leaves_vault_unchanged(home: Path, tmp_path: Path) -> None:
 
     from brainware import audit
     from brainware.config import load_config
-    from brainware.surfaces.mcp_server import build_server
+    from brainware.interfaces.mcp_server import build_server
 
     vault = load_config(home).vault
     assert vault is not None

@@ -10,11 +10,20 @@ import pytest
 from brainware import index
 from brainware.adapters.obsidian import docs as obs_docs
 from brainware.config import VaultConfig
-from brainware.gaps import Asked, Mark, Review, Signals, TaskUse, find_gaps, summary, today_list
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
+from brainware.interfaces.cli import main
 from brainware.sources.obsidian import Note
-from brainware.surfaces.cli import main
+from brainware.status.gaps import (
+    Asked,
+    Mark,
+    Review,
+    Signals,
+    TaskUse,
+    find_gaps,
+    summary,
+    today_list,
+)
 from leak import find_leaks
 
 TODAY = date(2026, 11, 25)

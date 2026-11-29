@@ -15,10 +15,10 @@ from typing import Any
 import mcp_types as types
 import pytest
 
-from brainware import links, review
 from brainware.adapters import load_graph
-from brainware.surfaces import board
-from brainware.surfaces.mcp_server import build_server
+from brainware.interfaces import board
+from brainware.interfaces.mcp_server import build_server
+from brainware.workflows import links, review
 from test_links import (  # 픽스처
     _index,  # pyright: ignore[reportPrivateUsage]
     _move_renamed,  # pyright: ignore[reportPrivateUsage]

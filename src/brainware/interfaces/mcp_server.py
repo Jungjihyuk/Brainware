@@ -28,15 +28,16 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
-from brainware import __version__, make, notes, review
+from brainware import __version__
 from brainware.adapters import load_graph, material
 from brainware.config import Config, start
 from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
+from brainware.interfaces import board
 from brainware.secret import install_log_filter, redact
-from brainware.surfaces import board
+from brainware.workflows import make, notes, review
 
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"

@@ -257,7 +257,7 @@ def default_question(concept: str, headings: list[str]) -> tuple[str, list[str]]
 
 def signals_reviews(home: Path) -> list[Any]:
     """부족한 곳(⚠ ⏰ 🛠) 계산용: 판정 기록 → gaps.Review."""
-    from brainware.gaps import Review
+    from brainware.status.gaps import Review
 
     out: list[Review] = []
     for e in _effective(read_log(home)):

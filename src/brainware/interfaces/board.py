@@ -16,14 +16,16 @@ from datetime import date, datetime
 from importlib import resources
 from pathlib import Path
 
-from brainware import events, links, review, store
+from brainware import store
 from brainware.core.model import Event, Topic
 from brainware.core.text import concept_key
 from brainware.graph.edges import Graph
-from brainware.links import Suggestion
-from brainware.pace import Board, Defer, board, render, to_dict
-from brainware.pace.topics import Label
 from brainware.secret import redact
+from brainware.status import events
+from brainware.status.pace import Board, Defer, board, render, to_dict
+from brainware.status.topics import Label
+from brainware.workflows import links, review
+from brainware.workflows.links import Suggestion
 
 TIMELINE_LIMIT = 30  # 개념 하나의 타임라인에 보이는 사건 수 (최근 것부터)
 
@@ -35,7 +37,7 @@ DATA_MARK = "/*__BOARD_DATA__*/null"
 
 def template() -> str:
     """상황판 HTML (바깥 스크립트 · 글꼴 없음). 데이터가 없으면 MCP Apps · 로컬 서버에서 받는다."""
-    return resources.files("brainware.surfaces.web").joinpath("board.html").read_text("utf-8")
+    return resources.files("brainware.interfaces.web").joinpath("board.html").read_text("utf-8")
 
 
 def defers(home: Path) -> dict[str, Defer]:
@@ -161,14 +163,14 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트.
     """
     from brainware.adapters import SOURCES, load_graph, load_projects
-    from brainware.gaps import Signals, find_gaps
     from brainware.graph.project import project_signals
+    from brainware.status.gaps import Signals, find_gaps
 
     today = today or date.today()
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    from brainware import make
+    from brainware.workflows import make
 
     made = make.made_on(home)
     sig = Signals(reviews=reviews, made=set(made))
@@ -308,12 +310,12 @@ def write(home: Path, b: Board | None, knowledge_roots: tuple[Path, ...] = ()) -
 
 def text(b: Board | None, gaps: list[object]) -> str:
     """글 상황판 + 부족한 곳 수 한 줄."""
-    from brainware.gaps import Gap, Mark
+    from brainware.status.gaps import Gap, Mark
 
     gs = [g for g in gaps if isinstance(g, Gap)]
     counts = " · ".join(f"{m.icon} {m.label} {sum(1 for g in gs if g.mark == m)}" for m in Mark)
     if b is None:
-        from brainware.gaps import summary, today_list
+        from brainware.status.gaps import summary, today_list
 
         return summary(gs, today_list(gs)) + "\n(등록한 프로젝트가 없어 따라가나 · 마감은 없다)"
     return render(b) + f"\n\n부족한 곳: {counts}"

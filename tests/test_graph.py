@@ -13,8 +13,8 @@ from brainware.config import VaultConfig
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import MAX_GROUP, Edge, Graph, Kind, build_graph
 from brainware.graph.show import render
+from brainware.interfaces.cli import main
 from brainware.sources.obsidian import Note
-from brainware.surfaces.cli import main
 from leak import find_leaks
 
 

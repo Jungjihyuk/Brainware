@@ -14,10 +14,11 @@ from typing import cast
 import pytest
 from textual.widgets import Button, Checkbox, Input, Label, Static, Tree
 
-from brainware import index, review
+from brainware import index
 from brainware.config import VaultConfig
 from brainware.core.model import Section
-from brainware.surfaces.tui import BrainwareTUI, ReviewScreen
+from brainware.interfaces.tui import BrainwareTUI, ReviewScreen
+from brainware.workflows import review
 from fake_lantern import make_project
 
 
@@ -189,7 +190,7 @@ def test_dont_know_shows_note_and_records_wrong(home: Path) -> None:
 
 
 def test_closing_dialog_leaves_no_trail(home: Path) -> None:
-    from brainware import events
+    from brainware.status import events
 
     async def go() -> None:
         app = BrainwareTUI(home)

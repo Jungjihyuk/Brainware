@@ -125,7 +125,7 @@ def decide(
     knowledge_roots: tuple[Path, ...] = (),
 ) -> None:
     """승인 · 거절을 남긴다 (Brainware 기록에만). 지나온 길에 👍 승인 · 거절이 보인다."""
-    from brainware import events
+    from brainware.status import events
 
     now = datetime.now()
     row = {"kind": YES if yes else NO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),
@@ -154,7 +154,7 @@ def undo(
     home: Path, s: Suggestion, *, who: str = "사람", knowledge_roots: tuple[Path, ...] = ()
 ) -> None:
     """정한 것을 되돌린다 (승인한 연결이 풀리고, 다시 제안될 수 있다)."""
-    from brainware import events
+    from brainware.status import events
 
     now = datetime.now()
     row = {"kind": UNDO, "debt": s.debt_ref, "doc": nfc(s.doc_ref),

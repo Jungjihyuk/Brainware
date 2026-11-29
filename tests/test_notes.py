@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from brainware import audit, notes
+from brainware import audit
 from brainware.config import VaultConfig
+from brainware.workflows import notes
 
 
 def _setup(tmp_path: Path, write_dir: str = "2. Study/Brainware") -> tuple[Path, VaultConfig]:

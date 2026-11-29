@@ -11,8 +11,8 @@ from typing import Any
 import mcp_types as types
 import pytest
 
-from brainware import notes
-from brainware.surfaces.mcp_server import build_server
+from brainware.interfaces.mcp_server import build_server
+from brainware.workflows import notes
 
 BODY = "# Checkpointer\n\n그래프 상태를 단계마다 저장한다.\n"
 NOTE = Path("2. Study") / "Brainware" / "Checkpointer.md"

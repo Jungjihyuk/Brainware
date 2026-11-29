@@ -10,12 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from brainware import index, review
+from brainware import index
 from brainware.adapters import load_graph
 from brainware.config import VaultConfig
-from brainware.gaps import Mark, Signals, find_gaps
-from brainware.review import ReviewError, record_answer, start_question
-from brainware.surfaces.cli import main
+from brainware.interfaces.cli import main
+from brainware.status.gaps import Mark, Signals, find_gaps
+from brainware.workflows import review
+from brainware.workflows.review import ReviewError, record_answer, start_question
 
 D0 = date(2026, 11, 25)
 

@@ -91,7 +91,7 @@ def from_project(p: Project) -> list[Event]:
 
 def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
     """복습 기록(질문 고정 · 내 판정 · AI 채점)을 사건으로."""
-    from brainware.review import RESULT_KO
+    from brainware.workflows.review import RESULT_KO
 
     out: list[Event] = []
     rows = list(rows)

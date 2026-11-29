@@ -17,11 +17,11 @@ import pytest
 from brainware import index
 from brainware.adapters import load_graph, read_project
 from brainware.config import VaultConfig
-from brainware.gaps import Mark, Signals, find_gaps
 from brainware.graph.edges import Kind
 from brainware.graph.project import classify, project_signals
 from brainware.graph.show import render
-from brainware.surfaces.cli import main
+from brainware.interfaces.cli import main
+from brainware.status.gaps import Mark, Signals, find_gaps
 from fake_lantern import make_project
 
 ALLOWED = "2. Study/LangGraph/01-LangGraph 개요 및 아키텍처.md"  # 카드에는 NFC로 적힌다

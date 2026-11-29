@@ -39,7 +39,7 @@ def _str_list(value: Any) -> list[str]:
 
 
 def _index_html() -> bytes:
-    return resources.files("brainware.surfaces.web").joinpath("index.html").read_bytes()
+    return resources.files("brainware.interfaces.web").joinpath("index.html").read_bytes()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -128,7 +128,7 @@ class _Handler(BaseHTTPRequestHandler):
             )
             return
         if path == "/":  # 첫 화면은 상황판 (데이터는 /api/board에서)
-            from brainware.surfaces import board
+            from brainware.interfaces import board
 
             self._send(HTTPStatus.OK, board.template().encode("utf-8"), "text/html; charset=utf-8")
         elif path == "/deep":  # 깊이 보기: 지도 · 개념 · 복습 카드
@@ -136,7 +136,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/board" and self.server.home is not None:
             import json as _json
 
-            from brainware.surfaces import board
+            from brainware.interfaces import board
 
             b, _ = board.load(self.server.home)
             self._json(HTTPStatus.OK, {"board": _json.loads(board.data_json(b)) if b else None})
@@ -149,12 +149,12 @@ class _Handler(BaseHTTPRequestHandler):
             area = parse_qs(urlsplit(self.path).query).get("area", [""])[0]
             self._json(HTTPStatus.OK, map_data(load_graph(self.server.home), area))
         elif path == "/api/concept" and self.server.home is not None:
-            from brainware.surfaces import board
+            from brainware.interfaces import board
 
             name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
             self._json(HTTPStatus.OK, {"text": board.concept_text(self.server.home, name, 12)})
         elif path == "/api/review/log" and self.server.home is not None:
-            from brainware import review
+            from brainware.workflows import review
 
             views = review.history(self.server.home)
             self._json(
@@ -197,9 +197,9 @@ class _Handler(BaseHTTPRequestHandler):
         body = self._body()
         if body is None:
             return
-        from brainware import review
         from brainware.adapters import load_graph, material
         from brainware.graph.show import find
+        from brainware.workflows import review
 
         try:
             if path == "/api/review/start":

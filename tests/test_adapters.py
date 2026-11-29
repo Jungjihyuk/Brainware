@@ -15,11 +15,11 @@ from pathlib import Path
 
 from brainware.adapters import read_project
 from brainware.core.model import Debt, Doc, Project, Task
-from brainware.gaps import Signals, find_gaps
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Kind, build_graph
 from brainware.graph.project import classify, project_signals
 from brainware.sources.lanternspec import parse_tasks
+from brainware.status.gaps import Signals, find_gaps
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "brainware"
 CORE = ("core", "graph", "gaps", "review", "pace", "events")
@@ -187,7 +187,7 @@ def test_debt_dates_from_card(tmp_path: Path) -> None:
 
 def test_review_rubric_uses_any_document_headings(tmp_path: Path) -> None:
     """복습 기준은 어느 원천의 문서든 그 제목줄로 만든다 (원천을 가리지 않는다, P9)."""
-    from brainware.review import start_for_concept
+    from brainware.workflows.review import start_for_concept
 
     page = Doc(ref="p1", title="Interrupt", source="페이지", area="pages",
                headings=["언제 멈추나", "다시 이어 가기"])  # fmt: skip

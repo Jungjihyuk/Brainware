@@ -13,10 +13,10 @@ from brainware.adapters.notion import docs as notion_docs
 from brainware.adapters.obsidian import docs as obs_docs
 from brainware.graph.concepts import build_concepts, concept_key, loose_key, similar_pairs
 from brainware.index import notion as notion_index
+from brainware.interfaces import cli
 from brainware.secret import Secret
 from brainware.sources.notion import NotionClient
 from brainware.sources.obsidian import Note
-from brainware.surfaces import cli
 from fake_notion import FakeNotion, block, page, rt
 
 P1 = "11111111-1111-1111-1111-111111111111"

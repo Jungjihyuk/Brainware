@@ -10,9 +10,9 @@ import pytest
 
 from brainware import index
 from brainware.config import VaultConfig
+from brainware.interfaces.cli import main
 from brainware.sources.obsidian import parse_frontmatter, parse_note
 from brainware.sources.readonly import Scope
-from brainware.surfaces.cli import main
 from leak import find_leaks
 
 MOC = """---

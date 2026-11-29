@@ -15,10 +15,10 @@ from datetime import date, timedelta
 
 from brainware.core.model import Debt, Doc, Project, Topic
 from brainware.core.text import concept_key, loose_key, nfc
-from brainware.gaps import Review
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
-from brainware.pace.rules import CHECK_DAYS, SOON_DAYS
+from brainware.status.gaps import Review
+from brainware.status.pace_rules import CHECK_DAYS, SOON_DAYS
 
 OK, PART, NO = "ok", "part", "no"
 STATE_KO = {OK: "있음", PART: "일부", NO: "없음"}

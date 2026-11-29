@@ -9,7 +9,7 @@ import pytest
 
 from brainware import audit
 from brainware.config import UnsafeHomeError, VaultConfig, check_home_safe
-from brainware.surfaces.cli import main
+from brainware.interfaces.cli import main
 
 
 def make_vault(root: Path) -> VaultConfig:

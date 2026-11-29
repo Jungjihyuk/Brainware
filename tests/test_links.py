@@ -12,14 +12,16 @@ from pathlib import Path
 
 import pytest
 
-from brainware import audit, index, links, pace
+from brainware import audit, index
 from brainware.adapters import load_graph, load_projects
 from brainware.config import VaultConfig, load_config
 from brainware.graph.edges import Kind
 from brainware.graph.project import classify
 from brainware.graph.show import find
-from brainware.surfaces import board
-from brainware.surfaces.cli import main
+from brainware.interfaces import board
+from brainware.interfaces.cli import main
+from brainware.status import pace
+from brainware.workflows import links
 from fake_lantern import make_project
 
 DRAFT = "# Structured Output\n\n모델이 정해진 형식(JSON 스키마)으로 답하게 하는 방법.\n"
@@ -150,7 +152,7 @@ def test_mcp_link_yes(world: tuple[Path, Path, Path]) -> None:
 
     from mcp import Client
 
-    from brainware.surfaces.mcp_server import build_server
+    from brainware.interfaces.mcp_server import build_server
 
     vault, proj, home = world
     _move_renamed(vault, proj)
@@ -173,7 +175,7 @@ def test_mcp_link_no(world: tuple[Path, Path, Path]) -> None:
 
     from mcp import Client
 
-    from brainware.surfaces.mcp_server import build_server
+    from brainware.interfaces.mcp_server import build_server
 
     vault, proj, home = world
     _move_renamed(vault, proj)
