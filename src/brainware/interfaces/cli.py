@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from brainware import audit
-from brainware.config import UnsafeHomeError, start
+from brainware.config import INIT_HINT, UnsafeHomeError, start
 from brainware.secret import install_log_filter, redact
 
 if TYPE_CHECKING:
@@ -69,11 +69,20 @@ def _cmd_index(args: argparse.Namespace) -> int:
         Path(args.vault) if args.vault else None,
     )
     if cfg.vault is None:
-        print("볼트 경로가 없다: --vault 를 주거나 config.toml 에 [vault] path 를 적는다")
+        print(f"볼트 경로가 없다. {INIT_HINT} (또는 --vault)")
+        return 4
+    if not cfg.vault.allow:
+        print(f"⚙ 읽을 폴더가 없어 볼트를 읽지 않았다. {INIT_HINT}.")
         return 4
     _, stats = index.build(cfg.home, cfg.vault, cfg.knowledge_roots)
     print(f"Obsidian 색인: {stats.line()}")
     return 0
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    from brainware.interfaces import init
+
+    return init.run(Path(args.home).expanduser() if args.home else None)
 
 
 def _notion_client() -> NotionClient | None:
@@ -480,6 +489,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
     sub = parser.add_subparsers(dest="command", required=True)
+    p_init = sub.add_parser("init", help="처음 설정: 볼트 경로 · 읽을 · 닫을 · 쓰기 폴더를 묻는다")
+    p_init.set_defaults(func=_cmd_init)
     p_audit = sub.add_parser("audit", help="원천 지문 (시험 전후 비교)")
     p_audit.add_argument("action", choices=["snapshot", "compare"])
     p_audit.add_argument("--vault", help="볼트 경로 (기본: config.toml)")

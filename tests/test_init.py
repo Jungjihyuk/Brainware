@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from brainware.config import (
     DEFAULT_ALLOW,
     DEFAULT_DENY,
@@ -68,3 +70,127 @@ def test_no_personal_folder_defaults() -> None:
     assert DEFAULT_ALLOW == () and DEFAULT_DENY == ()
     text = "\n".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.py"))
     assert not [name for name in PERSONAL if name in text]
+
+
+def _script(*answers: str) -> tuple[list[str], object]:
+    """정해 둔 답을 차례로 내는 input, 그리고 화면에 나온 글."""
+    said: list[str] = []
+    it = iter(answers)
+
+    def ask(prompt: str) -> str:
+        said.append(prompt)
+        try:
+            return next(it)
+        except StopIteration:
+            raise EOFError from None
+
+    return said, ask
+
+
+def _files(root: Path) -> dict[str, bytes]:
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_init_builds_config_from_answers(tmp_path: Path) -> None:
+    """AC-2 · 3 · 4 · 6: 틀린 경로는 다시 묻고, 고른 대로 설정을 쓰고, 볼트는 그대로."""
+    from brainware.interfaces import init
+
+    v = _vault(tmp_path)
+    before = _files(v)
+    home = tmp_path / "home"
+    out: list[str] = []
+    _, ask = _script(str(tmp_path / "없음"), str(v / "loose.md"), str(v), "9", "1,3", "", "")
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    text = "\n".join(out)
+    assert text.count("폴더가 아니다") == 2
+    assert "  1. Notes\n  2. Private\n  3. Projects" in text and ".obsidian" not in text
+    assert "읽을 폴더를 하나 이상" in text  # 9는 목록에 없다
+    got = load_config(home)
+    assert got.vault == VaultConfig(v.resolve(), ("Notes", "Projects"), ())
+    assert "write_dir" not in (home / "config.toml").read_text(encoding="utf-8")
+    assert "brainware index" in text
+    assert _files(v) == before
+
+
+def test_init_stops_without_writing(tmp_path: Path) -> None:
+    """AC-4: 중간에 멈추면 설정 파일이 생기지 않는다."""
+    from brainware.interfaces import init
+
+    home = tmp_path / "home"
+    _, ask = _script(str(tmp_path / "없음"))
+    assert init.run(home, ask, lambda _: None) == 1  # type: ignore[arg-type]
+    assert not (home / "config.toml").exists()
+
+
+def test_init_keeps_existing_config_on_no(tmp_path: Path) -> None:
+    """AC-5: 설정이 있으면 보여 주고, 아니요면 한 글자도 바꾸지 않는다."""
+    from brainware.interfaces import init
+
+    home = tmp_path / "home"
+    home.mkdir()
+    old = f'[vault]\npath = "{tmp_path}"\nallow = ["Notes"]\n'
+    (home / "config.toml").write_text(old, encoding="utf-8")
+    out: list[str] = []
+    _, ask = _script("")
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    assert old.strip() in "\n".join(out) and "그대로 둔다" in "\n".join(out)
+    assert (home / "config.toml").read_text(encoding="utf-8") == old
+
+
+def test_init_overwrite_keeps_projects_and_checks_scope(tmp_path: Path) -> None:
+    """다시 만들면 [projects]는 옮긴다. 겹치는 읽을 · 닫을 폴더와 닫힌 쓰기 폴더는 다시 묻는다."""
+    from brainware.interfaces import init
+
+    v = _vault(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text(
+        f'[vault]\npath = "{v}"\nallow = ["Notes"]\n\n[projects]\npaths = ["/p"]\n',
+        encoding="utf-8",
+    )
+    out: list[str] = []
+    _, ask = _script("y", str(v), "1", "1", "1,3", "2", "Private/x", "Notes/새 노트")
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    text = "\n".join(out)
+    assert "겹친다" in text and "닫힌 범위" in text and "아직 없다" in text
+    got = load_config(home)
+    assert got.vault == VaultConfig(
+        v.resolve(), ("Notes", "Projects"), ("Private",), "Notes/새 노트"
+    )
+    assert 'paths = ["/p"]' in (home / "config.toml").read_text(encoding="utf-8")
+    assert not (v / "Notes" / "새 노트").exists()  # 볼트에 만들지 않는다
+
+
+def test_init_refuses_home_inside_vault(tmp_path: Path, monkeypatch: object) -> None:
+    """기록 폴더가 볼트 안이면 지금처럼 거부한다 (명령은 3으로 끝난다)."""
+    import builtins
+
+    import pytest
+
+    from brainware.interfaces.cli import main
+
+    v = _vault(tmp_path)
+    _, ask = _script(str(v), "1", "", "")
+    mp = pytest.MonkeyPatch()
+    mp.setattr(builtins, "input", ask)
+    try:
+        assert main(["--home", str(v / "Notes" / ".bw"), "init"]) == 3
+    finally:
+        mp.undo()
+    assert not (v / "Notes" / ".bw").exists()
+
+
+def test_index_refuses_without_read_folders(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC-7: 읽을 폴더가 없으면 색인하지 않고 init을 안내한다."""
+    from brainware.interfaces.cli import main
+
+    v = _vault(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text(f'[vault]\npath = "{v}"\n', encoding="utf-8")
+    assert main(["--home", str(home), "index"]) == 4
+    out = capsys.readouterr().out
+    assert "읽을 폴더가 없어" in out and "brainware init" in out
+    assert not (home / "index").exists()
