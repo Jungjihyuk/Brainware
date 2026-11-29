@@ -17,6 +17,7 @@ from brainware.interfaces.load import load_graph
 from brainware.status.gaps import Mark, Signals, find_gaps
 from brainware.workflows import review
 from brainware.workflows.review import ReviewError, record_answer, start_question
+from vault_defaults import ALLOW, DENY, TOML
 
 D0 = date(2026, 11, 25)
 
@@ -151,8 +152,11 @@ def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     p.parent.mkdir(parents=True)
     p.write_text("# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8")
     home = tmp_path / "home"
-    index.build(home, VaultConfig(root), (root,))
-    (home / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
+    index.build(home, VaultConfig(root, ALLOW, DENY), (root,))
+    (home / "config.toml").write_text(
+        f'[vault]\npath = "{root}"\n{TOML}',
+        encoding="utf-8",
+    )
     assert load_graph(home).concepts
     code = main(
         ["--home", str(home), "review", "Checkpoint", "--answer", "상태를 저장",

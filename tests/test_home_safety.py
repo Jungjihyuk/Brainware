@@ -9,6 +9,7 @@ import pytest
 from brainware import audit
 from brainware.config import UnsafeHomeError, check_home_safe, load_config, start
 from brainware.interfaces.cli import main
+from vault_defaults import TOML
 
 
 @pytest.fixture
@@ -61,7 +62,10 @@ def _write_config(home: Path, body: str) -> None:
 
 def test_config_vault_checked(vault: Path) -> None:
     home = vault / "2. Study" / ".bw"
-    _write_config(home, f'[vault]\npath = "{vault}"\n')
+    _write_config(
+        home,
+        f'[vault]\npath = "{vault}"\n{TOML}',
+    )
     with pytest.raises(UnsafeHomeError):
         load_config(home)
 
@@ -76,7 +80,10 @@ def test_config_extra_knowledge_roots(tmp_path: Path) -> None:
 
 def test_env_home_checked(vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = vault / "2. Study" / ".bw"
-    _write_config(home, f'[vault]\npath = "{vault}"\n')
+    _write_config(
+        home,
+        f'[vault]\npath = "{vault}"\n{TOML}',
+    )
     monkeypatch.setenv("BRAINWARE_HOME", str(home))
     with pytest.raises(UnsafeHomeError):
         start()

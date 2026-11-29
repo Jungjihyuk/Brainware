@@ -25,6 +25,7 @@ from brainware.status.gaps import (
     today_list,
 )
 from leak import find_leaks
+from vault_defaults import ALLOW, DENY
 
 TODAY = date(2026, 11, 25)
 
@@ -139,7 +140,7 @@ def test_cli_today_and_gaps(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     home = tmp_path / "home"
-    index.build(home, VaultConfig(root), (root,))
+    index.build(home, VaultConfig(root, ALLOW, DENY), (root,))
     assert main(["--home", str(home), "checkpoint"]) == 0
     assert main(["--home", str(home), "gaps"]) == 0
     out = capsys.readouterr().out

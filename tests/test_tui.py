@@ -20,6 +20,7 @@ from brainware.core.model import Section
 from brainware.interfaces.tui import BrainwareTUI, ReviewScreen
 from brainware.workflows import review
 from fake_lantern import make_project
+from vault_defaults import ALLOW, DENY, TOML
 
 
 @pytest.fixture
@@ -32,9 +33,10 @@ def home(tmp_path: Path) -> Path:
     )
     proj = make_project(tmp_path / "proj")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
     (h / "config.toml").write_text(
-        f'[vault]\npath = "{root}"\n\n[projects]\npaths = ["{proj}"]\n', encoding="utf-8"
+        f'[vault]\npath = "{root}"\n{TOML}\n[projects]\npaths = ["{proj}"]\n',
+        encoding="utf-8",
     )
     return h
 

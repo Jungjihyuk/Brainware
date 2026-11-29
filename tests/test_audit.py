@@ -10,6 +10,7 @@ import pytest
 from brainware import audit
 from brainware.config import UnsafeHomeError, VaultConfig, check_home_safe
 from brainware.interfaces.cli import main
+from vault_defaults import ALLOW, DENY
 
 
 def make_vault(root: Path) -> VaultConfig:
@@ -25,7 +26,7 @@ def make_vault(root: Path) -> VaultConfig:
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
-    return VaultConfig(path=root)
+    return VaultConfig(path=root, allow=ALLOW, deny=DENY)
 
 
 def test_snapshot_only_open_scope(tmp_path: Path) -> None:

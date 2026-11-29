@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from brainware.workflows import make
+from vault_defaults import ALLOW, DENY, TOML
 
 
 def test_start_fixes_and_returns_same_open_task(tmp_path: Path) -> None:
@@ -63,8 +64,11 @@ def home(tmp_path: Path) -> Path:
     note.parent.mkdir(parents=True)
     note.write_text("# Checkpoint\n## thread_id\n스레드마다 상태를 따로 둔다\n", encoding="utf-8")
     h = tmp_path / "home"
-    index.build(h, VaultConfig(root), (root,))
-    (h / "config.toml").write_text(f'[vault]\npath = "{root}"\n', encoding="utf-8")
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
+    (h / "config.toml").write_text(
+        f'[vault]\npath = "{root}"\n{TOML}',
+        encoding="utf-8",
+    )
     return h
 
 

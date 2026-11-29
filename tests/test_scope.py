@@ -13,6 +13,7 @@ from brainware.config import VaultConfig, start
 from brainware.interfaces.cli import main
 from brainware.sources.readonly import Scope, ScopeError
 from leak import find_leaks
+from vault_defaults import TOML
 
 ALLOW = ("2. Study", "3. Projects")
 DENY = ("4. Work", "1. Life Canvas")
@@ -77,7 +78,8 @@ def test_config_file_scope_refused(tmp_path: Path, vault: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study", "4. Work"]\n', encoding="utf-8"
+        f'[vault]\npath = "{vault}"\nallow = ["2. Study", "4. Work"]\ndeny = ["4. Work"]\n',
+        encoding="utf-8",
     )
     with pytest.raises(ScopeError):
         start(home)
@@ -121,10 +123,12 @@ def test_denied_dirs_never_listed(vault: Path, monkeypatch: pytest.MonkeyPatch) 
 def test_snapshot_and_cli_output_have_no_denied(
     vault: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    v = VaultConfig(vault)
+    v = VaultConfig(vault, ALLOW, DENY)
     snap = audit.take_snapshot(v)
     assert find_leaks(snap) == []
     home = tmp_path / "home"
+    home.mkdir()  # 읽을 · 닫을 폴더는 설정에서 (기본값 없음, W-008)
+    (home / "config.toml").write_text(f'[vault]\npath = "{vault}"\n{TOML}', encoding="utf-8")
     assert main(["--home", str(home), "audit", "snapshot", "--vault", str(vault)]) == 0
     assert main(["--home", str(home), "audit", "compare", "--vault", str(vault)]) == 0
     assert find_leaks(capsys.readouterr().out) == []

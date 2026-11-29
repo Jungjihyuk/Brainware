@@ -14,6 +14,7 @@ from brainware.interfaces.cli import main
 from brainware.sources.obsidian import parse_frontmatter, parse_note
 from brainware.sources.readonly import Scope
 from leak import find_leaks
+from vault_defaults import ALLOW, DENY, TOML
 
 MOC = """---
 type: moc
@@ -56,7 +57,7 @@ def vault(tmp_path: Path) -> VaultConfig:
     write(root, "2. Study/.venv/lib/README.md", "숨은 폴더")
     write(root, "4. Work/secret.md", "SECRET-WORK-7f3a")
     write(root, "1. Life Canvas/d.md", "SECRET-DIARY-91c2")
-    return VaultConfig(root)
+    return VaultConfig(root, ALLOW, DENY)
 
 
 def test_parse_note() -> None:
@@ -145,7 +146,10 @@ def test_index_record_has_no_denied(vault: VaultConfig, tmp_path: Path) -> None:
 
 
 def test_cli_index(vault: VaultConfig, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    home = str(tmp_path / "home")
+    h = tmp_path / "home"
+    h.mkdir()  # 읽을 · 닫을 폴더는 설정에서 (기본값 없음, W-008)
+    (h / "config.toml").write_text(f'[vault]\npath = "{vault.path}"\n{TOML}', encoding="utf-8")
+    home = str(h)
     assert main(["--home", home, "index", "--vault", str(vault.path)]) == 0
     assert main(["--home", home, "index", "--vault", str(vault.path)]) == 0
     out = capsys.readouterr().out.splitlines()
@@ -161,7 +165,7 @@ def test_nfd_filenames_become_nfc(tmp_path: Path) -> None:
     root = tmp_path / "vault"
     nfd_name = unicodedata.normalize("NFD", "체크포인트.md")
     write(root, f"2. Study/{nfd_name}", unicodedata.normalize("NFD", "# 체크포인트\n[[상태]]\n"))
-    idx, _ = index.build(tmp_path / "home", VaultConfig(root), (root,))
+    idx, _ = index.build(tmp_path / "home", VaultConfig(root, ALLOW, DENY), (root,))
     (note,) = idx.notes.values()
     assert note.title == "체크포인트"
     assert note.path == "2. Study/체크포인트.md"

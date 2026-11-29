@@ -23,6 +23,7 @@ from brainware.config import VaultConfig
 from brainware.interfaces.cli import main
 from brainware.secret import Secret
 from brainware.sources import notion_http
+from vault_defaults import ALLOW, DENY
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "brainware"
 WRITE_MODES = set("wax+")
@@ -84,7 +85,7 @@ def make_vault(root: Path) -> VaultConfig:
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("x\n", encoding="utf-8")
-    return VaultConfig(path=root)
+    return VaultConfig(path=root, allow=ALLOW, deny=DENY)
 
 
 def test_spy_detects_vault_write(tmp_path: Path, spy: WriteSpy) -> None:
