@@ -1,4 +1,4 @@
-"""AC-B1: 볼트 열린 범위 색인, 두 번째 색인은 바뀐 파일만 다시 읽는다."""
+"""볼트 열린 범위 색인, 두 번째 색인은 바뀐 파일만 다시 읽는다."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def test_index_record_has_no_denied(vault: VaultConfig, tmp_path: Path) -> None:
 
 def test_cli_index(vault: VaultConfig, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     h = tmp_path / "home"
-    h.mkdir()  # 읽을 · 닫을 폴더는 설정에서 (기본값 없음, W-008)
+    h.mkdir()  # 읽을 · 닫을 폴더는 설정에서 (기본값 없음)
     (h / "config.toml").write_text(f'[vault]\npath = "{vault.path}"\n{TOML}', encoding="utf-8")
     home = str(h)
     assert main(["--home", home, "index", "--vault", str(vault.path)]) == 0

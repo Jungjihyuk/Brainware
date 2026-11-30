@@ -1,4 +1,4 @@
-"""복습 재료 (P17): 개념에 닿는 노트의 그 절만 읽는다. 닫힌 범위는 읽지 않는다 (AC-S4)."""
+"""복습 재료: 개념에 닿는 노트의 그 절만 읽는다. 닫힌 범위는 읽지 않는다."""
 
 from __future__ import annotations
 
@@ -93,7 +93,7 @@ def test_scope_refuses_closed_paths(home: Path) -> None:
 
 
 def test_draft_link_out_of_project_is_not_read(home: Path, tmp_path: Path) -> None:
-    """초안이 닫힌 범위로 가는 링크거나 읽을 수 없어도 새지 않고 죽지 않는다 (R1 · AC-S4)."""
+    """초안이 닫힌 범위로 가는 링크거나 읽을 수 없어도 새지 않고 죽지 않는다."""
     drafts = tmp_path / "proj" / "docs" / "📒 부채" / "노트 초안"
     drafts.mkdir(parents=True, exist_ok=True)
     link = drafts / "Reducer.md"

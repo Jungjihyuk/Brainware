@@ -1,4 +1,4 @@
-"""W-003 AC-1 · AC-3 · AC-10: 초안은 기록에만, 결정과 만든 것은 기록으로 남는다."""
+"""초안은 기록에만, 결정과 만든 것은 기록으로 남는다."""
 
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def test_no_write_dir_refused(tmp_path: Path) -> None:
 
 
 def test_audit_counts_made_notes_apart(tmp_path: Path) -> None:
-    """W-003 AC-9: 승인받아 만든 노트는 따로 세고, 그 밖의 변경만 판정에 든다."""
+    """승인받아 만든 노트는 따로 세고, 그 밖의 변경만 판정에 든다."""
     home, v = _setup(tmp_path)
     before = audit.take_snapshot(v)
     d = notes.propose(home, "T", "# T\n", (v.path,))
@@ -109,7 +109,7 @@ def test_audit_counts_made_notes_apart(tmp_path: Path) -> None:
 
 
 def test_made_note_is_indexed_as_evidence(tmp_path: Path) -> None:
-    """W-003 AC-11: 쓰기 폴더가 읽는 범위 안이면, 만든 노트가 다시 색인되어 개념의 노트가 된다."""
+    """쓰기 폴더가 읽는 범위 안이면, 만든 노트가 다시 색인되어 개념의 노트가 된다."""
     from brainware import index
     from brainware.graph.show import find
     from brainware.interfaces.load import load_graph

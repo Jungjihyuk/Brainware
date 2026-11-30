@@ -1,4 +1,4 @@
-"""어댑터 경계 (AC-A1, P9).
+"""어댑터 경계.
 
 - 핵심(`core` · `graph` · `gaps` · `review`)은 도구 이름을 모른다: 원천 · 어댑터 · 색인을 import하지
   않고, 코드의 글자 · 이름에 obsidian · notion · lanternspec이 없다 (설명글 · 주석은 뺀다).
@@ -186,7 +186,7 @@ def test_debt_dates_from_card(tmp_path: Path) -> None:
 
 
 def test_review_rubric_uses_any_document_headings(tmp_path: Path) -> None:
-    """복습 기준은 어느 원천의 문서든 그 제목줄로 만든다 (원천을 가리지 않는다, P9)."""
+    """복습 기준은 어느 원천의 문서든 그 제목줄로 만든다 (원천을 가리지 않는다)."""
     from brainware.workflows.review import start_for_concept
 
     page = Doc(ref="p1", title="Interrupt", source="페이지", area="pages",

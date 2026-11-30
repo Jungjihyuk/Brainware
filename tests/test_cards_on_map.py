@@ -1,10 +1,10 @@
-"""결함 F-001 · F-002 (시험 1회차): 부채 카드가 지도의 점이 되고, 카드의 노트를 근거로 쓴다.
+"""시험에서 찾은 결함 둘: 부채 카드가 지도의 점이 되고, 카드의 노트를 근거로 쓴다.
 
-- F-001: 카드 frontmatter `note`(LanternSpec이 이어 둔 노트 경로)가 색인에 있는 문서면
+- 카드 frontmatter `note`(LanternSpec이 이어 둔 노트 경로)가 색인에 있는 문서면
   "노트가 있다"로 본다 (🌱 아님, 프로젝트 보기 📝 앎)
-- F-002: 카드도 개념 점이다 — 🔗 카드의 노트 · 🛠 같은 작업 · 👻 맥락의 드문 말.
+- 카드도 개념 점이다 — 🔗 카드의 노트 · 🛠 같은 작업 · 👻 맥락의 드문 말.
   `brainware show <카드 이름>` · `brainware review <카드 이름>`이 된다
-- 닫힌 범위(deny)를 가리키는 `note`는 이어지지도, 어디에도 보이지도 않는다 (R1 · AC-S4)
+- 닫힌 범위(deny)를 가리키는 `note`는 이어지지도, 어디에도 보이지도 않는다
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def test_card_note_is_read(tmp_path: Path) -> None:
     assert d.note == ALLOWED and "설정하다가" in d.terms
 
 
-def test_cards_are_points_on_the_map(home: Path) -> None:  # F-002
+def test_cards_are_points_on_the_map(home: Path) -> None:
     g = load_graph(home)
     out = render(g, "Structured Output")
     assert "🧩 Structured Output" in out
@@ -89,7 +89,7 @@ def test_cards_are_points_on_the_map(home: Path) -> None:  # F-002
     assert "Prompt Template" in out
 
 
-def test_note_link_plus_rare_words_is_strong(home: Path) -> None:  # F-002, AC-T4
+def test_note_link_plus_rare_words_is_strong(home: Path) -> None:
     g = load_graph(home)
     card = next(k for k, c in g.concepts.items() if c.names[0] == "Structured Output")
     note = g.doc_concept[ALLOWED]
@@ -98,7 +98,7 @@ def test_note_link_plus_rare_words_is_strong(home: Path) -> None:  # F-002, AC-T
     assert e.lines()
 
 
-def test_denied_note_is_not_linked_or_shown(home: Path) -> None:  # R1 · AC-S4
+def test_denied_note_is_not_linked_or_shown(home: Path) -> None:
     g = load_graph(home)
     out = render(g, "Prompt Template")
     assert "4. Work" not in out and "회사 일" not in out
@@ -107,7 +107,7 @@ def test_denied_note_is_not_linked_or_shown(home: Path) -> None:  # R1 · AC-S4
     assert views["D-005"].note is None
 
 
-def test_note_counts_as_note(home: Path) -> None:  # F-001
+def test_note_counts_as_note(home: Path) -> None:
     g = load_graph(home)
     proj = read_project(home.parent / "sample-app")
     views = {v.card.id: v for v in classify(proj, g, [])}
@@ -132,7 +132,7 @@ def test_cli_show_and_review_card(home: Path, capsys: pytest.CaptureFixture[str]
     )  # fmt: skip
     assert code == 0
     out = capsys.readouterr().out
-    assert "상태 기계" not in out  # 이어 둔 다른 노트의 제목줄을 기준으로 쓰지 않는다 (P17)
+    assert "상태 기계" not in out  # 이어 둔 다른 노트의 제목줄을 기준으로 쓰지 않는다
     assert "채점 기준: 무엇인가 / 왜 쓰나 / 어떻게 동작하나" in out
     assert main(["--home", str(home), "checkpoint"]) == 0
     assert "4. Work" not in capsys.readouterr().out
