@@ -4,10 +4,10 @@
 # 1. Environment   — 개발 환경이 생성 (OS)
 # 2. Build         — 빌드 산출물 (uv build)
 # 3. Toolchain     — 언어 도구가 생성 (가상 환경, 캐시)
-# 5. AI Tools      — AI 도구가 생성 (설정을 커밋하지 않는 경우만)
+# 5. AI Tools      — AI 도구 · LanternSpec이 생성 (개인 경로가 들어 있어 커밋하지 않는다)
 # 7. Documentation — 내부 문서
 #
-# LanternSpec 로컬 상태는 .lantern/.gitignore가 따로 맡는다 (lantern이 관리)
+# 공개 저장소에는 Brainware 코드 · 테스트 · README만 올린다. 개발 도구 파일은 내 컴퓨터에만 둔다
 # 무엇이 무시되는지 보기: git status --ignored
 # git은 줄 끝 주석을 읽지 않는다 — 이유 주석은 그 줄 위에 둔다
 # ============================================================
@@ -38,8 +38,21 @@ __pycache__/
 # ========================= 5. AI Tools ==============================
 
 ## Claude Code
-# 개인 권한 설정 (.claude/settings.json은 커밋한다)
-.claude/settings.local.json
+.claude/
+CLAUDE.md
+.mcp.json
+
+## Codex · Antigravity
+.codex/
+.agents/
+AGENTS.md
+
+## LanternSpec
+.lantern/
+lantern.yaml
+.gitmessage
+# 검색 도구가 docs/를 읽게 하는 설정 (lantern이 만든다)
+.ignore
 
 # ========================= 7. Documentation =========================
 
