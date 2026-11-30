@@ -15,8 +15,7 @@ MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 �
 그림 원본은 [`assets/big-picture.excalidraw`](assets/big-picture.excalidraw) (excalidraw.com에서 열어 고친다).
 아이콘: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT) · [Simple Icons](https://simpleicons.org) (CC0). Obsidian · Notion 로고는 각 회사의 상표다.
 
-> 무엇을 왜 만드는지: 볼트의 `3. Projects/Brainware/Brainware MCP 정의서.md`
-> 개발 문서(현재 상태 · 결정 기록 · 작업)는 LanternSpec 방식으로 `docs/`에 두며, 이 저장소에는 올리지 않는다
+> 개발 문서(기획 · 설계 · 결정 기록)는 이 저장소에 올리지 않는다
 
 ---
 
@@ -94,8 +93,11 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
 ### 1. Claude Code
-이 저장소에는 프로젝트 범위 설정 [`.mcp.json`](.mcp.json)이 있다. 서버 이름은 짧게 **`bw`**. 이 폴더에서 `claude`를 열면 `bw` 서버를 쓸지 묻는다 → 허용.
-묻는 창을 놓쳤으면 세션 안에서 `/mcp` → `bw` → 켜기. `claude mcp list`에 `bw`가 보이면 연결된 것이다.
+서버 이름은 짧게 **`bw`**. 받아 둔 Brainware 폴더를 가리켜 등록한다 (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
+```sh
+claude mcp add bw -s user -- uv run --directory /Users/<나>/Documents/GitHub/Brainware brainware-mcp
+```
+`claude mcp list`에 `bw`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `bw` → 다시 연결.
 
 슬래시 명령 (MCP 프롬프트, 도구 수에 들지 않는다):
 
@@ -106,11 +108,6 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 | `/mcp__bw__defer <개념> <이유> [날짜]` | 미룸(이유) |
 
 말로 해도 된다: "오늘 뭐 해야 해?", "D-002 복습하자", "이거 이번 주는 미룰게".
-
-다른 폴더에서도 쓰려면:
-```sh
-claude mcp add bw -- uv run --directory /Users/<나>/Documents/GitHub/Brainware brainware-mcp
-```
 
 ### 2. Codex (CLI · 데스크톱)
 `~/.codex/config.toml`에 더한다:
@@ -200,7 +197,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware log [--pending] [--by-surface] [--notes]` | 복습 기록 (모든 앱이 한 기록에). `--notes`는 만든 · 거절한 노트 |
 | `brainware note [번호] [--no]` | 노트 초안: 목록 · 내용 보기 · 터미널에서 제목을 입력해 승인 · 거절 |
 | `brainware web` | 로컬 화면 (첫 화면 상황판, `/deep` 지도 · 복습) |
-| `brainware audit snapshot` · `compare` | 원천 지문 — 노트가 바뀌지 않았는지 |
+| `brainware audit snapshot` · `compare` | 노트 · Notion이 바뀌지 않았는지 전후로 견준다 (파일 해시 비교) |
 
 ## 개발
 
