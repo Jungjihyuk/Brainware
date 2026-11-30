@@ -24,6 +24,7 @@ from test_links import (  # 픽스처
     _move_renamed,  # pyright: ignore[reportPrivateUsage]
     world,  # noqa: F401  # pyright: ignore[reportUnusedImport]
 )
+from vault_defaults import NOTES
 
 
 def _run(
@@ -59,7 +60,7 @@ def _text(res: Any) -> str:
 @pytest.fixture
 def home(world: tuple[Path, Path, Path]) -> Path:  # noqa: F811
     vault, _, h = world
-    (vault / "2. Study" / "AI" / "Checkpoint.md").write_text(
+    (vault / NOTES / "AI" / "Checkpoint.md").write_text(
         "# Checkpoint\n## 이어 쓰기\nthread_id로 이어 쓴다.\n", encoding="utf-8"
     )
     _index(h)

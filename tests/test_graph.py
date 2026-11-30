@@ -16,7 +16,7 @@ from brainware.interfaces.cli import main
 from brainware.interfaces.load import load_graph
 from brainware.sources.obsidian import Note
 from leak import find_leaks
-from vault_defaults import ALLOW, DENY
+from vault_defaults import ALLOW, DENY, NOTES, PRIVATE
 
 
 def note(
@@ -27,7 +27,7 @@ def note(
     meta: dict[str, str] | None = None,
 ) -> Note:
     return Note(
-        path=f"2. Study/{title}.md",
+        path=f"{NOTES}/{title}.md",
         title=title,
         links=links or [],
         tags=tags or [],
@@ -144,10 +144,10 @@ def test_render_unknown_and_similar(graph: Graph) -> None:
 def test_cli_show_from_vault(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "vault"
     files = {
-        "2. Study/LG/MOC.md": "---\ntype: moc\n---\n[[Checkpoint]] [[State]]\n",
-        "2. Study/LG/Checkpoint.md": "#langgraph\n[[State]]\n",
-        "2. Study/LG/State.md": "#langgraph\n리듀서\n",
-        "4. Work/State.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
+        f"{NOTES}/LG/MOC.md": "---\ntype: moc\n---\n[[Checkpoint]] [[State]]\n",
+        f"{NOTES}/LG/Checkpoint.md": "#langgraph\n[[State]]\n",
+        f"{NOTES}/LG/State.md": "#langgraph\n리듀서\n",
+        f"{PRIVATE}/State.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
     }
     for rel, text in files.items():
         p = root / rel

@@ -28,6 +28,7 @@ from brainware.status.pace_rules import Walk, judge
 from brainware.workflows import review
 from fake_lantern import CARD, make_project
 from leak import find_leaks
+from vault_defaults import NOTES, PRIVATE
 
 TODAY = date(2026, 11, 25)
 ARCH = """# 📘 시스템 구조
@@ -54,11 +55,11 @@ id: KNOWN-tech
 - SQLite (sqlite3) — 2026-11-25
 """
 VAULT = {
-    "2. Study/LangGraph/01-개요.md": "# 개요\n## StateGraph 다루기\n## 되돌아가기\n",
-    "2. Study/LangGraph/Store.md": "# 다른 글\n",
-    "2. Study/그 밖/Checkpoint.md": "# Checkpoint\n",
-    "2. Study/장기 기억.md": "# 장기 기억\n",
-    "4. Work/Secret.md": "SECRET-WORK-7f3a\n",
+    f"{NOTES}/LangGraph/01-개요.md": "# 개요\n## StateGraph 다루기\n## 되돌아가기\n",
+    f"{NOTES}/LangGraph/Store.md": "# 다른 글\n",
+    f"{NOTES}/그 밖/Checkpoint.md": "# Checkpoint\n",
+    f"{NOTES}/장기 기억.md": "# 장기 기억\n",
+    f"{PRIVATE}/Secret.md": "SECRET-WORK-7f3a\n",
 }
 
 
@@ -101,7 +102,7 @@ def home(tmp_path: Path) -> Path:
     h = tmp_path / "home"
     h.mkdir()
     (h / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study"]\ndeny = ["4. Work"]\n\n'
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}"]\ndeny = ["{PRIVATE}"]\n\n'
         f'[projects]\npaths = ["{proj}"]\n',
         encoding="utf-8",
     )
@@ -312,7 +313,7 @@ def test_project_without_structure_doc_still_works(tmp_path: Path) -> None:
 
 def test_approved_link_to_topic_draft(home: Path, tmp_path: Path) -> None:
     """AI 카드의 초안을 이름을 바꿔 옮겨도 연결 제안이 뜬다 (사람 카드와 똑같이)."""
-    vault = tmp_path / "vault" / "2. Study"
+    vault = tmp_path / "vault" / NOTES
     src = next((tmp_path / "proj").rglob("노트 초안/노드 다시 시도와 대체 경로.md"))
     (vault / "재시도 정리.md").write_bytes(src.read_bytes())
     cfg = load_config(home)
@@ -412,7 +413,7 @@ def test_human_card_wins_and_one_row(tmp_path: Path) -> None:
 
 def test_structure_doc_link_out_of_project_is_not_read(tmp_path: Path) -> None:
     proj = _proj(tmp_path, "SQLite")
-    secret = tmp_path / "4. Work"
+    secret = tmp_path / PRIVATE
     secret.mkdir()
     (secret / "s.md").write_text("| 기술 |\n|---|\n| SECRET-WORK-7f3a |\n", encoding="utf-8")
     for rel in ("3. 현재 상태/시스템 구조.md", "📒 부채/아는 기술.md", "📒 부채/카드/D-009 x.md"):

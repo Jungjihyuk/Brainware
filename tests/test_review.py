@@ -17,7 +17,7 @@ from brainware.interfaces.load import load_graph
 from brainware.status.gaps import Mark, Signals, find_gaps
 from brainware.workflows import review
 from brainware.workflows.review import ReviewError, record_answer, start_question
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 D0 = date(2026, 11, 25)
 
@@ -148,7 +148,7 @@ def test_default_question_from_headings() -> None:
 
 def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "vault"
-    p = root / "2. Study" / "Checkpoint.md"
+    p = root / NOTES / "Checkpoint.md"
     p.parent.mkdir(parents=True)
     p.write_text("# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8")
     home = tmp_path / "home"

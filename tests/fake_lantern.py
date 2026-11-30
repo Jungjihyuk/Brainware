@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from vault_defaults import PERSON
+
 CARD = """---
 id: {id}
 type: debt
@@ -39,23 +41,23 @@ last_asked: 2026-11-24
 - 나중에
 """
 
-TASKS = """---
+TASKS = f"""---
 type: tasks
 ---
 # 할 일
 
 - [x] W-001-T01 상태 스키마 정하기 [크기:: 1h] [한 사람:: claude-opus-5-5]
-- [x] W-001-T02 체크포인터 붙이기 [크기:: 4h] [한 사람:: 지혁]
+- [x] W-001-T02 체크포인터 붙이기 [크기:: 4h] [한 사람:: {PERSON}]
 - [ ] W-001-T03 재개 흐름 [크기:: 4h] [먼저:: T02]
 ```
-- [x] W-001-T99 코드 블록 안은 할 일이 아님 [한 사람:: 지혁]
+- [x] W-001-T99 코드 블록 안은 할 일이 아님 [한 사람:: {PERSON}]
 ```
 """
 
-TASKS2 = """# 할 일
+TASKS2 = f"""# 할 일
 - [x] W-002-T01 구조화된 출력 스키마 [한 사람:: gpt-5, claude-sonnet-5-5]
 - [x] W-002-T02 프롬프트 다듬기 [한 사람:: codex]
-- [x] W-002-T03 리듀서 [한 사람:: 지혁, claude-opus-5-5]
+- [x] W-002-T03 리듀서 [한 사람:: {PERSON}, claude-opus-5-5]
 """
 
 

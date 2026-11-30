@@ -19,7 +19,7 @@ from brainware.interfaces.mcp_server import MAP_META, MAP_URI, TOOL_NAMES, build
 from brainware.secret import Secret
 from brainware.workflows import review
 from leak import find_leaks
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, TOML
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_mcp_9f0e1d2c3b4a"
 
@@ -28,13 +28,13 @@ FAKE_TOKEN = "ntn_FAKE_TOKEN_mcp_9f0e1d2c3b4a"
 def home(tmp_path: Path) -> Path:
     root = tmp_path / "vault"
     files = {
-        "2. Study/LangGraph/MOC.md": "---\ntype: moc\n---\n# MOC\n[[Checkpoint]] [[State]]\n",
-        "2. Study/LangGraph/Checkpoint.md": (
+        f"{NOTES}/LangGraph/MOC.md": "---\ntype: moc\n---\n# MOC\n[[Checkpoint]] [[State]]\n",
+        f"{NOTES}/LangGraph/Checkpoint.md": (
             "#langgraph\n# Checkpoint\n## SqliteSaver\n## thread_id\n[[State]]\n"
         ),
-        "2. Study/LangGraph/State.md": "#langgraph\n# State\n## 리듀서\n",
-        "4. Work/Secret.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
-        "1. Life Canvas/d.md": "SECRET-DIARY-91c2\n",
+        f"{NOTES}/LangGraph/State.md": "#langgraph\n# State\n## 리듀서\n",
+        f"{PRIVATE}/Secret.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
+        f"{DIARY}/d.md": "SECRET-DIARY-91c2\n",
     }
     for rel, text in files.items():
         p = root / rel

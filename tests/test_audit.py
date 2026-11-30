@@ -10,16 +10,16 @@ import pytest
 from brainware import audit
 from brainware.config import UnsafeHomeError, VaultConfig, check_home_safe
 from brainware.interfaces.cli import main
-from vault_defaults import ALLOW, DENY
+from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, PROJECTS
 
 
 def make_vault(root: Path) -> VaultConfig:
     files = {
-        "2. Study/LangGraph/LangGraph MOC.md": "# LangGraph\n[[Checkpoint]]\n",
-        "2. Study/LangGraph/Checkpoint.md": "# Checkpoint\n",
-        "3. Projects/LanternSpec/정의서.md": "# 정의서\n",
-        "4. Work/secret.md": "work secret\n",
-        "1. Life Canvas/diary.md": "diary\n",
+        f"{NOTES}/LangGraph/LangGraph MOC.md": "# LangGraph\n[[Checkpoint]]\n",
+        f"{NOTES}/LangGraph/Checkpoint.md": "# Checkpoint\n",
+        f"{PROJECTS}/LanternSpec/정의서.md": "# 정의서\n",
+        f"{PRIVATE}/secret.md": "work secret\n",
+        f"{DIARY}/diary.md": "diary\n",
         "0. Inbox/note.md": "inbox\n",
     }
     for rel, text in files.items():
@@ -34,11 +34,11 @@ def test_snapshot_only_open_scope(tmp_path: Path) -> None:
     snap = audit.take_snapshot(vault)
     keys = set(snap["vault"]["files"])
     assert keys == {
-        "2. Study/LangGraph/LangGraph MOC.md",
-        "2. Study/LangGraph/Checkpoint.md",
-        "3. Projects/LanternSpec/정의서.md",
+        f"{NOTES}/LangGraph/LangGraph MOC.md",
+        f"{NOTES}/LangGraph/Checkpoint.md",
+        f"{PROJECTS}/LanternSpec/정의서.md",
     }
-    assert not any("4. Work" in k or "Life Canvas" in k for k in keys)
+    assert not any(PRIVATE in k or "Life Canvas" in k for k in keys)
 
 
 def test_compare_detects_no_change(tmp_path: Path) -> None:
@@ -53,15 +53,15 @@ def test_compare_detects_no_change(tmp_path: Path) -> None:
 def test_compare_detects_add_remove_change(tmp_path: Path) -> None:
     vault = make_vault(tmp_path / "vault")
     before = audit.take_snapshot(vault)
-    (vault.path / "2. Study/LangGraph/Checkpoint.md").write_text("# changed\n", encoding="utf-8")
-    (vault.path / "3. Projects/LanternSpec/정의서.md").unlink()
-    (vault.path / "2. Study/new.md").write_text("new\n", encoding="utf-8")
+    (vault.path / f"{NOTES}/LangGraph/Checkpoint.md").write_text("# changed\n", encoding="utf-8")
+    (vault.path / f"{PROJECTS}/LanternSpec/정의서.md").unlink()
+    (vault.path / f"{NOTES}/new.md").write_text("new\n", encoding="utf-8")
     # 닫힌 범위의 변경은 지문에 나오지 않는다 (열지 않으므로)
-    (vault.path / "4. Work/secret.md").write_text("changed\n", encoding="utf-8")
+    (vault.path / f"{PRIVATE}/secret.md").write_text("changed\n", encoding="utf-8")
     res = audit.compare(before, audit.take_snapshot(vault))
-    assert res.added == ["2. Study/new.md"]
-    assert res.removed == ["3. Projects/LanternSpec/정의서.md"]
-    assert res.changed == ["2. Study/LangGraph/Checkpoint.md"]
+    assert res.added == [f"{NOTES}/new.md"]
+    assert res.removed == [f"{PROJECTS}/LanternSpec/정의서.md"]
+    assert res.changed == [f"{NOTES}/LangGraph/Checkpoint.md"]
     assert res.verdict.startswith("변경 3")
 
 
@@ -98,7 +98,7 @@ def test_snapshot_does_not_write_into_vault(tmp_path: Path) -> None:
     assert (home / "audit" / "snapshot.json").is_file()
 
 
-@pytest.mark.parametrize("inside", ["", "2. Study", "4. Work/x"])
+@pytest.mark.parametrize("inside", ["", NOTES, f"{PRIVATE}/x"])
 def test_home_inside_vault_refused(tmp_path: Path, inside: str) -> None:
     vault = tmp_path / "vault"
     vault.mkdir()
@@ -121,7 +121,7 @@ def test_cli_snapshot_compare(tmp_path: Path, capsys: pytest.CaptureFixture[str]
 
 def test_cli_refuses_home_in_vault(tmp_path: Path) -> None:
     vault = make_vault(tmp_path / "vault")
-    home = vault.path / "2. Study" / ".brainware"
+    home = vault.path / NOTES / ".brainware"
     code = main(["--home", str(home), "audit", "snapshot", "--vault", str(vault.path)])
     assert code == 3
     assert not home.exists()

@@ -9,18 +9,18 @@ import pytest
 from brainware import audit
 from brainware.config import UnsafeHomeError, check_home_safe, load_config, start
 from brainware.interfaces.cli import main
-from vault_defaults import TOML
+from vault_defaults import NOTES, PRIVATE, TOML, VAULT
 
 
 @pytest.fixture
 def vault(tmp_path: Path) -> Path:
-    v = tmp_path / "MY_BRAIN"
-    (v / "2. Study").mkdir(parents=True)
-    (v / "2. Study" / "a.md").write_text("a\n", encoding="utf-8")
+    v = tmp_path / VAULT
+    (v / NOTES).mkdir(parents=True)
+    (v / NOTES / "a.md").write_text("a\n", encoding="utf-8")
     return v
 
 
-@pytest.mark.parametrize("rel", ["", "2. Study", "2. Study/deep/.brainware", "4. Work/x"])
+@pytest.mark.parametrize("rel", ["", NOTES, f"{NOTES}/deep/.brainware", f"{PRIVATE}/x"])
 def test_inside_refused(vault: Path, rel: str) -> None:
     with pytest.raises(UnsafeHomeError):
         check_home_safe(vault / rel, (vault,))
@@ -28,21 +28,21 @@ def test_inside_refused(vault: Path, rel: str) -> None:
 
 def test_symlink_into_vault_refused(vault: Path, tmp_path: Path) -> None:
     link = tmp_path / "innocent"
-    link.symlink_to(vault / "2. Study")
+    link.symlink_to(vault / NOTES)
     with pytest.raises(UnsafeHomeError):
         check_home_safe(link / ".brainware", (vault,))
 
 
 def test_case_variant_refused(vault: Path) -> None:
     """macOS 파일 시스템은 대소문자를 가리지 않는다."""
-    variant = vault.parent / "my_brain" / "2. study"
+    variant = vault.parent / VAULT.upper() / NOTES.swapcase()
     with pytest.raises(UnsafeHomeError):
         check_home_safe(variant, (vault,))
 
 
 def test_dotdot_refused(vault: Path, tmp_path: Path) -> None:
     with pytest.raises(UnsafeHomeError):
-        check_home_safe(tmp_path / "other" / ".." / "MY_BRAIN" / "x", (vault,))
+        check_home_safe(tmp_path / "other" / ".." / VAULT / "x", (vault,))
 
 
 def test_home_containing_vault_refused(vault: Path) -> None:
@@ -51,7 +51,7 @@ def test_home_containing_vault_refused(vault: Path) -> None:
 
 
 def test_sibling_ok(vault: Path, tmp_path: Path) -> None:
-    check_home_safe(tmp_path / "MY_BRAIN_home", (vault,))  # 이름이 비슷해도 밖이면 된다
+    check_home_safe(tmp_path / f"{VAULT}_home", (vault,))  # 이름이 비슷해도 밖이면 된다
     check_home_safe(tmp_path / "home", (vault,))
 
 
@@ -61,7 +61,7 @@ def _write_config(home: Path, body: str) -> None:
 
 
 def test_config_vault_checked(vault: Path) -> None:
-    home = vault / "2. Study" / ".bw"
+    home = vault / NOTES / ".bw"
     _write_config(
         home,
         f'[vault]\npath = "{vault}"\n{TOML}',
@@ -79,7 +79,7 @@ def test_config_extra_knowledge_roots(tmp_path: Path) -> None:
 
 
 def test_env_home_checked(vault: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    home = vault / "2. Study" / ".bw"
+    home = vault / NOTES / ".bw"
     _write_config(
         home,
         f'[vault]\npath = "{vault}"\n{TOML}',
@@ -103,7 +103,7 @@ def test_cli_refuses_before_any_work(
         called.append("x")
 
     monkeypatch.setattr(audit, "take_snapshot", fake_snapshot)
-    home = vault / "2. Study" / ".bw"
+    home = vault / NOTES / ".bw"
     for action in ("snapshot", "compare"):
         code = main(["--home", str(home), "audit", action, "--vault", str(vault)])
         assert code == 3

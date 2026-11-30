@@ -12,6 +12,7 @@ from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
 from brainware.graph.show import MAP_NODES, WHY_LINES, find, map_view
 from test_graph import sample
+from vault_defaults import NOTES
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ def test_focus_outside_hubs_gets_details(graph: Graph) -> None:
 
 def test_area_filters_hubs(graph: Graph) -> None:
     assert view(graph, area="없는분야")["nodes"] == []
-    assert view(graph, area="Study")["nodes"]
+    assert view(graph, area=NOTES)["nodes"]
 
 
 def test_no_note_body(graph: Graph) -> None:

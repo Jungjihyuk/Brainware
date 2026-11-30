@@ -13,9 +13,10 @@ import pytest
 
 from brainware.interfaces.mcp_server import build_server
 from brainware.workflows import notes
+from vault_defaults import NOTES
 
 BODY = "# Checkpointer\n\n그래프 상태를 단계마다 저장한다.\n"
-NOTE = Path("2. Study") / "Brainware" / "Checkpointer.md"
+NOTE = Path(NOTES) / "Brainware" / "Checkpointer.md"
 
 
 @pytest.fixture
@@ -23,12 +24,12 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     monkeypatch.setenv("HOME", str(tmp_path / "user"))  # 실제 ~/.claude 설정을 읽지 않게
     monkeypatch.chdir(tmp_path)
     vault = tmp_path / "vault"
-    (vault / "2. Study" / "Brainware").mkdir(parents=True)
+    (vault / NOTES / "Brainware").mkdir(parents=True)
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study"]\ndeny = []\n'
-        'write_dir = "2. Study/Brainware"\n',
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}"]\ndeny = []\n'
+        f'write_dir = "{NOTES}/Brainware"\n',
         encoding="utf-8",
     )
     return home, vault
@@ -128,7 +129,7 @@ def test_no_write_dir_is_off(world: tuple[Path, Path]) -> None:
     home, vault = world
     cfg = home / "config.toml"
     cfg.write_text(
-        cfg.read_text(encoding="utf-8").replace('write_dir = "2. Study/Brainware"\n', "")
+        cfg.read_text(encoding="utf-8").replace(f'write_dir = "{NOTES}/Brainware"\n', "")
     )
     text, asked = _call(home, [{"make": True}], ARGS)
     assert asked == [] and not (vault / NOTE).exists()

@@ -21,6 +21,7 @@ from brainware.interfaces.cli import main
 from brainware.interfaces.web.server import BrainwareServer
 from brainware.secret import MASK, Secret, notion_token_from_keychain, redact
 from brainware.sources import notion_http
+from vault_defaults import NOTES
 
 FAKE = "ntn_FAKE_TOKEN_4f9c2a7e1b3d5f60_DO_NOT_LEAK"
 PAGE = "0123456789abcdef0123456789abcdef"
@@ -100,9 +101,9 @@ def test_full_sweep(
     표준 출력 · 오류 · 로그 · 기록 폴더 · 화면 응답.
     """
     vault = tmp_path / "vault"
-    (vault / "2. Study").mkdir(parents=True)
+    (vault / NOTES).mkdir(parents=True)
     # 원천 문서 안에 우연히 토큰과 같은 글자가 있어도 기록에 남지 않아야 한다
-    (vault / "2. Study" / "a.md").write_text(f"노트에 붙여 넣은 {FAKE}\n", encoding="utf-8")
+    (vault / NOTES / "a.md").write_text(f"노트에 붙여 넣은 {FAKE}\n", encoding="utf-8")
     home = tmp_path / "home"
     caplog.set_level(logging.DEBUG)
 

@@ -25,13 +25,13 @@ from brainware.status.gaps import (
     today_list,
 )
 from leak import find_leaks
-from vault_defaults import ALLOW, DENY
+from vault_defaults import ALLOW, DENY, NOTES, PRIVATE
 
 TODAY = date(2026, 11, 25)
 
 
 def n(title: str, links: list[str] | None = None, tags: list[str] | None = None) -> Note:
-    return Note(path=f"2. Study/{title}.md", title=title, links=links or [], tags=tags or [])
+    return Note(path=f"{NOTES}/{title}.md", title=title, links=links or [], tags=tags or [])
 
 
 def graph() -> Graph:
@@ -131,10 +131,10 @@ def test_summary_text() -> None:
 def test_cli_today_and_gaps(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "vault"
     for rel, text in {
-        "2. Study/A.md": "[[B]] [[빈 개념]]",
-        "2. Study/B.md": "[[A]] [[빈 개념]]",
-        "2. Study/외딴.md": "혼자",
-        "4. Work/W.md": "SECRET-WORK-7f3a [[빈 개념]]",
+        f"{NOTES}/A.md": "[[B]] [[빈 개념]]",
+        f"{NOTES}/B.md": "[[A]] [[빈 개념]]",
+        f"{NOTES}/외딴.md": "혼자",
+        f"{PRIVATE}/W.md": "SECRET-WORK-7f3a [[빈 개념]]",
     }.items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)

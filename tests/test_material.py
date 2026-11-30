@@ -14,14 +14,15 @@ from brainware.interfaces.load import load_graph
 from brainware.workflows import material, review
 from fake_lantern import make_project
 from leak import find_leaks
+from vault_defaults import NOTES, PRIVATE, PROJECTS
 
-ALLOW = 'allow = ["2. Study"]'
+ALLOW = f'allow = ["{NOTES}"]'
 
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     vault = tmp_path / "vault"
-    study = vault / "2. Study"
+    study = vault / NOTES
     study.mkdir(parents=True)
     (study / "Checkpoint.md").write_text(
         "---\ntags: [x]\n---\n# Checkpoint\n## 1. 뜻\n상태를 저장한다.\n```\n# 제목 아님\n```\n"
@@ -32,14 +33,14 @@ def home(tmp_path: Path) -> Path:
         "# 개요\n## 배경\n상관없는 글.\n## 출력\nStructured Output은 칸을 정한다.\n",
         encoding="utf-8",
     )
-    work = vault / "4. Work"
+    work = vault / PRIVATE
     work.mkdir()
     (work / "Reducer.md").write_text("# Reducer\nSECRET-WORK-7f3a\n", encoding="utf-8")
     proj = make_project(tmp_path / "proj")
     h = tmp_path / "home"
     h.mkdir()
     (h / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study"]\ndeny = ["4. Work"]\n\n'
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}"]\ndeny = ["{PRIVATE}"]\n\n'
         f'[projects]\npaths = ["{proj}"]\n',
         encoding="utf-8",
     )
@@ -77,8 +78,8 @@ def test_closed_after_index_gives_nothing(home: Path, tmp_path: Path) -> None:
     """색인한 뒤 닫은 폴더: 본문도 제목줄도 주지 않는다."""
     assert _read(home, "Checkpoint")
     cfg = home / "config.toml"
-    (tmp_path / "vault" / "3. Projects").mkdir()
-    cfg.write_text('allow = ["3. Projects"]'.join(cfg.read_text("utf-8").split(ALLOW)), "utf-8")
+    (tmp_path / "vault" / PROJECTS).mkdir()
+    cfg.write_text(f'allow = ["{PROJECTS}"]'.join(cfg.read_text("utf-8").split(ALLOW)), "utf-8")
     assert _read(home, "Checkpoint") == []
     g = load_graph(home)
     q = review.start_for_concept(home, "Checkpoint", g, sections=[])
@@ -88,7 +89,7 @@ def test_closed_after_index_gives_nothing(home: Path, tmp_path: Path) -> None:
 def test_scope_refuses_closed_paths(home: Path) -> None:
     from brainware.adapters import obsidian
 
-    assert obsidian.text(home, "4. Work/Reducer.md") == ""
+    assert obsidian.text(home, f"{PRIVATE}/Reducer.md") == ""
     assert obsidian.text(home, "../home/config.toml") == ""
 
 
@@ -97,7 +98,7 @@ def test_draft_link_out_of_project_is_not_read(home: Path, tmp_path: Path) -> No
     drafts = tmp_path / "proj" / "docs" / "📒 부채" / "노트 초안"
     drafts.mkdir(parents=True, exist_ok=True)
     link = drafts / "Reducer.md"
-    link.symlink_to(tmp_path / "vault" / "4. Work" / "Reducer.md")
+    link.symlink_to(tmp_path / "vault" / PRIVATE / "Reducer.md")
     (drafts / "끊긴.md").symlink_to(tmp_path / "없음.md")
     (drafts / "Interrupt.md").write_bytes(b"# Interrupt\n\xff\xfe \xea\xb0\x80\n")
     got = _read(home, "Reducer")
@@ -108,7 +109,7 @@ def test_draft_link_out_of_project_is_not_read(home: Path, tmp_path: Path) -> No
     for f in drafts.iterdir():
         f.unlink()
     drafts.rmdir()
-    drafts.symlink_to(tmp_path / "vault" / "4. Work")
+    drafts.symlink_to(tmp_path / "vault" / PRIVATE)
     assert _read(home, "Reducer") == []
 
 
@@ -117,7 +118,7 @@ def test_token_is_masked_before_cut(home: Path, tmp_path: Path) -> None:
 
     token = "ntn_FAKE_TOKEN_0123456789"
     Secret(token)
-    (tmp_path / "vault" / "2. Study" / "Checkpoint.md").write_text(
+    (tmp_path / "vault" / NOTES / "Checkpoint.md").write_text(
         f"# Checkpoint\n## 절 {token}\n" + "가" * (material.MAX_CHARS - 10) + token + "\n",
         encoding="utf-8",
     )
