@@ -1,4 +1,4 @@
-"""노트 초안 → 사람 승인 → 새 노트 (ADR-014, W-003).
+"""노트 초안 → 사람 승인 → 새 노트.
 
 - AI가 내민 초안은 `~/.brainware/notes.jsonl`에만 쌓인다. 볼트는 그대로다.
 - 만들기는 사람이 승인한 화면(`mcp` 승인 창 · `terminal`)에서만 부른다. 승인 확인은 그 화면이 하고,
@@ -110,7 +110,7 @@ def propose(
     concept: str = "",
     client: str = "",
 ) -> NoteDraft:
-    """초안을 기록에만 남긴다 (AC-1). 볼트에는 아무것도 쓰지 않는다."""
+    """초안을 기록에만 남긴다. 볼트에는 아무것도 쓰지 않는다."""
     file_name(title)
     if not body.strip():
         raise NoteError("노트 본문이 비어 있다")
@@ -146,7 +146,7 @@ def _decide(
 
 
 def decline(home: Path, nid: str, surface: str, roots: tuple[Path, ...], reason: str = "") -> None:
-    """만들지 않기로 한다 (AC-3)."""
+    """만들지 않기로 한다."""
     _decide(home, nid, DECLINED, roots, surface=surface, reason=reason or "사람이 거절")
 
 

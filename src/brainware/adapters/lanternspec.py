@@ -17,7 +17,7 @@ from brainware.sources.obsidian import WIKILINK, WORD
 SOURCE = "LanternSpec"
 
 CARD_ID = re.compile(r"D-\d{3,}")
-# 작업 · 카드 · 수락 기준 ID(W-001-T04 등)는 낱말이 아니다
+# 작업 · 카드 · 수락 기준 ID(`W-NNN-Tnn` 꼴)는 낱말이 아니다
 _ID = re.compile(r"^(?:w|d|t|ac|idea|adr)-\d", re.IGNORECASE)
 
 
@@ -179,7 +179,7 @@ def events(root: Path, project: Project) -> list[Event]:
     raw = ls.read_project(root)
     out: list[Event] = []
     for card in raw.cards:
-        if card.by_ai:  # AI가 막힌 것은 보이지 않는다 (P18)
+        if card.by_ai:  # AI가 막힌 것은 보이지 않는다
             continue
         ref = f"{project.name}:{card.id}"
         for a in card.asks:

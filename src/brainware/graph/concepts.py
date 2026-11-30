@@ -1,4 +1,4 @@
-"""개념 합치기 (AC-B2, 정의서 7-2).
+"""개념 합치기.
 
 **이름이나 별칭이 똑같을 때만** 한 점으로 합친다
 (`concept_key`: NFC · 앞뒤 공백 · 겹친 공백만 정리).
@@ -53,7 +53,7 @@ class Concept:
 def build_concepts(docs: list[Doc], debts: list[Debt] | None = None) -> dict[str, Concept]:
     """문서들과 부채를 개념 점으로 묶는다. 돌려주는 값: 대표 키 → 개념.
 
-    부채도 같은 규칙(이름 · 별칭이 똑같을 때만)으로 합친다 (F-002).
+    부채도 같은 규칙(이름 · 별칭이 똑같을 때만)으로 합친다.
     """
     items: list[tuple[Member, list[str]]] = []
     for d in docs:

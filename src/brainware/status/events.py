@@ -1,4 +1,4 @@
-"""사건 기록과 타임라인 (2차 방향 P10, AC-E1).
+"""사건 기록과 타임라인.
 
 사건은 원천에서 **다시 계산**한다 (저장하지 않는다). Brainware가 따로 남기는 것은 자기의
 제안 · 승인뿐이고, 그것만 `~/.brainware/events.jsonl`에 덧붙인다 (`record`).
@@ -14,7 +14,7 @@
 | 🔗 연결 | 막힌 것이 노트와 이어졌다 | 같은 이름 · 이어 둔 노트 |
 | 🎯 복습 · 🧑 내 판정 · 🤖 AI 채점 | 질문 고정 · 답 · 채점 | 복습 기록 |
 | 💡 제안 · 👍 승인 · ⏸ 미룸 | Brainware의 제안, 사람의 승인 · 미룸(이유) | `events.jsonl` |
-| 🛠 만듦 | 10분 만들기를 끝냈다 (결과 링크) | `makes.jsonl` (W-002) |
+| 🛠 만듦 | 10분 만들기를 끝냈다 (결과 링크) | `makes.jsonl` |
 
 시각을 모르는 것은 사건으로 만들지 않는다 (지어내지 않는다).
 """
@@ -117,7 +117,7 @@ def from_reviews(rows: Iterable[dict[str, Any]]) -> list[Event]:
 
 
 def from_makes(rows: Iterable[dict[str, Any]]) -> list[Event]:
-    """끝낸 10분 만들기를 🛠 사건으로 (W-002 AC-9). 고정만 한 과제는 사건이 아니다."""
+    """끝낸 10분 만들기를 🛠 사건으로. 고정만 한 과제는 사건이 아니다."""
     out: list[Event] = []
     for r in rows:
         if r.get("kind") != "done":
@@ -148,7 +148,7 @@ def record(home: Path, ev: Event, knowledge_roots: tuple[Path, ...] = ()) -> Non
 
 def from_own(home: Path) -> list[Event]:
     """Brainware가 `events.jsonl`에 남긴 사건. 👍 승인 줄은 건너뛴다 (예전 버전이 남긴 것,
-    같은 결정이 `links.jsonl`에 있어 `from_links`가 만든다, W-007)."""
+    같은 결정이 `links.jsonl`에 있어 `from_links`가 만든다)."""
     out: list[Event] = []
     for r in store.read_lines(log_path(home)):
         if r.get("kind") == APPROVED:
@@ -178,7 +178,7 @@ _LINK_WHAT = {links.YES: "연결 승인", links.NO: "연결 거절", links.UNDO:
 
 
 def from_links(rows: Iterable[dict[str, Any]], graph: Graph) -> list[Event]:
-    """연결 승인 · 거절 · 되돌림 기록(`links.jsonl`)의 줄마다 👍 사건 하나 (W-007)."""
+    """연결 승인 · 거절 · 되돌림 기록(`links.jsonl`)의 줄마다 👍 사건 하나."""
     out: list[Event] = []
     for r in rows:
         what = _LINK_WHAT.get(str(r.get("kind")))
@@ -343,7 +343,7 @@ def render(events: list[Event], limit: int = 30) -> str:
     return "\n".join(lines)
 
 
-# --- 모으기: 원천 · 기록에서 사건을 다시 모은다 (ADR-018, 전에는 adapters) ---
+# --- 모으기: 원천 · 기록에서 사건을 다시 모은다 (어댑터보다 위 층이라 여기서 모은다) ---
 
 
 def load(home: Path, graph: Graph) -> list[Event]:

@@ -1,4 +1,4 @@
-"""복습 재료 (P17, AC-B6): 개념 하나에 닿는 노트의 **그 절만** 읽는다 (정의서 7-8, 읽기만).
+"""복습 재료: 개념 하나에 닿는 노트의 **그 절만** 읽는다 (읽기만).
 
 - 같은 이름의 노트: 앞쪽 절부터
 - 막힌 것에 이어 둔 노트 · 승인한 연결: 개념 이름 · 별칭이 나오는 절만
@@ -62,7 +62,7 @@ def split(text: str, doc: str) -> list[Section]:
 
 
 def _cut(s: Section) -> Section:
-    """토큰을 가린 **뒤에** 자른다 (자른 토막이 남지 않게, AC-S6)."""
+    """토큰을 가린 **뒤에** 자른다 (자른 토막이 남지 않게)."""
     t = redact(s.text)
     t = t if len(t) <= MAX_CHARS else t[: MAX_CHARS - 1] + "…"
     return Section(redact(s.doc), redact(s.heading), t)

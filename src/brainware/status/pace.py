@@ -1,4 +1,4 @@
-"""이해 페이스와 마감, 상황판 데이터 (2차 방향 P11, AC-D2 · D3 · D4).
+"""이해 페이스와 마감, 상황판 데이터.
 
 - **진행 속도:** 최근 7일에 끝난 할 일 수 (그중 AI만 한 수)
 - **이해 속도:** 최근 7일에 🔁 기억함에 닿은 막힌 것 수. 기억함은 `graph.project.remembered_on`
@@ -10,7 +10,7 @@
   ②③은 **사람이 적은 날짜만** 쓴다. 날짜가 없으면 "「할 일」 시작 전"이라고 글로만 (지어내지 않는다)
 - **앞으로 막힐 곳:** 아직 안 끝난 할 일이 **아직 모르는**(🔁 · 🚀가 아닌) 막힌 것을 쓰면.
   같은 작업이면 확실, 제목에 이름 · 별칭이 보이면 **추정**
-- 상황판(`Board`)은 P12의 세 그림(글 · 파일 · 채팅 화면)이 똑같이 쓰는 데이터 한 벌이다.
+- 상황판(`Board`)은 세 그림(글 · 파일 · 채팅 화면)이 똑같이 쓰는 데이터 한 벌이다.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from brainware.status.pace_rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk
 from brainware.workflows.links import Suggestion
 
 KNOWN = ("🚀 씀", "🔁 기억함")
-STAGES = ("🌱 물음", "📝 앎", "🔁 기억함", "🛠 만듦", "🚀 씀")  # 정의서 6장 순서 (덜 자란 것부터)
+STAGES = ("🌱 물음", "📝 앎", "🔁 기억함", "🛠 만듦", "🚀 씀")  # 자라는 순서 (덜 자란 것부터)
 
 
 def _rank(stage: str) -> int:
@@ -115,11 +115,11 @@ class Board:
     works: list[WorkView] = field(default_factory=list[WorkView])
     today_date: date | None = None
     timelines: dict[str, list[Event]] = field(default_factory=dict[str, list[Event]])
-    # 막힌 것 이름 → 지나온 길 (P13, 그리는 쪽이 채운다)
-    suggestions: list[Suggestion] = field(default_factory=list["Suggestion"])  # 💡 연결 제안 (P14)
+    # 막힌 것 이름 → 지나온 길 (그리는 쪽이 채운다)
+    suggestions: list[Suggestion] = field(default_factory=list["Suggestion"])  # 💡 연결 제안
     maps: dict[str, dict[str, object]] = field(default_factory=dict[str, dict[str, object]])
-    # 막힌 것 이름 → 주변 지도 (P15, 그리는 쪽이 채운다)
-    topics: list[tp.TopicView] = field(default_factory=list[tp.TopicView])  # 개념 지도 (P18)
+    # 막힌 것 이름 → 주변 지도 (그리는 쪽이 채운다)
+    topics: list[tp.TopicView] = field(default_factory=list[tp.TopicView])  # 개념 지도
     evidence: tp.Evidence = field(default_factory=tp.Evidence)
     missing: list[str] = field(default_factory=list[str])  # 아직 연결하지 않은 지식 저장소
 
@@ -519,7 +519,7 @@ def render(b: Board) -> str:
 
 
 def to_dict(b: Board) -> dict[str, object]:
-    """상황판을 그림용 데이터로 (이름 · 숫자 · 날짜 · 단계만, 노트 본문 없음 — 정의서 7-8).
+    """상황판을 그림용 데이터로 (이름 · 숫자 · 날짜 · 단계만, 노트 본문 없음).
 
     글 · 파일(`board.html`) · 채팅 화면(MCP Apps)이 모두 이것 하나를 그린다.
     """
