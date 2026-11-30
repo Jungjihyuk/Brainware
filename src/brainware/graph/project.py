@@ -1,8 +1,8 @@
-"""프로젝트 보기 (AC-B8, 정의서 6장 · 7-5).
+"""프로젝트 보기.
 
 프로젝트를 고르면 그 프로젝트에 쓰인 개념(부채 카드의 이름 · 별칭)만 남기고 셋으로 나눈다.
 
-| 무리 | 단계 (정의서 6장) | 조건 |
+| 무리 | 단계 (🌱 물음 → 📝 앎 → 🔁 기억함 → 🛠 만듦 → 🚀 씀) | 조건 |
 |---|---|---|
 | 아는 것 | 🚀 씀 · 🔁 기억함 | 사람이 **직접**(AI 없이) 한 할 일 · 힌트 없이 맞힌 마지막 복습 |
 | 자라는 중 | 🛠 만듦 · 📝 앎 | 카드가 연습 중 · 노트가 있거나 카드에 내 말로 쓴 설명이 있다 |
@@ -40,7 +40,7 @@ def _names(card: Debt) -> set[str]:
 
 
 def remembered_on(debt: Debt, reviews: list[Review], until: date | None = None) -> date | None:
-    """🔁 기억함에 닿은 날 (정의서 6장 "시간이 지난 뒤 노트를 안 보고 답했다"). 없으면 None.
+    """🔁 기억함에 닿은 날 ("시간이 지난 뒤 노트를 안 보고 답했다"). 없으면 None.
 
     기억함 = 막힌 것이 **생긴 다음 날 이후**에 본 복습 중 **가장 최근 것**이 힌트 없이 맞음.
     돌려주는 날은 그 맞힘이 끊기지 않고 이어진 첫 날이다. 뒤에 틀리면 다시 None (잊었다).
@@ -72,7 +72,7 @@ def classify(
     reviews: list[Review],
     made: dict[str, date] | None = None,
 ) -> list[ConceptView]:
-    """막힌 것마다 단계 · 묶음 · 이유. `made`는 개념 열쇠 → 처음 10분 만들기를 끝낸 날 (W-002)."""
+    """막힌 것마다 단계 · 묶음 · 이유. `made`는 개념 열쇠 → 처음 10분 만들기를 끝낸 날."""
     made = made or {}
     note_of: dict[str, str] = {}
     for c in graph.concepts.values():
@@ -94,9 +94,9 @@ def classify(
         human = [t for t in done if t.who == "사람"]  # 사람이 직접 (AI와 함께는 🚀가 아니다)
         ai_only = bool(done) and all(not t.by_human and t.by_ai for t in done)
         note = next((note_of[k] for k in keys if k in note_of), None)
-        if note is None and card.note in graph.doc_concept:  # 카드에 이어 둔 노트 (F-001)
+        if note is None and card.note in graph.doc_concept:  # 카드에 이어 둔 노트
             note = graph.concepts[graph.doc_concept[card.note]].names[0]
-        for ref in card.links if note is None else []:  # 사람이 승인한 연결 (P14)
+        for ref in card.links if note is None else []:  # 사람이 승인한 연결
             key = graph.doc_concept.get(ref)
             if key is not None:
                 note = graph.concepts[key].names[0]

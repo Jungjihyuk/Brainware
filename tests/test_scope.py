@@ -1,4 +1,4 @@
-"""AC-S4: `4. Work` · `1. Life Canvas`는 색인 · 화면 · 도구 응답 어디에도 나오지 않는다."""
+"""`4. Work` · `1. Life Canvas`는 색인 · 화면 · 도구 응답 어디에도 나오지 않는다."""
 
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def test_snapshot_and_cli_output_have_no_denied(
     snap = audit.take_snapshot(v)
     assert find_leaks(snap) == []
     home = tmp_path / "home"
-    home.mkdir()  # 읽을 · 닫을 폴더는 설정에서 (기본값 없음, W-008)
+    home.mkdir()  # 읽을 · 닫을 폴더는 설정에서 (기본값 없음)
     (home / "config.toml").write_text(f'[vault]\npath = "{vault}"\n{TOML}', encoding="utf-8")
     assert main(["--home", str(home), "audit", "snapshot", "--vault", str(vault)]) == 0
     assert main(["--home", str(home), "audit", "compare", "--vault", str(vault)]) == 0

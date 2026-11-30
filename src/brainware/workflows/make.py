@@ -1,11 +1,11 @@
-"""10분 만들기 (W-002, ADR-016): 과제 고정 → AI 없이 만들기 → 결과 링크로 끝냄.
+"""10분 만들기: 과제 고정 → AI 없이 만들기 → 결과 링크로 끝냄.
 
 기록은 `~/.brainware/makes.jsonl` 한 파일에 덧붙이기만 한다 (볼트 · 카드 · 프로젝트에 쓰지 않는다).
 
 - `start`: 과제와 다 됨 기준을 **만들기 전에** 고정한다 (`m-` 번호 · 해시). 그 개념에 끝나지 않은
   과제가 있으면 새로 만들지 않고 그것을 돌려준다
 - `finish`: 고정된 과제에만, 결과 링크가 있을 때만 끝낸다. 과제 하나에 끝냄은 한 번.
-  "AI 없이"는 본인 표시다 (기계로 확인하지 않는다, ADR-011)
+  "AI 없이"는 본인 표시다 (기계로 확인하지 않는다)
 - `made`: 끝낸 기록 — 부족한 곳 · 개념 보기 · 프로젝트 보기의 🛠 만듦 증거
 """
 
@@ -82,7 +82,7 @@ def start(
     surface: str = "terminal",
     knowledge_roots: tuple[Path, ...] = (),
 ) -> dict[str, Any]:
-    """과제를 고정한다. 그 개념에 열린 과제가 있으면 그것을 그대로 돌려준다 (AC-3)."""
+    """과제를 고정한다. 그 개념에 열린 과제가 있으면 그것을 그대로 돌려준다."""
     criteria = [c.strip() for c in done_when if c.strip()]
     if not task.strip() or not criteria:
         raise MakeError("과제와 다 됨 기준이 모두 있어야 고정할 수 있다")
@@ -125,7 +125,7 @@ def finish(
     surface: str = "terminal",
     knowledge_roots: tuple[Path, ...] = (),
 ) -> dict[str, Any]:
-    """결과 링크와 소감으로 끝낸다. 링크가 없거나 고정이 어긋나거나 이미 끝났으면 거절 (AC-6)."""
+    """결과 링크와 소감으로 끝낸다. 링크가 없거나 고정이 어긋나거나 이미 끝났으면 거절."""
     mid = mid.strip()
     if not link.strip():
         raise MakeError("결과 링크(파일 경로 · 저장소 주소)가 있어야 끝낼 수 있다")

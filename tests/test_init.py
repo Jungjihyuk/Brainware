@@ -1,4 +1,4 @@
-"""W-008: 처음 쓰는 사람의 설정 — 안내 한 줄 · 설정 글 · 최상위 폴더 목록 · `brainware init`."""
+"""처음 쓰는 사람의 설정 — 안내 한 줄 · 설정 글 · 최상위 폴더 목록 · `brainware init`."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _vault(tmp_path: Path) -> Path:
 
 
 def test_setup_problem_says_what_is_missing(tmp_path: Path) -> None:
-    """AC-1 · AC-7: 설정 없음 · 볼트 없음 · 읽을 폴더 없음을 한 줄로, 다 있으면 빈 글."""
+    """설정 없음 · 볼트 없음 · 읽을 폴더 없음을 한 줄로, 다 있으면 빈 글."""
     home = tmp_path / "home"
     home.mkdir()
     assert "설정이 없다" in setup_problem(home) and "brainware init" in setup_problem(home)
@@ -61,12 +61,12 @@ def test_render_round_trips_through_load(tmp_path: Path) -> None:
 
 
 def test_top_folders_lists_names_only(tmp_path: Path) -> None:
-    """AC-2: 최상위 폴더 이름만, 숨김 · 링크 · 파일은 빠진다."""
+    """최상위 폴더 이름만, 숨김 · 링크 · 파일은 빠진다."""
     assert top_folders(_vault(tmp_path)) == ["Notes", "Private", "Projects"]
 
 
 def test_no_personal_folder_defaults() -> None:
-    """AC-8: 코드에 지혁 님 볼트의 폴더 이름이 기본값 · 예시로 남아 있지 않다."""
+    """코드에 지혁 님 볼트의 폴더 이름이 기본값 · 예시로 남아 있지 않다."""
     assert DEFAULT_ALLOW == () and DEFAULT_DENY == ()
     text = "\n".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.py"))
     assert not [name for name in PERSONAL if name in text]
@@ -92,7 +92,7 @@ def _files(root: Path) -> dict[str, bytes]:
 
 
 def test_init_builds_config_from_answers(tmp_path: Path) -> None:
-    """AC-2 · 3 · 4 · 6: 틀린 경로는 다시 묻고, 고른 대로 설정을 쓰고, 볼트는 그대로."""
+    """틀린 경로는 다시 묻고, 고른 대로 설정을 쓰고, 볼트는 그대로."""
     from brainware.interfaces import init
 
     v = _vault(tmp_path)
@@ -113,7 +113,7 @@ def test_init_builds_config_from_answers(tmp_path: Path) -> None:
 
 
 def test_init_stops_without_writing(tmp_path: Path) -> None:
-    """AC-4: 중간에 멈추면 설정 파일이 생기지 않는다."""
+    """중간에 멈추면 설정 파일이 생기지 않는다."""
     from brainware.interfaces import init
 
     home = tmp_path / "home"
@@ -123,7 +123,7 @@ def test_init_stops_without_writing(tmp_path: Path) -> None:
 
 
 def test_init_keeps_existing_config_on_no(tmp_path: Path) -> None:
-    """AC-5: 설정이 있으면 보여 주고, 아니요면 한 글자도 바꾸지 않는다."""
+    """설정이 있으면 보여 주고, 아니요면 한 글자도 바꾸지 않는다."""
     from brainware.interfaces import init
 
     home = tmp_path / "home"
@@ -183,7 +183,7 @@ def test_init_refuses_home_inside_vault(tmp_path: Path, monkeypatch: object) -> 
 def test_index_refuses_without_read_folders(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """AC-7: 읽을 폴더가 없으면 색인하지 않고 init을 안내한다."""
+    """읽을 폴더가 없으면 색인하지 않고 init을 안내한다."""
     from brainware.interfaces.cli import main
 
     v = _vault(tmp_path)
@@ -223,7 +223,7 @@ def _mcp_texts(home: Path) -> dict[str, str]:
 
 
 def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
-    """AC-1: 설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 상황판은 없다."""
+    """설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 상황판은 없다."""
     home = tmp_path / "home"
     home.mkdir()
     for name, text in _mcp_texts(home).items():
@@ -234,7 +234,7 @@ def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
 
 
 def test_mcp_brain_map_without_read_folders(tmp_path: Path) -> None:
-    """AC-7: 볼트는 있고 읽을 폴더가 없으면 읽지 않고 그렇다고 알린다."""
+    """볼트는 있고 읽을 폴더가 없으면 읽지 않고 그렇다고 알린다."""
     v = _vault(tmp_path)
     home = tmp_path / "home"
     home.mkdir()
@@ -243,7 +243,7 @@ def test_mcp_brain_map_without_read_folders(tmp_path: Path) -> None:
 
 
 def test_readme_install_starts_with_init() -> None:
-    """AC-8: README 설치 절은 `brainware init`으로 시작하고, 개인 폴더 이름 예시가 없다."""
+    """README 설치 절은 `brainware init`으로 시작하고, 개인 폴더 이름 예시가 없다."""
     readme = (SRC.parent.parent / "README.md").read_text(encoding="utf-8")
     install = readme.split("## 설치", 1)[1].split("\n## ", 1)[0]
     assert install.index("brainware init") < install.index("brainware index")

@@ -1,6 +1,6 @@
-"""AC-B9: MCP 도구는 다섯 개 이하이고, 화면이 없는 앱에서도 도구의 글 결과만으로 일을 마칠 수 있다.
+"""MCP 도구는 다섯 개 이하이고, 화면이 없는 앱에서도 도구의 글 결과만으로 일을 마칠 수 있다.
 
-(+ AC-S3 시작 거부, AC-S4 · S6 도구 응답에 닫힌 범위 · 토큰 없음)
+(+ 위험한 기록 폴더면 시작 거부, 도구 응답에 닫힌 범위 · 토큰 없음)
 """
 
 from __future__ import annotations
@@ -71,13 +71,13 @@ def test_five_tools_or_fewer(home: Path) -> None:
     assert sorted(names) == sorted(TOOL_NAMES)
     assert len(names) == 5
     assert "show_map" not in names and "show_concept" not in names
-    # W-005 AC-1 (ADR-017): 하는 일로 지은 이름, 옛 이름은 별칭 없이 없앴다
+    # 하는 일로 지은 이름, 옛 이름은 별칭 없이 없앴다
     assert set(names) == {"brain_map", "checkpoint", "review", "grade", "document"}
     assert not {"today", "start_question", "record_answer"} & set(names)
 
 
 def test_checkpoint_args_are_grouped(home: Path) -> None:
-    """W-004 AC-8: checkpoint의 짝 인자를 묶어 8개보다 적다."""
+    """checkpoint의 짝 인자를 묶어 8개보다 적다."""
 
     async def body(c: Any) -> dict[str, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
@@ -226,7 +226,7 @@ def test_refuses_home_inside_vault(tmp_path: Path) -> None:
 
 
 def test_brain_map_by_name(home: Path) -> None:
-    """W-004 AC-2 · 3 · 4 · 7: 빈 이름 → 지도, 개념 → 확대, 분야 → 좁힌 지도, 없음 → 후보."""
+    """빈 이름 → 지도, 개념 → 확대, 분야 → 좁힌 지도, 없음 → 후보."""
 
     async def body(c: Any) -> list[Any]:
         return [
@@ -248,7 +248,7 @@ def test_brain_map_by_name(home: Path) -> None:
     assert "개념이 없다" in text(miss) and "비슷한 개념: Checkpoint" in text(miss)
     for res in (whole, one, area):
         data: dict[str, Any] = dict(res.meta or {})[MAP_META]
-        assert res.structured_content is None  # 화면을 못 띄우는 앱에는 글만 (AC-7)
+        assert res.structured_content is None  # 화면을 못 띄우는 앱에는 글만
         assert "{" not in text(res)  # 지도 데이터가 글에 섞이지 않는다
         assert data["nodes"] is not None
     focus: dict[str, Any] = dict(one.meta or {})[MAP_META]
@@ -257,7 +257,7 @@ def test_brain_map_by_name(home: Path) -> None:
 
 
 def test_brain_map_for_apps_has_structured(home: Path) -> None:
-    """W-004 AC-5: MCP Apps 앱에는 structuredContent로도 지도 데이터를 준다."""
+    """MCP Apps 앱에는 structuredContent로도 지도 데이터를 준다."""
     res = map_result(home, "", apps=True)
     assert res.structured_content is not None
     data = res.structured_content["map"]
@@ -266,7 +266,7 @@ def test_brain_map_for_apps_has_structured(home: Path) -> None:
 
 
 def test_map_screen_uses_tool_result_only(home: Path) -> None:
-    """W-004 AC-5: 지도 화면은 /api 서버를 부르지 않고 도구 결과(_meta brainware/map)로 그린다."""
+    """지도 화면은 /api 서버를 부르지 않고 도구 결과(_meta brainware/map)로 그린다."""
 
     async def body(c: Any) -> str:
         return (await c.read_resource(MAP_URI)).contents[0].text
@@ -274,11 +274,11 @@ def test_map_screen_uses_tool_result_only(home: Path) -> None:
     html = run(home, body)
     assert "/api/" not in html and "fetch(" not in html
     assert '"brainware/map" in meta' in html and "ui/notifications/tool-result" in html
-    assert "<script src" not in html  # 바깥 스크립트 없음 (ADR-004)
+    assert "<script src" not in html  # 바깥 스크립트 없음
 
 
 def test_no_old_names_in_guides(home: Path) -> None:
-    """W-004 AC-10: 안내문 · 도구 설명 · 프롬프트 · README에 옛 도구 · 인자 이름이 없다."""
+    """안내문 · 도구 설명 · 프롬프트 · README에 옛 도구 · 인자 이름이 없다."""
     from brainware.interfaces.mcp_server import INSTRUCTIONS
 
     old = ("show_map", "show_concept", "defer_concept", "defer_why", "link_yes", "known_concept")
@@ -299,7 +299,7 @@ def test_no_old_names_in_guides(home: Path) -> None:
 
 
 def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
-    """W-005 AC-9 · 10: 안내 글 · 프롬프트 · README · 상황판에 옛 이름이 없고 버전은 0.1.0."""
+    """안내 글 · 프롬프트 · README · 상황판에 옛 이름이 없고 버전은 0.1.0."""
     import ast
     import re
 
@@ -343,7 +343,7 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
 
 
 def test_make_mode_through_review_tools(home: Path) -> None:
-    """W-002 AC-1 · 3 · 5 · 6: 재료 → 과제 고정 → 다시 시작하면 같은 과제 → 링크로 끝냄."""
+    """재료 → 과제 고정 → 다시 시작하면 같은 과제 → 링크로 끝냄."""
     from brainware.workflows import make
 
     async def body(c: Any) -> list[str]:
@@ -384,7 +384,7 @@ def test_make_mode_through_review_tools(home: Path) -> None:
 
 
 def test_make_without_material_asks_user() -> None:
-    """W-002 AC-2: 재료가 하나도 없으면 사용자에게 무엇을 만들지 물으라고 안내한다."""
+    """재료가 하나도 없으면 사용자에게 무엇을 만들지 물으라고 안내한다."""
     from brainware.interfaces.mcp_server import make_prepare_text
 
     t = make_prepare_text("Serde", [])

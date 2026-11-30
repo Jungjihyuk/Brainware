@@ -1,4 +1,4 @@
-"""`brainware init`: 묻고 답하며 `~/.brainware/config.toml`을 만든다 (W-008).
+"""`brainware init`: 묻고 답하며 `~/.brainware/config.toml`을 만든다.
 
 - 볼트에서는 최상위 **폴더 이름만** 본다 (파일을 열지 않고, 아무것도 쓰지 않는다)
 - 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다 (기본 아니요)

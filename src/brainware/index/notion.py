@@ -1,6 +1,7 @@
 """Notion 색인. `last_edited_time`이 같으면 내용을 다시 읽지 않는다.
 
-기록은 `~/.brainware/index/notion.json`. 페이지별 `last_edited_time`은 원천 지문(AC-S1)에도 쓴다.
+기록은 `~/.brainware/index/notion.json`.
+페이지별 `last_edited_time`은 변경 감사(`brainware audit`)에도 쓴다.
 """
 
 from __future__ import annotations

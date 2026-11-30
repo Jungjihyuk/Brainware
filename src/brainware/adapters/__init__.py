@@ -1,9 +1,9 @@
-"""어댑터: 도구마다 다른 형식을 핵심 모델(문서 · 부채 · 할 일)로 옮겨 준다 (AC-A1).
+"""어댑터: 도구마다 다른 형식을 핵심 모델(문서 · 부채 · 할 일)로 옮겨 준다.
 
 핵심(`core` · `graph` · `workflows` · `status`)은 도구 이름을 모른다. 새 도구를 붙이려면
 여기에 어댑터 하나를 더한다. 원천은 모두 **읽기만** 한다.
 그래프 · 사건처럼 위 층과 엮는 불러오기는 여기 두지 않는다 (`interfaces/load.py` ·
-`status/events.load`, ADR-018).
+`status/events.load` — 위 층만 아래 층을 쓴다).
 """
 
 from __future__ import annotations

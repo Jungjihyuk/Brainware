@@ -1,4 +1,4 @@
-"""상황판 (P12, AC-D1 · AC-A1): 데이터 한 벌을 글 · 파일 · 채팅 화면(MCP Apps)에 똑같이.
+"""상황판: 데이터 한 벌을 글 · 파일 · 채팅 화면(MCP Apps)에 똑같이.
 
 - 글과 그림용 데이터에 네 가지(지금 · 따라가나 · 오늘 ≤3 · 언제까지)가 같은 내용으로
 - `board.html`은 기록 폴더에만, 바깥 스크립트 · 글꼴 없음, 데이터가 스크립트를 끊지 않음,
@@ -6,7 +6,7 @@
 - MCP `today`는 글 + `structuredContent.board`, `_meta.ui.resourceUri` = 상황판,
   도구는 다섯 개
 - 미룸(이유): 판정은 그대로, 그날까지 오늘 목록에서만 빠지고 마감 옆에 이유가 보인다
-- 가짜 어댑터(마크다운 할 일 목록)만으로 상황판이 돈다 (AC-A1)
+- 가짜 어댑터(마크다운 할 일 목록)만으로 상황판이 돈다
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ def test_cli_checkpoint_writes_board_and_defer(
     assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
     out = capsys.readouterr().out
     assert "따라가나" in out and f"🖼 상황판: {home / 'board.html'}" in out
-    # W-005 AC-7: 옛 명령 이름은 없다 (별칭 없음, ADR-017)
+    # 옛 명령 이름은 없다 (별칭 없음)
     with pytest.raises(SystemExit) as gone:
         main(["--home", str(home), "today"])
     assert gone.value.code == 2
@@ -183,7 +183,7 @@ def test_mcp_defer(home: Path) -> None:
 
 
 def test_fake_adapter_drives_board() -> None:
-    """AC-A1: 어느 도구도 아닌 마크다운 할 일 목록만으로 상황판 데이터와 그림이 나온다."""
+    """어느 도구도 아닌 마크다운 할 일 목록만으로 상황판 데이터와 그림이 나온다."""
     docs, proj = plain_adapter(PLAIN_TODO, PLAIN_NOTES)
     g = build_graph(build_concepts(docs, proj.debts), docs, proj.debts)
     b = pace.board(proj, g, [], [], date(2026, 11, 25))
@@ -229,7 +229,7 @@ def test_apps_host_gets_structured_and_no_repeat(
     assert sc["board"]["project"] == "proj"
 
 
-# --- P13 지나온 길 (AC-E1) ------------------------------------------------------
+# --- 지나온 길 ----------------------------------------------------------
 
 
 def test_show_has_trail(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -246,7 +246,7 @@ def test_board_has_timelines(home: Path) -> None:
     assert b is not None
     kinds = [e.kind for e in b.timelines["Checkpoint"]]
     assert "생김" in kinds and "물음" in kinds
-    assert "timelines" not in pace.to_dict(b)  # 첫 화면 데이터에는 넣지 않는다 (P18)
+    assert "timelines" not in pace.to_dict(b)  # 첫 화면 데이터에는 넣지 않는다
 
 
 def test_mcp_brain_map_concept_has_trail(home: Path) -> None:
@@ -272,7 +272,7 @@ def test_trail_text_is_redacted(home: Path, tmp_path: Path) -> None:
     assert "지나온 길" in text and token not in text and "설정하다가" in text
 
 
-# --- P15 주변 지도 ----------------------------------------------------------------
+# --- 주변 지도 --------------------------------------------------------------------
 
 
 def test_near_map_is_only_the_neighborhood(home: Path) -> None:

@@ -1,4 +1,4 @@
-"""W-003 AC-1 ~ AC-4 · AC-8: MCP `document` — 초안은 기록에만, 사람에게 뜬 창에서만 만든다."""
+"""MCP `document` — 초안은 기록에만, 사람에게 뜬 창에서만 만든다."""
 
 from __future__ import annotations
 

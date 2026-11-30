@@ -1,4 +1,4 @@
-"""AC-S2: Brainware 코드에 원천(볼트 · Notion)을 쓰는 경로가 없다.
+"""Brainware 코드에 원천(볼트 · Notion)을 쓰는 경로가 없다.
 
 1. 실행 중 가로채기: 파일 쓰기 · 지우기 · 옮기기 호출을 모두 기록하고, 볼트 안 대상은 0회여야 한다
 2. 정적 검사: 파일을 쓰는 호출은 `brainware/store` 에만 있다
@@ -221,7 +221,7 @@ def test_notion_writes_refused(method: str, path: str) -> None:
 
 
 def test_note_writer_only_creates_new_files() -> None:
-    """W-003 AC-12: 볼트에 쓰는 곳은 note_writer 하나, 그 안에서도 `os.open`(O_EXCL) 한 곳뿐이다."""
+    """볼트에 쓰는 곳은 note_writer 하나, 그 안에서도 `os.open`(O_EXCL) 한 곳뿐이다."""
     tree = ast.parse(NOTE_WRITER.read_text(encoding="utf-8"))
     calls = _write_calls(tree)
     assert [what for _, what in calls] == ["open(mode=?)"]  # os.open(target, flags, ...)

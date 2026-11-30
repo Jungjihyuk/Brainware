@@ -1,4 +1,4 @@
-"""AC-B7: AI 없이 로컬 화면에서 복습하면 "내 판정" + "채점 대기"로 남고,
+"""AI 없이 로컬 화면에서 복습하면 "내 판정" + "채점 대기"로 남고,
 다음에 AI가 채점하면 둘이 구분되어 보인다.
 """
 
@@ -207,7 +207,7 @@ def _page(srv: BrainwareServer, path: str) -> str:
 
 
 def test_page_has_review_card(srv: BrainwareServer) -> None:
-    html = _page(srv, "/deep")  # 깊이 보기: 지도 · 복습 카드 (P12에서 첫 화면은 상황판)
+    html = _page(srv, "/deep")  # 깊이 보기: 지도 · 복습 카드 (첫 화면은 상황판)
     assert "내 판정" in html and "/api/review/answer" in html
     assert "innerHTML" not in html  # 글은 모두 textContent로 넣는다
     assert "<script src=" not in html  # 바깥 스크립트 없음
@@ -220,7 +220,7 @@ def test_first_page_is_board(srv: BrainwareServer) -> None:
 
 
 def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:
-    """AC-S4 · S6: 화면의 복습 API 응답에도 닫힌 범위 · 토큰이 없다."""
+    """화면의 복습 API 응답에도 닫힌 범위 · 토큰이 없다."""
     from brainware.secret import Secret
     from leak import find_leaks
 
@@ -263,7 +263,7 @@ def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:
 
 
 def test_map_api_names_and_numbers_only(srv: BrainwareServer) -> None:
-    """AC-C5 · 정의서 7-8: 지도에는 이름과 숫자만 (본문 없음)."""
+    """지도에는 이름과 숫자만 (본문 없음)."""
     st, m = call(srv, "GET", "/api/map")
     assert st == 200 and m["concepts"] == 1
     assert {"concepts", "edges", "strong", "areas", "hubs"} <= set(m)

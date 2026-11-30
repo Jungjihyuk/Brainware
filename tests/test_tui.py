@@ -1,4 +1,4 @@
-"""터미널 상황판 `brainware tui` (P12의 네 번째 그림).
+"""터미널 상황판 `brainware tui` (상황판의 네 번째 그림).
 
 - 같은 데이터 한 벌: 따라가나 · 오늘 · 흐름도 · 지나온 길 · 언제까지가 그려진다
 - 고르면 지나온 길이 바뀐다, `v`로 그 자리에서 복습 → 내 판정(채점 대기)이 기록에 남는다
@@ -114,7 +114,7 @@ def test_no_project_message(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("size", [(120, 40), (90, 30), (100, 24), (80, 24)])
 def test_review_dialog_buttons_are_visible(home: Path, size: tuple[int, int]) -> None:
-    """F-003: 기준이 넷이고 노트가 길어도 단추 · 답칸이 창과 화면 안에 다 들어온다."""
+    """기준이 넷이고 노트가 길어도 단추 · 답칸이 창과 화면 안에 다 들어온다."""
     from textual.geometry import Region
 
     async def go() -> None:

@@ -1,4 +1,4 @@
-"""알아채기 → 제안 → 승인 → 연결 (P14, AC-E2 · AC-S7).
+"""알아채기 → 제안 → 승인 → 연결.
 
 - 노트 초안을 **이름을 바꿔** 지식 저장소로 옮겨도 내용 해시로 알아채 💡 연결 제안을 낸다
 - 승인 한 번이면 🔗 승인한 연결 · 📝 앎 · 지나온 길 👍. 기록은 `~/.brainware/links.jsonl`에만
@@ -170,7 +170,7 @@ def test_mcp_link_yes(world: tuple[Path, Path, Path]) -> None:
 
 
 def test_mcp_link_no(world: tuple[Path, Path, Path]) -> None:
-    """W-004 AC-8: 묶인 인자 link + yes=false는 예전 link_no처럼 거절을 남긴다."""
+    """묶인 인자 link + yes=false는 예전 link_no처럼 거절을 남긴다."""
     import asyncio
 
     from mcp import Client
@@ -238,7 +238,7 @@ def _thumbs(home: Path) -> list[tuple[str, str, str, str, list[str]]]:
 
 
 def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None:
-    """W-007 AC-2: 승인 · 되돌림 · 거절의 👍 사건 글이 바꾸기 전과 같다 (기록 방식과 상관없이)."""
+    """승인 · 되돌림 · 거절의 👍 사건 글이 바꾸기 전과 같다 (기록 방식과 상관없이)."""
     from datetime import datetime, timedelta
 
     from brainware.core.model import APPROVED
@@ -268,7 +268,7 @@ def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None
 
 
 def test_decisions_live_only_in_links_log(world: tuple[Path, Path, Path]) -> None:
-    """W-007 AC-1: 승인 · 되돌림 · 거절은 links.jsonl에만, events.jsonl에는 아무것도 없다."""
+    """승인 · 되돌림 · 거절은 links.jsonl에만, events.jsonl에는 아무것도 없다."""
     from brainware import store
     from brainware.status import events
 
@@ -285,7 +285,7 @@ def test_decisions_live_only_in_links_log(world: tuple[Path, Path, Path]) -> Non
 
 
 def test_old_thumb_rows_are_not_doubled(world: tuple[Path, Path, Path]) -> None:
-    """W-007 AC-3: 예전 버전이 events.jsonl에 남긴 👍 줄이 있어도 지나온 길에는 한 번만."""
+    """예전 버전이 events.jsonl에 남긴 👍 줄이 있어도 지나온 길에는 한 번만."""
     from datetime import datetime
 
     from brainware.core.model import APPROVED, Event

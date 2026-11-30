@@ -1,4 +1,4 @@
-"""`brainware show <개념>`: 한 개념과 이어진 것을 근거와 함께 글로 보여 준다 (AC-B3)."""
+"""`brainware show <개념>`: 한 개념과 이어진 것을 근거와 함께 글로 보여 준다."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def _areas(graph: Graph) -> Counter[str]:
 
 
 def map_data(graph: Graph, area: str = "", limit: int = 30) -> dict[str, object]:
-    """화면용 지도 (정의서 7-8: 이름과 숫자만, 본문 없음).
+    """화면용 지도 (이름과 숫자만, 본문 없음).
 
     분야별 문서 수, 강한 연결이 많은 개념과 그 이웃(이름 · 근거 가짓수 · 추정 여부).
     """
@@ -107,7 +107,7 @@ WHY_LINES = 2
 def map_view(
     graph: Graph, area: str = "", focus: str = "", limit: int = MAP_NODES
 ) -> dict[str, object]:
-    """채팅 안 지도 화면 데이터 (W-004): 점 · 선 · 점마다 확대 정보. 노트 본문은 없다.
+    """채팅 안 지도 화면 데이터: 점 · 선 · 점마다 확대 정보. 노트 본문은 없다.
 
     점은 강한 연결이 많은 개념 최대 `limit`개, 선은 그 점들끼리의 강한 연결만.
     확대 정보(`details`)는 점마다와 `focus`(개념 열쇠)에 대해 미리 만든다 — 화면이 서버를
@@ -161,9 +161,9 @@ NEAR_LIMIT = 12
 def neighborhood(
     graph: Graph, key: str, limit: int = NEAR_LIMIT, why_lines: int | None = None
 ) -> dict[str, object]:
-    """깊이 보기 지도 (P15): 개념 하나와 그 주변만 (뇌 전체는 그리지 않는다).
+    """깊이 보기 지도: 개념 하나와 그 주변만 (뇌 전체는 그리지 않는다).
 
-    이름 · 근거 종류 · 세기 · 근거 글(한 줄씩)만 — 노트 본문은 없다 (정의서 7-8).
+    이름 · 근거 종류 · 세기 · 근거 글(한 줄씩)만 — 노트 본문은 없다.
     """
     from brainware.graph.concepts import DEBT
     from brainware.graph.edges import Kind

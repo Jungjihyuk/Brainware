@@ -1,4 +1,4 @@
-"""AC-B8: 시험 프로젝트를 고르면 쓰인 개념이 아는 것 / 자라는 중 / 모르는 것으로 나뉘고,
+"""시험 프로젝트를 고르면 쓰인 개념이 아는 것 / 자라는 중 / 모르는 것으로 나뉘고,
 "AI만 함"이 할 일의 작업자에서 계산된다. (가짜 LanternSpec 프로젝트)
 """
 
@@ -61,18 +61,18 @@ def test_classify_groups(proj_root: Path) -> None:
     views = {v.card.id: v for v in classify(read_project(proj_root), vault_graph(), [])}
     assert (views["D-001"].group, views["D-001"].stage) == ("아는 것", "🚀 씀")  # 지혁이 T02
     assert "W-001-T02(지혁)" in views["D-001"].why
-    # W-002: T01 · T02는 AI만, T03은 지혁 + claude(함께) → 🚀 아님, AI만 함도 아님
+    # D-002의 작업: T01 · T02는 AI만, T03은 지혁 + claude(함께) → 🚀 아님, AI만 함도 아님
     assert (views["D-002"].group, views["D-002"].stage) == ("모르는 것", "🌱 물음")
     assert not views["D-002"].ai_only
     assert (views["D-003"].group, views["D-003"].stage) == ("자라는 중", "📝 앎")  # 카드 설명
-    # W-002 AC-10: 카드가 "연습 중"이어도 만든 기록이 없으면 🛠가 아니다
+    # 카드가 "연습 중"이어도 만든 기록이 없으면 🛠가 아니다
     assert views["D-004"].stage != "🛠 만듦" and "카드는 연습 중" in views["D-004"].why
     assert (views["D-005"].group, views["D-005"].stage) == ("자라는 중", "📝 앎")  # 노트
     assert views["D-005"].note == "Prompt Template"
 
 
 def test_made_record_is_made_stage(proj_root: Path) -> None:
-    """W-002 AC-11: 만듦 기록이 있으면 🛠 만듦 · 자라는 중, 이유에 만든 날짜."""
+    """만듦 기록이 있으면 🛠 만듦 · 자라는 중, 이유에 만든 날짜."""
     from brainware.graph.concepts import concept_key
 
     proj = read_project(proj_root)
@@ -98,7 +98,7 @@ def test_ai_only_from_workers(tmp_path: Path) -> None:
     )
     views = {v.card.id: v for v in classify(read_project(root), vault_graph(), [])}
     assert views["D-002"].ai_only and views["D-005"].ai_only
-    assert not views["D-001"].ai_only  # W-001에는 사람이 한 할 일이 있다
+    assert not views["D-001"].ai_only  # D-001이 걸린 첫 작업에는 사람이 한 할 일(T02)이 있다
 
 
 def test_together_is_not_direct(tmp_path: Path) -> None:

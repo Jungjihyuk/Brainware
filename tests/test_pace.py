@@ -1,8 +1,8 @@
-"""이해 페이스와 마감 (P11, AC-D2 · D3 · D4, AC-D1의 글 상황판).
+"""이해 페이스와 마감, 글 상황판.
 
-- AC-D2: 세 상황(나란히 · 뒤처짐 · 멈춤)에서 맞는 판정과 이유 한 줄. 점수 없이 사실 숫자만
-- AC-D3: 열린 막힌 것마다 마감과 이유. 사람이 적은 예정일이 없으면 지어낸 날짜 0
-- AC-D4: 안 끝난 할 일이 열린 막힌 것을 쓰면 짚는다. 제목 글자로만 맞춘 것은 추정
+- 세 상황(나란히 · 뒤처짐 · 멈춤)에서 맞는 판정과 이유 한 줄. 점수 없이 사실 숫자만
+- 열린 막힌 것마다 마감과 이유. 사람이 적은 예정일이 없으면 지어낸 날짜 0
+- 안 끝난 할 일이 열린 막힌 것을 쓰면 짚는다. 제목 글자로만 맞춘 것은 추정
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def board(p: Project, reviews: list[Review] | None = None) -> pace.Board:
     return pace.board(p, g, reviews, gaps, TODAY)
 
 
-# --- AC-D2: 세 상황 ---------------------------------------------------------------
+# --- 세 상황 ----------------------------------------------------------------------
 
 
 def test_together_when_understanding_keeps_up() -> None:
@@ -126,7 +126,7 @@ def test_overdue_but_not_used_soon_is_behind_not_stop() -> None:
     assert b.pace.walk == Walk.BEHIND and "확인 기한이 지났다" in b.pace.reason
 
 
-# --- AC-D3: 마감 · 지어낸 날짜 0 ---------------------------------------------------
+# --- 마감 · 지어낸 날짜 0 ----------------------------------------------------------
 
 
 def test_deadline_uses_only_written_dates() -> None:
@@ -161,7 +161,7 @@ def test_known_debts_have_no_deadline() -> None:
     assert b.deadlines == []
 
 
-# --- AC-D4: 앞으로 막힐 곳 ---------------------------------------------------------
+# --- 앞으로 막힐 곳 ----------------------------------------------------------------
 
 
 def test_ahead_marks_guesses() -> None:
@@ -178,7 +178,7 @@ def test_ahead_marks_guesses() -> None:
     assert ahead == {("W-002-T03", False), ("W-007-T01", True)}
 
 
-# --- AC-D1 (글): 네 가지가 한 판에 ----------------------------------------------
+# --- 글 상황판: 네 가지가 한 판에 -----------------------------------------------
 
 
 def test_text_board_has_four_parts() -> None:
@@ -250,7 +250,7 @@ def test_today_puts_current_work_first() -> None:
 
 
 def test_current_work_non_urgent_marks_do_not_push_out_overdue() -> None:
-    # 지금 작업(W-002)의 막힌 것은 🤖 AI만 함 · 🌱 없음(노트 있음)뿐, 다른 작업의 확인 기한은 지났다
+    # 지금 작업의 막힌 것은 🤖 AI만 함 · 🌱 없음(노트 있음)뿐, 다른 작업의 확인 기한은 지났다
     note = Doc(ref="n/지금 쓰는 것.md", title="지금 쓰는 것", source="노트", area="n")
     p = project(
         [

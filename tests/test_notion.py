@@ -1,4 +1,4 @@
-"""AC-B2: Notion을 읽기만 하며 색인하고, 같은 이름 · 별칭의 개념은 Obsidian과 한 점이 된다.
+"""Notion을 읽기만 하며 색인하고, 같은 이름 · 별칭의 개념은 Obsidian과 한 점이 된다.
 
 실제 Notion 대신 가짜 API(`fake_notion.py`)로 돈다. 실제 Notion 확인은 🧑 (토큰 필요).
 """
@@ -79,7 +79,7 @@ def test_second_index_skips_unchanged(tmp_path: Path) -> None:
     home = tmp_path / "home"
     notion_index.build(home, client(make_fake()), ())
     fake = make_fake()
-    fake.pages[2] = page(P3, "Reducer 정리", "2026-11-20T00:00:00.000Z")  # P3만 고침
+    fake.pages[2] = page(P3, "Reducer 정리", "2026-11-20T00:00:00.000Z")  # 세 번째 페이지만 고침
     _, st = notion_index.build(home, client(fake), ())
     assert (st.total, st.read, st.reused) == (3, 1, 2)
     block_reads = {p.split("/")[3] for m, p in fake.requests if m == "GET"}
@@ -124,7 +124,7 @@ def test_no_token_in_notion_index(tmp_path: Path) -> None:
     ],
 )
 def test_similar_names_not_merged_but_suggested(a: str, b: str) -> None:
-    """정의서 7-2: 똑같을 때만 합친다. 비슷하면 묻는다."""
+    """똑같을 때만 합친다. 비슷하면 묻는다."""
     assert concept_key(a) != concept_key(b)
     notes = {
         "x.md": Note(path="x.md", title=a),

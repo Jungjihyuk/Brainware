@@ -1,7 +1,7 @@
 """중립 모델: 문서 · 부채 · 할 일 · 프로젝트 · 사건.
 
 - `source`는 어댑터가 붙이는 **표시용 이름**이다. 핵심은 그 값으로 갈래를 나누지 않는다.
-- 날짜는 원천에 적힌 것만 담는다. 없으면 None이다 (지어내지 않는다, AC-D3).
+- 날짜는 원천에 적힌 것만 담는다. 없으면 None이다 (지어내지 않는다).
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ class Debt:
     created: date | None = None
     last_asked: date | None = None
     path: str = ""
-    links: list[str] = field(default_factory=list[str])  # 사람이 승인한 연결 (문서 ref, P14)
+    links: list[str] = field(default_factory=list[str])  # 사람이 승인한 연결 (문서 ref)
 
 
 @dataclass
@@ -165,7 +165,7 @@ class Event:
     exact: bool = True
 
 
-# --- 사건 종류: Event.kind의 어휘 (어댑터 · 계산 · 화면이 함께 쓴다, ADR-018) ---
+# --- 사건 종류: Event.kind의 어휘 (어댑터 · 계산 · 화면이 함께 쓰므로 맨 아래 층에 둔다) ---
 
 BORN = "생김"
 ASKED = "물음"
@@ -182,9 +182,9 @@ GRADE = "AI 채점"
 SUGGESTED = "제안"
 APPROVED = "승인"
 DEFERRED = "미룸"
-KNOWN = "이미 앎"  # 사람이 이미 안다고 했다 (P18)
+KNOWN = "이미 앎"  # 사람이 이미 안다고 했다
 UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
-MADE = "만듦"  # 10분 만들기를 끝냈다 (W-002)
+MADE = "만듦"  # 10분 만들기를 끝냈다
 PLACED = (
     "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
 )
@@ -201,7 +201,7 @@ def on_day(d: date) -> datetime:
     return datetime.combine(d, time())
 
 
-# --- 부족한 곳 · 프로젝트 보기가 함께 받는 신호 (ADR-018) ---
+# --- 부족한 곳 · 프로젝트 보기가 함께 받는 신호 (위 층 둘이 함께 쓰므로 여기에 둔다) ---
 
 
 @dataclass
@@ -220,7 +220,7 @@ class Asked:
     on: date
     where: str  # 어디서 물었나 (예: 프로젝트 이름)
     aliases: list[str] = field(default_factory=list[str])
-    note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것, F-001)
+    note: str = ""  # 카드에 이어 둔 노트 경로 (색인에 있으면 노트가 있는 것)
     tag: str = ""  # 도구의 번호 (예: D-003). 본문이 아니라 작은 꼬리표로만 보인다
 
 

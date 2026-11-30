@@ -1,4 +1,4 @@
-"""W-002: 10분 만들기 기록 — 고정(AC-3) · 끝냄(AC-5) · 링크 없으면 거절(AC-6) · 한 파일에만."""
+"""10분 만들기 기록 — 고정 · 끝냄 · 링크 없으면 거절 · 한 파일에만."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def home(tmp_path: Path) -> Path:
 def test_cli_make_without_task_prints_material_and_ask(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """W-002 AC-4: 고정된 과제가 없으면 노트 절과 AI에게 붙여 넣을 부탁 문장."""
+    """고정된 과제가 없으면 노트 절과 AI에게 붙여 넣을 부탁 문장."""
     from brainware.interfaces.cli import main
 
     assert main(["--home", str(home), "make", "Checkpoint"]) == 0
@@ -86,7 +86,7 @@ def test_cli_make_without_task_prints_material_and_ask(
 
 
 def test_cli_make_done_and_log(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """W-002 AC-5 · 6 · 7: 터미널에서 끝냄 · 링크 없으면 거절 · MCP에서 끝낸 것도 목록에."""
+    """터미널에서 끝냄 · 링크 없으면 거절 · MCP에서 끝낸 것도 목록에."""
     from brainware.interfaces.cli import main
 
     t = make.start(home, "Checkpoint", "대화 두 개 저장", ["둘 다 읽힘"], surface="mcp")
@@ -108,7 +108,7 @@ def test_cli_make_done_and_log(home: Path, capsys: pytest.CaptureFixture[str]) -
 def test_made_clears_never_made_gap_and_shows_in_trail(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """W-002 AC-8 · AC-9: 만듦 기록이 있으면 '🛠 만든 적 없음'이 사라지고 지나온 길에 🛠 줄."""
+    """만듦 기록이 있으면 '🛠 만든 적 없음'이 사라지고 지나온 길에 🛠 줄."""
     from brainware.interfaces.cli import main
     from brainware.workflows import review
 
@@ -129,7 +129,7 @@ def test_made_clears_never_made_gap_and_shows_in_trail(
 
 
 def test_full_round_leaves_vault_unchanged(home: Path, tmp_path: Path) -> None:
-    """W-002 AC-12: 시작부터 끝냄까지 한 바퀴 돌아도 원천 지문 차이 0 (볼트에 쓰지 않는다)."""
+    """시작부터 끝냄까지 한 바퀴 돌아도 변경 감사 차이 0 (볼트에 쓰지 않는다)."""
     import asyncio
 
     from mcp import Client

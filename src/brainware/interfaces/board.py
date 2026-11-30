@@ -1,4 +1,4 @@
-"""상황판 (2차 방향 P12, AC-D1): 데이터 한 벌을 세 가지로 그린다.
+"""상황판: 데이터 한 벌을 세 가지로 그린다.
 
 | 그림 | 어디서 |
 |---|---|
@@ -202,7 +202,7 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
 
 
 def maps(graph: Graph, refs: list[str]) -> dict[str, dict[str, object]]:
-    """막힌 것마다 주변 지도 (P15). 열쇠는 막힌 것의 이름."""
+    """막힌 것마다 주변 지도. 열쇠는 막힌 것의 이름."""
     from brainware.graph.show import neighborhood
 
     out: dict[str, dict[str, object]] = {}
@@ -215,7 +215,7 @@ def maps(graph: Graph, refs: list[str]) -> dict[str, dict[str, object]]:
 
 
 def suggestions(home: Path, graph: Graph) -> list[Suggestion]:
-    """💡 연결 제안: 등록한 프로젝트들의 노트 초안 ↔ 지식 문서 (P14)."""
+    """💡 연결 제안: 등록한 프로젝트들의 노트 초안 ↔ 지식 문서."""
     from brainware.adapters import lanternspec
     from brainware.interfaces.load import load_projects
 
@@ -253,7 +253,7 @@ def undo(
 
 
 def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event]]:
-    """막힌 것마다 그 개념의 지나온 길 (P13). 열쇠는 막힌 것의 이름."""
+    """막힌 것마다 그 개념의 지나온 길. 열쇠는 막힌 것의 이름."""
     from brainware.status.events import load as load_events
 
     all_events = load_events(home, graph)
@@ -270,7 +270,7 @@ def timelines(home: Path, graph: Graph, refs: list[str]) -> dict[str, list[Event
 def concept_text(home: Path, name: str, limit: int = 15, graph: Graph | None = None) -> str:
     """개념 하나: 이어진 것과 근거 + 지나온 길 (터미널 `show` · MCP `brain_map` · 로컬 화면).
 
-    사건 글(카드의 물음 줄 · 커밋 메시지)이 들어가므로 토큰은 여기서 가린다 (AC-S6).
+    사건 글(카드의 물음 줄 · 커밋 메시지)이 들어가므로 토큰은 여기서 가린다.
     """
     from brainware.graph.show import find
     from brainware.graph.show import render as render_concept

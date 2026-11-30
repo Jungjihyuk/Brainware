@@ -1,4 +1,4 @@
-"""새 상황판 (P18, AC-D1 · D2 · D3): 필요한 개념과 정리된 노트, AI가 막힌 것은 보이지 않는다."""
+"""새 상황판: 필요한 개념과 정리된 노트, AI가 막힌 것은 보이지 않는다."""
 
 from __future__ import annotations
 
@@ -311,7 +311,7 @@ def test_project_without_structure_doc_still_works(tmp_path: Path) -> None:
 
 
 def test_approved_link_to_topic_draft(home: Path, tmp_path: Path) -> None:
-    """AI 카드의 초안을 이름을 바꿔 옮겨도 연결 제안이 뜬다 (AC-E2가 그대로 된다)."""
+    """AI 카드의 초안을 이름을 바꿔 옮겨도 연결 제안이 뜬다 (사람 카드와 똑같이)."""
     vault = tmp_path / "vault" / "2. Study"
     src = next((tmp_path / "proj").rglob("노트 초안/노드 다시 시도와 대체 경로.md"))
     (vault / "재시도 정리.md").write_bytes(src.read_bytes())
