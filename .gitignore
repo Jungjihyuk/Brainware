@@ -1,14 +1,48 @@
-# Python · uv
-__pycache__/
-*.pyc
-.venv/
-.pytest_cache/
-.ruff_cache/
+# ============================================================
+# .gitignore 분류 기준: "누가/무엇이 생성하는가"
+# ============================================================
+# 1. Environment   — 개발 환경이 생성 (OS)
+# 2. Build         — 빌드 산출물 (uv build)
+# 3. Toolchain     — 언어 도구가 생성 (가상 환경, 캐시)
+# 5. AI Tools      — AI 도구가 생성 (설정을 커밋하지 않는 경우만)
+# 7. Documentation — 내부 문서
+#
+# LanternSpec 로컬 상태는 .lantern/.gitignore가 따로 맡는다 (lantern이 관리)
+# 무엇이 무시되는지 보기: git status --ignored
+# git은 줄 끝 주석을 읽지 않는다 — 이유 주석은 그 줄 위에 둔다
+# ============================================================
+
+# ========================= 1. Environment ===========================
+
+## OS - macOS
+.DS_Store
+
+# ========================= 2. Build =================================
+
+## Python 패키지
 dist/
 build/
 *.egg-info/
 
-# 개인 설정
+# ========================= 3. Toolchain =============================
+
+## Python
+__pycache__/
+*.pyc
+.venv/
+
+## 테스트 · 린트 캐시
+.pytest_cache/
+.ruff_cache/
+
+# ========================= 5. AI Tools ==============================
+
+## Claude Code
+# 개인 권한 설정 (.claude/settings.json은 커밋한다)
 .claude/settings.local.json
-.DS_Store
+
+# ========================= 7. Documentation =========================
+
+## LanternSpec 개발 문서
+# docs-local 브랜치로 따로 관리한다 (이 저장소에 올리지 않음)
 docs/
