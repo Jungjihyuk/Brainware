@@ -1,4 +1,4 @@
-"""Brainware MCP 서버 (stdio). 도구는 다섯 개 (ADR-015, 이름은 ADR-017).
+"""Brainware MCP 서버 (stdio). 도구는 다섯 개 (이름은 하는 일로 짓는다).
 
 | 도구 | 하는 일 |
 |---|---|
@@ -10,7 +10,7 @@
 
 - 모든 도구는 **글로 된 결과만으로** 일을 마칠 수 있다 (화면이 없는 앱도). 화면은 덧붙이는 것이다
 - 시작할 때 `config.start()` (기록 폴더 안전 확인), 결과 글은 토큰 가리기를 거친다
-- 판정은 이 도구를 부른 AI가 한다 → `judged_by="ai"`. 부른 앱 이름을 `surface`에 남긴다 (AC-C6)
+- 판정은 이 도구를 부른 AI가 한다 → `judged_by="ai"`. 부른 앱 이름을 `surface`에 남긴다
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def _client(ctx: Context[Any] | None) -> str:
     return f"mcp:{name}" if name else "mcp"
 
 
-# ---- 사람에게 창으로 묻기 (elicitation, F-004) --------------------------------------
+# ---- 사람에게 창으로 묻기 (elicitation) --------------------------------------------
 # 앱이 지원하면 그 앱이 자기 입력 창을 띄운다 (Claude Code 등). 지원하지 않으면 지금처럼 대화로.
 
 
@@ -174,7 +174,7 @@ def prepare_text(concept: str, sections: list[Section]) -> str:
 
 
 def make_prepare_text(concept: str, sections: list[Section]) -> str:
-    """10분 만들기 과제를 만들기 전에 AI에게 주는 글 (W-002 AC-1 · AC-2). 아직 기록하지 않는다."""
+    """10분 만들기 과제를 만들기 전에 AI에게 주는 글. 아직 기록하지 않는다."""
     ask = (
         "AI 없이 10분 안에 끝나는 과제 하나(작게, 손으로 만들어 볼 것)와, 끝났는지 사용자가 스스로 "
         "확인할 수 있는 '다 됨' 기준 2~4개를 만들어 review(concept, question=과제, "
@@ -330,10 +330,10 @@ def review_summary(home: Path, name: str) -> dict[str, object]:
 
 
 def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult:
-    """`brain_map`: 이름을 개념 → 분야(폴더 이름) 순으로 맞춰 글 + 화면 데이터를 준다 (W-004).
+    """`brain_map`: 이름을 개념 → 분야(폴더 이름) 순으로 맞춰 글 + 화면 데이터를 준다.
 
     화면 데이터는 늘 `_meta`에만, MCP Apps를 협상한 앱에만 `structuredContent`로도 준다
-    (그렇지 않은 앱은 structuredContent를 모델 글에 섞는다 — AC-7).
+    (그렇지 않은 앱은 structuredContent를 모델 글에 섞는다).
     """
     graph = load_graph(home)
     query = name.strip()
@@ -366,7 +366,7 @@ def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult
 
 
 def setup_text(home: Path) -> str:
-    """설정이 모자라면 도구 결과로 낼 안내 (W-008). 괜찮으면 빈 글."""
+    """설정이 모자라면 도구 결과로 낼 안내. 괜찮으면 빈 글."""
     problem = setup_problem(home)
     if not problem:
         return ""
@@ -381,7 +381,7 @@ def _text_result(text: str) -> CallToolResult:
 
 
 def build_server(home: Path | None = None) -> MCPServer:
-    """MCP 서버를 만든다. 기록 폴더가 위험하면 여기서 거부한다 (AC-S3)."""
+    """MCP 서버를 만든다. 기록 폴더가 위험하면 여기서 거부한다."""
     install_log_filter()
     cfg: Config = start(home)
     apps = Apps()
@@ -561,7 +561,7 @@ def build_server(home: Path | None = None) -> MCPServer:
                 source=c.members[0].ref if c.members else "",
                 asked_by="ai", surface=_client(ctx), knowledge_roots=cfg.knowledge_roots,
             )  # fmt: skip
-            if ctx is not None and can_ask(ctx):  # 앱의 입력 창에서 답을 받는다 (F-004)
+            if ctx is not None and can_ask(ctx):  # 앱의 입력 창에서 답을 받는다
                 asked = await ask_review(cfg.home, q, sections, ctx, cfg.knowledge_roots)
                 if asked is not None:
                     return redact(asked)
@@ -726,7 +726,7 @@ def make_finish(cfg: Config, mid: str, link: str, feeling: str, surface: str) ->
 async def document_note(
     cfg: Config, title: str, body: str, concept: str, ctx: Context[Any] | None
 ) -> str:
-    """초안을 기록에 남기고, 사람에게 직접 뜨는 창에서만 승인을 받아 만든다 (W-003)."""
+    """초안을 기록에 남기고, 사람에게 직접 뜨는 창에서만 승인을 받아 만든다."""
     try:
         d = notes.propose(cfg.home, title, body, cfg.knowledge_roots, concept, _client(ctx))
     except notes.NoteError as e:

@@ -238,7 +238,7 @@ def _cmd_known(args: argparse.Namespace) -> int:
 
 
 def _cmd_make(args: argparse.Namespace) -> int:
-    """10분 만들기 (W-002): 열린 과제 보기 · 재료와 부탁 문장 · 끝냄(--done) · 기록(--log)."""
+    """10분 만들기: 열린 과제 보기 · 재료와 부탁 문장 · 끝냄(--done) · 기록(--log)."""
     from brainware.graph.show import find
     from brainware.interfaces.load import load_graph
     from brainware.workflows import make, material
@@ -380,7 +380,7 @@ def is_terminal() -> bool:
 
 
 def _cmd_note(args: argparse.Namespace) -> int:
-    """노트 초안: 목록 · 보기 · 터미널에서 제목을 입력해 승인 · --no 거절 (W-003)."""
+    """노트 초안: 목록 · 보기 · 터미널에서 제목을 입력해 승인 · --no 거절."""
     from brainware.workflows import notes
 
     cfg = start(Path(args.home).expanduser() if args.home else None)

@@ -1,4 +1,4 @@
-"""터미널 상황판 `brainware tui` (P12의 네 번째 그림): 터미널 칸 하나에 띄워 두는 상황판.
+"""터미널 상황판 `brainware tui` (상황판의 네 번째 그림): 터미널 칸 하나에 띄워 두는 상황판.
 
 판단은 `status.pace`, 데이터는 `interfaces.board.load` — 글 · `board.html` · MCP Apps가
 같은 한 벌을 그린다.
@@ -137,7 +137,7 @@ class ReviewScreen(ModalScreen[str]):
         self._fit()
 
     def _fit(self) -> None:
-        """단추 줄은 늘 화면 안에: 내용이 길면 그 위만 스크롤한다 (F-003)."""
+        """단추 줄은 늘 화면 안에: 내용이 길면 그 위만 스크롤한다."""
         h = self.screen.size.height
         self.query_one("#body").styles.max_height = max(4, h - 10)
         self.query_one("#note").styles.max_height = max(3, min(12, h - 18))
