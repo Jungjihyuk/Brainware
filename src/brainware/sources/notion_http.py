@@ -1,4 +1,4 @@
-"""Notion API 읽기 전용 관문 (R1, AC-S2).
+"""Notion API 읽기 전용 관문 (Notion을 바꾸는 요청은 보내지 않는다).
 
 허용: `GET` 전부, `POST /v1/search`, `POST /v1/databases/{id}/query`.
 그 밖의 요청(PATCH · DELETE · 페이지 생성 · 블록 추가 등)은 보내기 전에 거부한다.

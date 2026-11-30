@@ -1,9 +1,10 @@
-"""원천 지문: 시험 전후로 볼트 · Notion이 바뀌지 않았는지 확인한다 (AC-S1).
+"""변경 감사: 시험 전후로 볼트 · Notion이 바뀌지 않았는지 확인한다.
 
 - 볼트: 열린 범위 파일의 경로 · 크기 · sha256, 그리고 볼트 git 커밋
-- Notion: 색인한 페이지의 last_edited_time (Notion 연결 뒤 채운다, P5)
+- Notion: 색인한 페이지의 last_edited_time (Notion을 연결했을 때만)
 
-지문은 기록 폴더(~/.brainware/audit/)에만 쓴다. 볼트에는 아무것도 쓰지 않는다.
+지문(위 값들을 모은 스냅숏)은 기록 폴더(~/.brainware/audit/)에만 쓴다.
+볼트에는 아무것도 쓰지 않는다.
 """
 
 from __future__ import annotations
@@ -104,7 +105,7 @@ def compare(
 ) -> AuditResult:
     """사전 · 사후 지문을 비교한다.
 
-    `made`(볼트 기준 경로 → sha256)는 사람이 승인해 Brainware가 만든 노트다 (W-003). 추가된
+    `made`(볼트 기준 경로 → sha256)는 사람이 승인해 Brainware가 만든 노트다. 추가된
     파일 중 경로와 내용이 그대로인 것은 변경으로 세지 않고 `made`로 따로 보인다.
     """
     b_files: dict[str, Any] = before["vault"]["files"]

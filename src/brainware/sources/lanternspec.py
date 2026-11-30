@@ -1,6 +1,6 @@
-"""LanternSpec 프로젝트 읽기 (읽기만, AC-B8).
+"""LanternSpec 프로젝트 읽기 (읽기만).
 
-`lanternspec` 패키지를 import하지 않고 문서 형식으로 읽는다 (ADR-001).
+`lanternspec` 패키지를 import하지 않고 문서 형식으로 읽는다 (LanternSpec 없이도 돌게).
 
 읽는 것 (LanternSpec 0.2.x 문서 형식):
 - `lantern.yaml`의 `docs.root` (없으면 `docs/`)
@@ -8,9 +8,9 @@
   frontmatter `id · status · kind · aliases · work · ask_count · note`,
   본문 `## 지금 이해한 것` (내 말로 쓴 설명이 있나) · `## 어디서 나왔나` (물은 맥락)
   `note`는 LanternSpec `/l-learn`이 이어 둔 지식 저장소 노트 경로다. Brainware는 그 경로를
-  **열지 않고**, 색인에 있는(열린 범위의) 문서와 같은지만 본다 (F-001)
+  **열지 않고**, 색인에 있는(열린 범위의) 문서와 같은지만 본다
 - 할 일: `<docs>/2. 작업/W-NNN …/할 일.md` (보관 폴더 포함)
-  `- [x] W-012-T02 무엇 [크기:: 4h] [먼저:: T01] [시작:: 2026-11-25 14:13]
+  `- [x] W-NNN-Tnn 무엇 [크기:: 4h] [먼저:: T01] [시작:: 2026-11-25 14:13]
   [한 사람:: 이름, claude-…]
   [완료:: …] [시작 예정:: 2026-12-01] [마감 예정:: 2026-12-03]`
   예정일은 사람이 적은 것만 있다. 없으면 None (지어내지 않는다)
@@ -43,7 +43,7 @@ TECH_HEADS = ("기술", "tech", "technology")
 PART_HEADS = ("부품", "part", "component")
 CODE_HEADS = ("코드 위치", "code", "code location")
 KINDS = ("이해", "역량", "기술")
-AI_SESSION = "loop-"  # 무인 반복이 남긴 카드 (사람이 물은 것이 아니다, P18)
+AI_SESSION = "loop-"  # 무인 반복이 남긴 카드 (사람이 물은 것이 아니다)
 TASK_ID = re.compile(r"W-\d{3,}-T\d{2,}")
 
 TASK_LINE = re.compile(r"^\s*- \[( |x|X)\] (W-\d{3,}-T\d{2,})\b\s*(.*)$")
@@ -267,7 +267,7 @@ def _asks(section: str) -> list[Ask]:
         rest = WIKILINK.sub(lambda w: w.group(0).rsplit("|", 1)[-1].strip("[]"), m.group(2))
         task = TASK_ID.search(rest)
         work = WORK_ID.search(rest)
-        # "[[작업]] · W-005-T02: 무엇을 하다가" → 앞의 작업 · 할 일 표시는 떼고 본문만
+        # "[[작업]] · W-NNN-Tnn: 무엇을 하다가" → 앞의 작업 · 할 일 표시는 떼고 본문만
         head, sep, tail = rest.partition(" · ")
         if sep and WORK_ID.search(head):
             rest = tail
@@ -439,7 +439,7 @@ def read_project(root: Path) -> Project:
 
 
 def inside(path: Path, base: Path) -> bool:
-    """링크를 따라가지 않는다: 실제 경로가 프로젝트 폴더 안인 파일만 읽는다 (R1 · AC-S4)."""
+    """링크를 따라가지 않는다: 실제 경로가 프로젝트 폴더 안인 파일만 읽는다."""
     try:
         return not path.is_symlink() and path.resolve().is_relative_to(base) and path.is_file()
     except OSError:

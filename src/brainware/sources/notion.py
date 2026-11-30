@@ -1,4 +1,4 @@
-"""Notion 읽기 (읽기만, AC-B2). 모든 요청은 `notion_http.request` 관문을 거친다.
+"""Notion 읽기 (읽기만). 모든 요청은 `notion_http.request` 관문을 거친다.
 
 - 통합에 연결된 페이지를 `POST /v1/search`로 찾는다
 - 페이지 내용은 `GET /v1/blocks/{id}/children`으로 읽는다 (하위 블록은 깊이 제한)

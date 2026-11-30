@@ -1,7 +1,7 @@
 """설정: 기록 폴더(~/.brainware)와 볼트 경로 · 열린 범위.
 
 설정 파일은 `$BRAINWARE_HOME/config.toml` (기본 `~/.brainware/config.toml`).
-기록 폴더가 볼트(지식 저장소) 안을 가리키면 시작하지 않는다 (R1, AC-S3).
+기록 폴더가 볼트(지식 저장소) 안을 가리키면 시작하지 않는다 (볼트에 쓰지 않으려고).
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from pathlib import Path
 
 from brainware.sources.readonly import Scope, ScopeError, check_rel
 
-# 읽을 · 닫을 폴더는 사람이 고른다 (`brainware init`, ADR-001). 기본값은 비어 있다 — 읽을 폴더가
-# 없으면 볼트를 읽지 않는다 (W-008)
+# 읽을 · 닫을 폴더는 사람이 고른다 (`brainware init`). 기본값은 비어 있다 — 읽을 폴더가
+# 없으면 볼트를 읽지 않는다
 DEFAULT_ALLOW: tuple[str, ...] = ()
 DEFAULT_DENY: tuple[str, ...] = ()
 CONFIG_NAME = "config.toml"
@@ -31,7 +31,7 @@ class VaultConfig:
     path: Path
     allow: tuple[str, ...] = DEFAULT_ALLOW
     deny: tuple[str, ...] = DEFAULT_DENY
-    write_dir: str = ""  # 승인한 새 노트를 만드는 폴더 (볼트 기준). 비면 만들기 꺼짐 (ADR-014)
+    write_dir: str = ""  # 승인한 새 노트를 만드는 폴더 (볼트 기준). 비면 만들기 꺼짐
 
     def __post_init__(self) -> None:
         scope = self.scope()  # 범위가 안전하지 않으면 시작하지 않는다 (ScopeError)
@@ -156,7 +156,7 @@ def start(home: Path | None = None, vault_override: Path | None = None) -> Confi
 
 
 def setup_problem(home: Path | None = None) -> str:
-    """설정이 모자라면 무엇이 모자란지와 할 일을 한 줄로. 괜찮으면 빈 글 (W-008)."""
+    """설정이 모자라면 무엇이 모자란지와 할 일을 한 줄로. 괜찮으면 빈 글."""
     f = (home or default_home()) / CONFIG_NAME
     if not f.is_file():
         return f"⚙ 설정이 없다 ({f}). {INIT_HINT}."
