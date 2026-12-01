@@ -1,6 +1,6 @@
 [project]
 name = "brainware"
-version = "0.1.0"
+version = "0.1.1"
 description = "Second Brain 문서를 읽기만 하며 뇌 지도로 잇고 복습하게 하는 도구"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -5,6 +5,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-01
+
 ### 바뀜
 
 - **`brainware init`이 존댓말로 묻고 "보호할 폴더"라고 부른다** — "닫을 폴더 번호"는 "보호할 폴더 번호 (Brainware가 열지 않을 폴더)"가 되고, 안내 · 경고 · 저장 알림이 모두 존댓말이다. 새로 만드는 설정 파일 맨 위에 `allow` · `deny` · `write_dir`이 무엇인지 설명이 붙는다. 설정 키 이름은 그대로라 지금 설정은 그대로 쓴다
@@ -26,5 +28,6 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **LanternSpec 프로젝트 읽기** — 부채 카드 · 할 일 문서로 프로젝트에서 쓰는 개념을 모은다 (없어도 된다).
 - **원천이 바뀌지 않았는지 확인** — `brainware audit snapshot` · `compare`.
 
-[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jungjihyuk/Brainware/releases/tag/v0.1.0
