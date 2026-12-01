@@ -38,7 +38,7 @@ def test_snapshot_only_open_scope(tmp_path: Path) -> None:
         f"{NOTES}/LangGraph/Checkpoint.md",
         f"{PROJECTS}/LanternSpec/정의서.md",
     }
-    assert not any(PRIVATE in k or "Life Canvas" in k for k in keys)
+    assert not any(PRIVATE in k or DIARY in k for k in keys)
 
 
 def test_compare_detects_no_change(tmp_path: Path) -> None:

@@ -19,6 +19,7 @@ HASHES = frozenset(
         "a175ef76929f132951f6614a4bcbd23927f7a03476be0720a2cd17ccabb5bc84",
         "b20311fb680c6cadd87cc2efe6665962776c3d69f74fb2ceaada4cadb0f3e371",
         "810466db23d2805e8543c1385b797163e435c7fcc76f38e4f7eb95a8ed007689",
+        "c1373cc8146c9c583392e17e74bbb9fb0b148f73d0637cc656246fab2947cfd3",
     }
 )
 _WORD = re.compile(r"[A-Za-z]+(?:_[A-Za-z]+)*")
