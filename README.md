@@ -2,7 +2,7 @@
 
 Obsidian · Notion을 second brain으로 쓰는 사람을 위한 MCP.
 프로젝트를 하며 쓰는 개념을 내 노트와 견주어 **얼마나 이해하고 있는지** 가늠하고, 부족한 곳은 복습과 노트로 채우게 돕는다.
-MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 기록을 쓴다. LanternSpec 프로젝트 기록이 있으면 함께 읽는다 (없어도 된다).
+MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 기록을 쓴다.
 
 ## 🗺️ 큰 그림
 
@@ -30,7 +30,6 @@ Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.**
 | 새 노트 승인 | AI는 `document`로 초안을 내밀기만 한다. 승인은 사람에게 직접 뜨는 창(MCP 승인 창)이나 터미널에서 제목을 입력할 때만 받는다. 창에 자동으로 답하는 hook(`Elicitation`)이 설정돼 있으면 창을 쓰지 않는다 |
 | 닫힌 폴더 | 설정에서 닫은 폴더(`deny`)는 열지도 · 나열하지도 않는다. 색인 · 화면 · 도구 응답 어디에도 나오지 않는다. 읽을 폴더(`allow`)를 고르지 않으면 아무것도 읽지 않는다 |
 | Notion | `GET` · `POST /v1/search` · `POST /v1/databases/{id}/query`만 보낸다. 그 밖의 요청은 보내기 전에 거부한다. 통합은 **콘텐츠 읽기 권한만** 주고 만든다 |
-| LanternSpec 프로젝트 | 부채 카드 · 할 일 문서를 읽기만 한다 (`lanternspec` 패키지를 import하지 않음) |
 | 자기 기록 | `~/.brainware/`에만 쓴다. 기록 폴더가 볼트 안이거나 볼트를 품으면 **시작하지 않는다** |
 | 토큰 | Notion 토큰은 macOS 키체인에서만 읽고, 로그 · 기록 · 화면 · 도구 응답에 나오면 가린다 |
 | 로컬 화면 | `127.0.0.1`에서만 열고, 실행마다 새 열쇠, 다른 출처 · 다른 Host 요청은 거절 |
@@ -49,26 +48,34 @@ uvx --from brainware brainware init                                   # 처음 �
 claude mcp add bw -s user -- uvx --from brainware brainware-mcp      # Claude Code에 MCP 서버 등록
 ```
 
-`init`은 볼트 경로를 묻고, 볼트 맨 위 폴더를 번호로 보여 준다. 읽을 폴더 · 닫을 폴더를 번호로 고르고, 승인한 새 노트를 만들 쓰기 폴더를 넣는다 (비우면 노트 만들기는 꺼진다, 폴더는 미리 만들어 둔다). 볼트에는 아무것도 쓰지 않는다. 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다.
-설정이 없거나 읽을 폴더가 없으면 MCP 도구는 이 명령을 하라고 안내한다.
+- **`uvx --from brainware …`** — PyPI에서 `brainware` 패키지를 받아 임시 환경에 두고 그 안의 명령(`brainware` · `brainware-mcp`)을 실행한다. 따로 설치하거나 가상 환경을 만들 필요가 없다.
+- **`brainware init`** — 볼트 경로를 묻고, 볼트 맨 위 폴더를 번호로 보여 준다. 읽을 폴더 · 닫을 폴더를 번호로 고르고, 승인한 새 노트를 만들 쓰기 폴더를 넣는다 (비우면 노트 만들기는 꺼진다, 폴더는 미리 만들어 둔다). 볼트에는 아무것도 쓰지 않는다. 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다.
+- **`claude mcp add bw -s user -- …`** — 서버 이름을 `bw`로 Claude Code에 등록한다. `-s user`면 어느 폴더에서 `claude`를 열어도 쓴다. `--` 뒤는 Claude Code가 서버를 띄울 때 실행할 명령이다.
+
+설정이 없거나 읽을 폴더가 없으면 MCP 도구는 `brainware init`을 하라고 안내한다.
 
 터미널 명령(`index` · `checkpoint` · `tui` …)을 자주 쓰면 한 번 설치해 두고 `brainware …`로 바로 쓴다:
 
 ```sh
-uv tool install brainware        # 새 판으로: uv tool upgrade brainware
+uv tool install brainware        # brainware 명령을 PATH에 설치
 brainware index                  # 두 번째부터는 바뀐 파일만 다시 읽는다
 brainware checkpoint             # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
 brainware show "Checkpoint"
 ```
 
-설치하지 않고 한 번만 쓰려면 `uvx --from brainware brainware <명령>`. `uvx`는 받은 판을 캐시에 두므로 새 판을 받으려면 `uvx --refresh --from brainware …`.
+설치하지 않고 한 번만 쓰려면 `uvx --from brainware brainware <명령>`.
 
-LanternSpec 프로젝트를 등록하면 오늘 할 것에 🌱 · 🤖가 들어간다 (선택, 설정 파일에 손으로 적는다):
+### 새 버전 받기
 
-```toml
-[projects]
-paths = ["~/Documents/GitHub/<내 프로젝트>"]
-```
+바뀐 점은 [CHANGELOG](https://github.com/Jungjihyuk/Brainware/blob/main/CHANGELOG.md)에 있다. 설정 · 기록(`~/.brainware/`)은 그대로 남는다.
+
+| 쓰는 방법 | 새 버전으로 |
+|---|---|
+| MCP (`uvx --from brainware brainware-mcp`) | `uvx`는 한 번 받은 판을 캐시에 두고 계속 쓴다. `uvx --refresh --from brainware brainware --help`로 한 번 새로 받은 뒤, Claude Code에서 `/mcp` → `bw` → 다시 연결 (다른 앱은 앱을 다시 연다) |
+| `uv tool install`로 설치한 명령 | `uv tool upgrade brainware` |
+| 판 하나에 고정 | `uvx --from brainware==0.1.0 brainware-mcp`처럼 판을 적는다 (등록할 때도 같은 꼴) |
+
+지금 판 보기: `uvx --from brainware python -c "import importlib.metadata as m; print(m.version('brainware'))"` · 설치했다면 `uv tool list`.
 
 ### Notion (선택)
 1. Notion에서 Brainware 전용 통합을 **콘텐츠 읽기만** 켜서 만들고, 읽힐 페이지에 연결한다
@@ -159,7 +166,7 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 - 쉬운 제목과 묶음은 AI가 `checkpoint(organize=…)`로 붙인다 (`~/.brainware/topics.jsonl`에만, 개념을 새로 만들지 못함).
 - 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (되돌리기 `--undo`, MCP `checkpoint`의 `known`, 되돌리기는 `known` + `yes=false`).
 
-할 일이 끝날 때 한 줄만 보려면 `brainware checkpoint --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). LanternSpec hook이나 자동화에서 부르면 된다.
+할 일이 끝날 때 한 줄만 보려면 `brainware checkpoint --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). hook이나 자동화에서 부르면 된다.
 
 💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `checkpoint`의 `link`로 승인한다 (거절은 `yes=false`) (노트 · 카드는 그대로).
 
@@ -170,7 +177,7 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 복습을 맞힌 개념에도 "🛠 만든 적 없음"이 뜬다면, 그 개념으로 **AI 없이 10분 안에 끝나는 과제** 하나를 만들어 본다.
 AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`로 노트의 그 절을 받아 과제와 "다 됨" 기준을 만들고 고정한다 (`m-` 번호, 같은 개념으로 다시 시작하면 그 과제가 그대로 온다).
 다 만들면 결과 링크(파일 경로 · 저장소 주소)와 한 줄 소감으로 `grade(id=m-…)` — 링크가 없으면 끝나지 않는다. "AI 없이"는 본인 표시다.
-끝낸 기록은 `~/.brainware/makes.jsonl`에만 남고, 부족한 곳 · 개념 보기(지나온 길 🛠) · 프로젝트 보기(🛠 만듦)의 증거가 된다. LanternSpec 카드가 "연습 중"인 것만으로는 🛠가 아니다. 만든 것을 노트로 남기고 싶으면 "노트로 남겨 줘" (승인 뒤 `document`).
+끝낸 기록은 `~/.brainware/makes.jsonl`에만 남고, 부족한 곳 · 개념 보기(지나온 길 🛠) · 프로젝트 보기(🛠 만듦)의 증거가 된다. 만든 것을 노트로 남기고 싶으면 "노트로 남겨 줘" (승인 뒤 `document`).
 
 ---
 
@@ -187,7 +194,6 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) + 지나온 길 (생김 · 물음 · 초안 · 옮김 · 연결 · 복습 · 🛠 만듦) |
-| `brainware project [폴더]` | LanternSpec 프로젝트: 아는 것 / 자라는 중 / 모르는 것, 🤖 AI만 함 |
 | `brainware make <개념> · --done m-… --link <결과> [--note 소감] · --log` | 10분 만들기: 고정된 과제 보기(없으면 노트 절과 AI에게 붙여 넣을 부탁) · 끝내기 · 끝낸 기록 |
 | `brainware review <개념>` | 질문 고정 → 답(힌트 h · 모르면 ?) → 노트와 견주어 말한 항목 표시 → 1 · 7 · 30일 |
 | `brainware log [--pending] [--by-surface] [--notes]` | 복습 기록 (모든 앱이 한 기록에). `--notes`는 만든 · 거절한 노트 |
