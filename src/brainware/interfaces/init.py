@@ -66,48 +66,84 @@ def _existing(f: Path) -> tuple[list[str], list[str]]:
     return strs(data.get("projects"), "paths"), strs(data.get("knowledge"), "roots")
 
 
+def _typed_path(raw: str) -> str:
+    """터미널에 폴더를 끌어다 놓으면 붙는 따옴표 · 역슬래시(공백 앞) 같은 셸 표기를 걷어 낸 경로."""
+    raw = raw.strip().strip("\"'")
+    return re.sub(r"\\(.)", r"\1", raw)
+
+
 def _vault_path(ask: Ask, say: Say) -> Path:
     while True:
-        raw = _ask(ask, "볼트 경로 (Obsidian 볼트 폴더): ").strip("\"'")
+        raw = _typed_path(
+            _ask(ask, "볼트 경로 (Obsidian 볼트 폴더, 폴더를 끌어다 놓아도 됩니다): ")
+        )
         if not raw:
             continue
         p = Path(raw).expanduser()
         if p.is_dir():
             return p.resolve()
-        say(f"폴더가 아니다: {p} — 다시 넣는다")
+        say(f"폴더를 찾지 못했습니다: {p} — 다시 넣어 주세요")
 
 
 def _scope(ask: Ask, say: Say, vault: Path, folders: list[str]) -> tuple[list[str], list[str]]:
     while True:
         picked = _numbers(_ask(ask, "읽을 폴더 번호 (쉼표로, 예: 1,3): "), len(folders))
         if not picked:
-            say("읽을 폴더를 하나 이상, 목록의 번호로 고른다")
+            say("읽을 폴더를 하나 이상, 목록의 번호로 골라 주세요")
             continue
-        closed = _numbers(_ask(ask, "닫을 폴더 번호 (없으면 그냥 Enter): "), len(folders))
+        closed = _numbers(
+            _ask(ask, "보호할 폴더 번호 (Brainware가 열지 않을 폴더, 없으면 그냥 Enter): "),
+            len(folders),
+        )
         if closed is None:
-            say("목록의 번호로 고른다")
+            say("목록에 있는 번호로 골라 주세요")
             continue
         allow = [folders[i] for i in picked]
         deny = [folders[i] for i in closed]
         try:
             VaultConfig(vault, tuple(allow), tuple(deny))
         except ScopeError as e:
-            say(f"{e} — 다시 고른다")
+            say(f"{e} — 다시 골라 주세요")
             continue
         return allow, deny
 
 
+def _in_vault(raw: str, vault: Path) -> str | None:
+    """쓰기 폴더 입력을 볼트 기준 경로로. 볼트 밖 절대 경로면 None, 비면 ""."""
+    if not raw:
+        return ""
+    p = Path(raw).expanduser()
+    if not p.is_absolute():
+        return raw.strip("/")
+    try:
+        return p.resolve().relative_to(vault).as_posix()  # 볼트 자체면 "." → 아래 검사가 거절
+    except ValueError:
+        return None
+
+
 def _write_dir(ask: Ask, say: Say, vault: Path, allow: list[str], deny: list[str]) -> VaultConfig:
     while True:
-        rel = _ask(ask, "쓰기 폴더 (승인한 새 노트를 만들 곳, 볼트 기준 경로. 비우면 꺼짐): ")
-        rel = rel.strip("/")
+        raw = _typed_path(
+            _ask(
+                ask,
+                "쓰기 폴더 (승인한 새 노트를 만들 곳. 예: Notes/Inbox, 폴더를 끌어다 놓아도 됩니다."
+                " 비우면 노트 만들기를 끕니다): ",
+            )
+        )
+        rel = _in_vault(raw, vault)
+        if rel is None:
+            say(f"볼트({vault}) 안의 폴더가 아닙니다: {raw} — 다시 넣어 주세요")
+            continue
         try:
             vc = VaultConfig(vault, tuple(allow), tuple(deny), write_dir=rel)
         except ScopeError as e:
-            say(f"{e} — 다시 넣는다")
+            say(f"{e} — 다시 넣어 주세요")
             continue
         if rel and not (vault / rel).is_dir():
-            say(f"⚠ {rel!r} 폴더가 아직 없다 — 볼트에 미리 만들어 둔다 (Brainware는 만들지 않는다)")
+            say(
+                f"⚠ 볼트에 '{rel}' 폴더가 아직 없습니다. "
+                "Brainware는 폴더를 만들지 않으니, Obsidian에서 미리 만들어 주세요"
+            )
         if warn := vc.write_warning():
             say(f"⚠ {warn}")
         return vc
@@ -124,23 +160,26 @@ def run(home: Path | None = None, ask: Ask | None = None, say: Say = print) -> i
         if f.is_file():
             say(f"지금 설정 ({f}):\n{f.read_text(encoding='utf-8').rstrip()}\n")
             if _ask(ask, "새로 만들어 덮어쓸까요? [y/N] ").lower() not in ("y", "yes", "예", "ㅇ"):
-                say("그대로 둔다.")
+                say("지금 설정을 그대로 둡니다.")
                 return 0
             projects, knowledge = _existing(f)
         vault = _vault_path(ask, say)
         folders = top_folders(vault)
         if not folders:
-            say(f"{vault} 맨 위에 폴더가 없다 — 노트를 폴더에 넣은 뒤 다시 한다")
+            say(f"{vault} 맨 위에 폴더가 없습니다. 노트를 폴더에 넣은 뒤 다시 해 주세요")
             return 4
         say("볼트 맨 위 폴더:\n" + "\n".join(f"  {i}. {n}" for i, n in enumerate(folders, 1)))
         allow, deny = _scope(ask, say, vault, folders)
         vc = _write_dir(ask, say, vault, allow, deny)
     except Stop:
-        say("\n멈췄다. 설정은 바뀌지 않았다.")
+        say("\n멈췄습니다. 설정은 바뀌지 않았습니다.")
         return 1
     text = render(vc, projects=projects, knowledge=knowledge)
     roots = (vc.path, *(Path(k).expanduser() for k in knowledge))
     path = store.save_record(home, CONFIG_NAME, text, roots)
-    say(f"\n✔ 설정을 만들었다: {path}\n{text}")
-    say("다음: `brainware index`로 색인하고, MCP를 쓰면 앱에서 Brainware를 다시 연결한다 (/mcp).")
+    say(f"\n✔ 설정을 저장했습니다: {path}\n{text}")
+    say(
+        "다음으로 `brainware index`를 실행해 노트를 읽어 들이세요. AI 앱에서 쓰고 있었다면"
+        " Brainware를 다시 연결해 주세요 (Claude Code는 /mcp)."
+    )
     return 0

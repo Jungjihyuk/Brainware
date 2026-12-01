@@ -34,13 +34,13 @@ def test_setup_problem_says_what_is_missing(tmp_path: Path) -> None:
     """설정 없음 · 볼트 없음 · 읽을 폴더 없음을 한 줄로, 다 있으면 빈 글."""
     home = tmp_path / "home"
     home.mkdir()
-    assert "설정이 없다" in setup_problem(home) and "brainware init" in setup_problem(home)
+    assert "설정이 없습니다" in setup_problem(home) and "brainware init" in setup_problem(home)
     (home / "config.toml").write_text("[projects]\npaths = []\n", encoding="utf-8")
-    assert "볼트 경로가 없다" in setup_problem(home)
+    assert "볼트 경로가 없습니다" in setup_problem(home)
     (home / "config.toml").write_text(f'[vault]\npath = "{tmp_path}"\n', encoding="utf-8")
     assert "읽을 폴더가 없어" in setup_problem(home)
     (home / "config.toml").write_text("[vault\n", encoding="utf-8")
-    assert "읽지 못했다" in setup_problem(home)
+    assert "읽지 못했습니다" in setup_problem(home)
     (home / "config.toml").write_text(
         f'[vault]\npath = "{tmp_path}"\nallow = ["Notes"]\n', encoding="utf-8"
     )
@@ -102,12 +102,12 @@ def test_init_builds_config_from_answers(tmp_path: Path) -> None:
     _, ask = _script(str(tmp_path / "없음"), str(v / "loose.md"), str(v), "9", "1,3", "", "")
     assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
     text = "\n".join(out)
-    assert text.count("폴더가 아니다") == 2
+    assert text.count("폴더를 찾지 못했습니다") == 2
     assert "  1. Notes\n  2. Private\n  3. Topics" in text and ".obsidian" not in text
     assert "읽을 폴더를 하나 이상" in text  # 9는 목록에 없다
     got = load_config(home)
     assert got.vault == VaultConfig(v.resolve(), ("Notes", "Topics"), ())
-    assert "write_dir" not in (home / "config.toml").read_text(encoding="utf-8")
+    assert "\nwrite_dir =" not in (home / "config.toml").read_text(encoding="utf-8")
     assert "brainware index" in text
     assert _files(v) == before
 
@@ -133,12 +133,12 @@ def test_init_keeps_existing_config_on_no(tmp_path: Path) -> None:
     out: list[str] = []
     _, ask = _script("")
     assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
-    assert old.strip() in "\n".join(out) and "그대로 둔다" in "\n".join(out)
+    assert old.strip() in "\n".join(out) and "그대로 둡니다" in "\n".join(out)
     assert (home / "config.toml").read_text(encoding="utf-8") == old
 
 
 def test_init_overwrite_keeps_projects_and_checks_scope(tmp_path: Path) -> None:
-    """다시 만들면 [projects]는 옮긴다. 겹치는 읽을 · 닫을 폴더와 닫힌 쓰기 폴더는 다시 묻는다."""
+    """다시 만들면 [projects]는 옮긴다. 겹치는 폴더 · 보호한 곳의 쓰기 폴더는 다시 묻는다."""
     from brainware.interfaces import init
 
     v = _vault(tmp_path)
@@ -152,7 +152,7 @@ def test_init_overwrite_keeps_projects_and_checks_scope(tmp_path: Path) -> None:
     _, ask = _script("y", str(v), "1", "1", "1,3", "2", "Private/x", "Notes/새 노트")
     assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
     text = "\n".join(out)
-    assert "겹친다" in text and "닫힌 범위" in text and "아직 없다" in text
+    assert "겹칩니다" in text and "보호할 폴더 안에" in text and "아직 없습니다" in text
     got = load_config(home)
     assert got.vault == VaultConfig(v.resolve(), ("Notes", "Topics"), ("Private",), "Notes/새 노트")
     assert 'paths = ["/p"]' in (home / "config.toml").read_text(encoding="utf-8")
@@ -226,7 +226,7 @@ def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
     home.mkdir()
     for name, text in _mcp_texts(home).items():
         first = text.splitlines()[0]
-        assert first.startswith("⚙ 설정이 없다") and "brainware init" in first, name
+        assert first.startswith("⚙ 설정이 없습니다") and "brainware init" in first, name
         assert "지도: 개념" not in text and "오늘 할 것" not in text, name
     assert not (home / "board.html").exists() and not (home / "notes.jsonl").exists()
 
@@ -246,4 +246,23 @@ def test_readme_install_starts_with_init() -> None:
     install = readme.split("## 설치", 1)[1].split("\n## ", 1)[0]
     assert install.index("brainware init") < install.index("brainware index")
     assert found(install) == 0
-    assert "| 닫힌 폴더 | 설정에서 닫은 폴더" in readme
+    assert "| 보호할 폴더 | 설정에서 보호할 폴더" in readme
+
+
+def test_init_takes_dragged_write_dir(tmp_path: Path) -> None:
+    """터미널에 끌어다 놓은 절대 경로(`\\ `)를 볼트 기준으로 바꾸고, 볼트 밖은 다시 묻는다."""
+    from brainware.interfaces import init
+
+    v = _vault(tmp_path)
+    (v / "Notes" / "새 노트").mkdir()
+    home = tmp_path / "home"
+    out: list[str] = []
+    dragged = str(v.resolve() / "Notes" / "새 노트").replace(" ", "\\ ") + " "
+    _, ask = _script(str(v), "1,3", "2", str(tmp_path), dragged)
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    text = "\n".join(out)
+    assert "볼트(" in text and "안의 폴더가 아닙니다" in text
+    assert "아직 없습니다" not in text and "근거로" not in text
+    assert load_config(home).vault == VaultConfig(
+        v.resolve(), ("Notes", "Topics"), ("Private",), "Notes/새 노트"
+    )

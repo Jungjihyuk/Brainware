@@ -489,7 +489,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
     sub = parser.add_subparsers(dest="command", required=True)
-    p_init = sub.add_parser("init", help="처음 설정: 볼트 경로 · 읽을 · 닫을 · 쓰기 폴더를 묻는다")
+    p_init = sub.add_parser(
+        "init", help="처음 설정: 볼트 경로 · 읽을 · 보호할 · 쓰기 폴더를 묻는다"
+    )
     p_init.set_defaults(func=_cmd_init)
     p_audit = sub.add_parser("audit", help="원천 지문 (시험 전후 비교)")
     p_audit.add_argument("action", choices=["snapshot", "compare"])

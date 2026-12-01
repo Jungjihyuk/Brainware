@@ -49,7 +49,7 @@ class Scope:
         for a, a_raw in zip(allow_p, self.allow, strict=True):
             for d, d_raw in zip(deny_p, self.deny, strict=True):
                 if _starts_with(a, d) or _starts_with(d, a):
-                    raise ScopeError(f"열린 범위 {a_raw!r} 가 닫힌 범위 {d_raw!r} 와 겹친다")
+                    raise ScopeError(f"읽을 폴더 '{a_raw}'와 보호할 폴더 '{d_raw}'가 겹칩니다")
 
     def is_open(self, rel: Path | str) -> bool:
         """볼트 기준 상대 경로가 열린 범위 안이고 닫힌 범위 밖인가 (글자로만 판단)."""

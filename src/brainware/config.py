@@ -19,7 +19,7 @@ from brainware.sources.readonly import Scope, ScopeError, check_rel
 DEFAULT_ALLOW: tuple[str, ...] = ()
 DEFAULT_DENY: tuple[str, ...] = ()
 CONFIG_NAME = "config.toml"
-INIT_HINT = "터미널에서 `brainware init`을 실행해 볼트 경로와 읽을 폴더를 고른다"
+INIT_HINT = "터미널에서 `brainware init`을 실행해 볼트 경로와 읽을 폴더를 골라 주세요"
 
 
 class UnsafeHomeError(RuntimeError):
@@ -38,7 +38,7 @@ class VaultConfig:
         if self.write_dir:
             check_rel(self.write_dir)
             if scope.is_denied(self.write_dir):
-                raise ScopeError(f"쓰기 폴더 {self.write_dir!r} 가 닫힌 범위 안이다")
+                raise ScopeError(f"쓰기 폴더 '{self.write_dir}'가 보호할 폴더 안에 있습니다")
 
     def scope(self) -> Scope:
         return Scope(self.path, self.allow, self.deny)
@@ -51,8 +51,9 @@ class VaultConfig:
         """쓰기 폴더가 열린 범위 밖이면 경고 한 줄 (만든 노트가 증거로 잡히지 않는다)."""
         if self.write_dir and not self.scope().is_open(f"{self.write_dir}/_"):
             return (
-                f"쓰기 폴더 {self.write_dir!r} 가 읽는 범위({', '.join(self.allow)}) 밖이라 "
-                "만든 노트가 이해의 증거로 잡히지 않는다"
+                f"쓰기 폴더 '{self.write_dir}'가 읽을 폴더({', '.join(self.allow)}) 밖에 있습니다. "
+                "여기 만든 노트는 Brainware가 읽지 않아서, 그 개념을 이해했다는 근거로 "
+                "쓰이지 않습니다. 읽을 폴더 안의 폴더를 고르는 것을 권합니다"
             )
         return ""
 
@@ -159,18 +160,18 @@ def setup_problem(home: Path | None = None) -> str:
     """설정이 모자라면 무엇이 모자란지와 할 일을 한 줄로. 괜찮으면 빈 글."""
     f = (home or default_home()) / CONFIG_NAME
     if not f.is_file():
-        return f"⚙ 설정이 없다 ({f}). {INIT_HINT}."
+        return f"⚙ 설정이 없습니다 ({f}). {INIT_HINT}."
     try:
         with f.open("rb") as fh:
             data = tomllib.load(fh)
     except (OSError, tomllib.TOMLDecodeError) as e:
-        return f"⚙ 설정 파일을 읽지 못했다 ({f}: {e}). {INIT_HINT}."
+        return f"⚙ 설정 파일을 읽지 못했습니다 ({f}: {e}). {INIT_HINT}."
     v = data.get("vault")
     if not isinstance(v, dict) or "path" not in v:
-        return f"⚙ 설정에 볼트 경로가 없다 ({f}). {INIT_HINT}."
+        return f"⚙ 설정에 볼트 경로가 없습니다 ({f}). {INIT_HINT}."
     vd: dict[str, object] = v  # pyright: ignore[reportUnknownVariableType]
     if not _str_tuple(vd.get("allow"), DEFAULT_ALLOW):
-        return f"⚙ 읽을 폴더가 없어 볼트를 읽지 않았다 ({f}). {INIT_HINT}."
+        return f"⚙ 읽을 폴더가 없어 볼트를 읽지 않았습니다 ({f}). {INIT_HINT}."
     return ""
 
 
@@ -187,7 +188,9 @@ def render(
 ) -> str:
     """설정 파일 글 (TOML). `brainware init`이 쓴다. 프로젝트 · 지식 저장소 경로는 그대로 옮긴다."""
     lines = [
-        "# Brainware 설정 — `brainware init`이 만들었다. 손으로 고쳐도 된다.",
+        "# Brainware 설정 파일입니다. `brainware init`으로 다시 만들거나 직접 고쳐도 됩니다.",
+        "# allow = 읽을 폴더 · deny = 보호할 폴더 (열지 않음)",
+        "# write_dir = 승인한 새 노트를 만들 폴더",
         "[vault]",
         f"path = {_toml(str(vault.path))}",
         f"allow = {_toml_list(vault.allow)}",
