@@ -43,4 +43,4 @@ def test_unsafe_write_dir_refused(tmp_path: Path, bad: str) -> None:
 
 def test_write_dir_outside_allow_warns(tmp_path: Path) -> None:
     v = VaultConfig(tmp_path, (NOTES,), (PRIVATE,), write_dir="0. Inbox")
-    assert "근거로 쓰이지 않습니다" in v.write_warning()
+    assert "이해한 개념에 포함되지 않습니다" in v.write_warning()

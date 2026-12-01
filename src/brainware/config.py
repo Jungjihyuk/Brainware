@@ -48,12 +48,13 @@ class VaultConfig:
         return self.path / self.write_dir if self.write_dir else None
 
     def write_warning(self) -> str:
-        """쓰기 폴더가 열린 범위 밖이면 경고 한 줄 (만든 노트가 증거로 잡히지 않는다)."""
+        """쓰기 폴더가 읽을 폴더 밖이면 경고 한 줄 (만든 노트가 이해한 개념에 들어가지 않는다)."""
         if self.write_dir and not self.scope().is_open(f"{self.write_dir}/_"):
             return (
-                f"쓰기 폴더 '{self.write_dir}'가 읽을 폴더({', '.join(self.allow)}) 밖에 있습니다. "
-                "여기 만든 노트는 Brainware가 읽지 않아서, 그 개념을 이해했다는 근거로 "
-                "쓰이지 않습니다. 읽을 폴더 안의 폴더를 고르는 것을 권합니다"
+                f"쓰기 폴더 '{self.write_dir}'가 읽을 폴더({', '.join(self.allow)})에 "
+                "들어 있지 않습니다. 이 폴더에 만든 노트는 Brainware가 읽지 않으므로, "
+                "노트로 정리해도 이해한 개념에 포함되지 않습니다. "
+                "읽을 폴더 안에 있는 폴더를 골라 주세요"
             )
         return ""
 

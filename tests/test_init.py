@@ -262,7 +262,7 @@ def test_init_takes_dragged_write_dir(tmp_path: Path) -> None:
     assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
     text = "\n".join(out)
     assert "볼트(" in text and "안의 폴더가 아닙니다" in text
-    assert "아직 없습니다" not in text and "근거로" not in text
+    assert "아직 없습니다" not in text and "이해한 개념에" not in text
     assert load_config(home).vault == VaultConfig(
         v.resolve(), ("Notes", "Topics"), ("Private",), "Notes/새 노트"
     )
