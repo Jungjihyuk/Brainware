@@ -5,6 +5,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### 추가
 
 - **PyPI 첫 배포 — `uvx --from brainware …`로 저장소 없이 설치한다.** `uvx --from brainware brainware init`으로 처음 설정하고, `claude mcp add bw -s user -- uvx --from brainware brainware-mcp`로 Claude Code에 붙인다.
@@ -14,3 +16,6 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **세 길로 같은 기록** — MCP(AI 앱 안) · 로컬 화면(`brainware web`) · 터미널(`brainware checkpoint` · `tui` · `review` …).
 - **LanternSpec 프로젝트 읽기** — 부채 카드 · 할 일 문서로 프로젝트에서 쓰는 개념을 모은다 (없어도 된다).
 - **원천이 바뀌지 않았는지 확인** — `brainware audit snapshot` · `compare`.
+
+[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Jungjihyuk/Brainware/releases/tag/v0.1.0
