@@ -20,9 +20,10 @@ release:
 	@git fetch -q origin main && git merge-base --is-ancestor origin/main HEAD \
 		|| { echo "✖ GitHub의 main에 이쪽에 없는 커밋이 있습니다 — pull 먼저 (아직 안 올린 커밋은 괜찮다: 배포 push 때 같이 올라간다)"; exit 1; }
 	@! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null || { echo "✖ 태그 v$(VERSION)가 이미 있습니다"; exit 1; }
-	$(MAKE) check
 	uv run python scripts/changelog.py $(VERSION)
 	uv version $(VERSION)
+# 버전을 올린 뒤에 확인한다 (GitHub에서 도는 것과 같은 상태). 실패하면 바꾼 파일을 되돌린다
+	@$(MAKE) check || { git checkout -- CHANGELOG.md pyproject.toml uv.lock; echo "✖ 확인 실패 — CHANGELOG · 버전을 되돌렸습니다. 고친 뒤 다시"; exit 1; }
 	git commit -qam "chore: Brainware $(VERSION) 배포"
 	git tag -a v$(VERSION) -m "Brainware $(VERSION)"
 	@echo "✔ 커밋 'chore: Brainware $(VERSION) 배포' · 태그 v$(VERSION)"

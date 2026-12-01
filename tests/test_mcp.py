@@ -299,9 +299,10 @@ def test_no_old_names_in_guides(home: Path) -> None:
 
 
 def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
-    """안내 글 · 프롬프트 · README · 상황판에 옛 이름이 없고 버전은 0.1.0."""
+    """안내 글 · 프롬프트 · README · 상황판에 옛 이름이 없고, 버전은 pyproject.toml과 같다."""
     import ast
     import re
+    import tomllib
 
     import brainware
     from brainware.interfaces import board as board_mod
@@ -338,8 +339,9 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
     lines = [ln for ln in readme.splitlines() if old.search(ln)]
     assert len(lines) == 1 and "0.1.0" in lines[0] and "`today` → `checkpoint`" in lines[0]
     assert "brainware today" not in page and "brainware checkpoint" in page
-    assert brainware.__version__ == "0.1.0" == version
-    assert 'version = "0.1.0"' in (root / "pyproject.toml").read_text(encoding="utf-8")
+    with (root / "pyproject.toml").open("rb") as f:
+        declared = tomllib.load(f)["project"]["version"]
+    assert brainware.__version__ == declared == version  # 버전은 pyproject.toml 한 곳에서
 
 
 def test_make_mode_through_review_tools(home: Path) -> None:
