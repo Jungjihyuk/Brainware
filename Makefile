@@ -26,6 +26,7 @@ release:
 	git commit -qam "chore: Brainware $(VERSION) 배포"
 	git tag -a v$(VERSION) -m "Brainware $(VERSION)"
 	@echo "✔ 커밋 'chore: Brainware $(VERSION) 배포' · 태그 v$(VERSION)"
+# main과 태그를 한 번에 올리면 GitHub가 태그 이벤트를 놓칠 때가 있어 (release가 안 돎) 따로 올린다
 	@read -r -p "GitHub에 push할까요? 태그가 올라가면 PyPI 배포가 시작됩니다 [y/N] " ans; \
-	if [ "$$ans" = y ]; then git push origin main "v$(VERSION)"; \
-	else echo "push하지 않았습니다. 나중에: git push origin main v$(VERSION)"; fi
+	if [ "$$ans" = y ]; then git push origin main && git push origin "v$(VERSION)"; \
+	else echo "push하지 않았습니다. 나중에: git push origin main && git push origin v$(VERSION)"; fi
