@@ -14,7 +14,7 @@ from brainware.interfaces.cli import main
 from brainware.sources.obsidian import parse_frontmatter, parse_note
 from brainware.sources.readonly import Scope
 from leak import find_leaks
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, PROJECTS, TOML
 
 MOC = """---
 type: moc
@@ -50,18 +50,18 @@ def write(root: Path, rel: str, text: str) -> Path:
 @pytest.fixture
 def vault(tmp_path: Path) -> VaultConfig:
     root = tmp_path / "vault"
-    write(root, "2. Study/LangGraph/📌 00-LangGraph-MOC.md", MOC)
-    write(root, "2. Study/LangGraph/Checkpoint.md", "# Checkpoint\nSqliteSaver\n")
-    write(root, "3. Projects/LanternSpec/정의서.md", "---\naliases: 정의\n---\n본문\n")
-    write(root, "2. Study/img.png", "not md")
-    write(root, "2. Study/.venv/lib/README.md", "숨은 폴더")
-    write(root, "4. Work/secret.md", "SECRET-WORK-7f3a")
-    write(root, "1. Life Canvas/d.md", "SECRET-DIARY-91c2")
+    write(root, f"{NOTES}/LangGraph/📌 00-LangGraph-MOC.md", MOC)
+    write(root, f"{NOTES}/LangGraph/Checkpoint.md", "# Checkpoint\nSqliteSaver\n")
+    write(root, f"{PROJECTS}/LanternSpec/정의서.md", "---\naliases: 정의\n---\n본문\n")
+    write(root, f"{NOTES}/img.png", "not md")
+    write(root, f"{NOTES}/.venv/lib/README.md", "숨은 폴더")
+    write(root, f"{PRIVATE}/secret.md", "SECRET-WORK-7f3a")
+    write(root, f"{DIARY}/d.md", "SECRET-DIARY-91c2")
     return VaultConfig(root, ALLOW, DENY)
 
 
 def test_parse_note() -> None:
-    n = parse_note("2. Study/LangGraph/📌 00-LangGraph-MOC.md", MOC)
+    n = parse_note(f"{NOTES}/LangGraph/📌 00-LangGraph-MOC.md", MOC)
     assert n.title == "📌 00-LangGraph-MOC"
     assert n.aliases == ["LG", "랭그래프"]
     assert n.tags == ["study/langgraph", "ai/agent", "langgraph"]
@@ -89,9 +89,9 @@ def test_frontmatter_edge_cases() -> None:
 def test_first_index_reads_notes_only(vault: VaultConfig, tmp_path: Path) -> None:
     idx, st = index.build(tmp_path / "home", vault, (vault.path,))
     assert sorted(idx.notes) == [
-        "2. Study/LangGraph/Checkpoint.md",
-        "2. Study/LangGraph/📌 00-LangGraph-MOC.md",
-        "3. Projects/LanternSpec/정의서.md",
+        f"{NOTES}/LangGraph/Checkpoint.md",
+        f"{NOTES}/LangGraph/📌 00-LangGraph-MOC.md",
+        f"{PROJECTS}/LanternSpec/정의서.md",
     ]
     assert (st.total, st.read, st.reused, st.removed) == (3, 3, 0, 0)
 
@@ -117,21 +117,21 @@ def test_second_index_reads_nothing(
 def test_only_changed_reread(vault: VaultConfig, tmp_path: Path) -> None:
     home = tmp_path / "home"
     index.build(home, vault, (vault.path,))
-    cp = vault.path / "2. Study/LangGraph/Checkpoint.md"
+    cp = vault.path / f"{NOTES}/LangGraph/Checkpoint.md"
     cp.write_text("# Checkpoint\nSqliteSaver MemorySaver\n", encoding="utf-8")
-    write(vault.path, "2. Study/LangGraph/New.md", "# New\n")
-    (vault.path / "3. Projects/LanternSpec/정의서.md").unlink()
+    write(vault.path, f"{NOTES}/LangGraph/New.md", "# New\n")
+    (vault.path / f"{PROJECTS}/LanternSpec/정의서.md").unlink()
     # 고친 시각만 바뀌고 내용은 같은 파일: 읽지만 분석은 다시 하지 않는다
-    moc = vault.path / "2. Study/LangGraph/📌 00-LangGraph-MOC.md"
+    moc = vault.path / f"{NOTES}/LangGraph/📌 00-LangGraph-MOC.md"
     os.utime(moc, ns=(1, 1))
     idx, st = index.build(home, vault, (vault.path,))
     assert sorted(st.read_paths) == [
-        "2. Study/LangGraph/Checkpoint.md",
-        "2. Study/LangGraph/New.md",
-        "2. Study/LangGraph/📌 00-LangGraph-MOC.md",
+        f"{NOTES}/LangGraph/Checkpoint.md",
+        f"{NOTES}/LangGraph/New.md",
+        f"{NOTES}/LangGraph/📌 00-LangGraph-MOC.md",
     ]
     assert (st.total, st.reused, st.removed) == (3, 0, 1)
-    assert "memorysaver" in idx.notes["2. Study/LangGraph/Checkpoint.md"].terms
+    assert "memorysaver" in idx.notes[f"{NOTES}/LangGraph/Checkpoint.md"].terms
     _, st = index.build(home, vault, (vault.path,))
     assert st.read == 0
 
@@ -164,10 +164,10 @@ def test_nfd_filenames_become_nfc(tmp_path: Path) -> None:
 
     root = tmp_path / "vault"
     nfd_name = unicodedata.normalize("NFD", "체크포인트.md")
-    write(root, f"2. Study/{nfd_name}", unicodedata.normalize("NFD", "# 체크포인트\n[[상태]]\n"))
+    write(root, f"{NOTES}/{nfd_name}", unicodedata.normalize("NFD", "# 체크포인트\n[[상태]]\n"))
     idx, _ = index.build(tmp_path / "home", VaultConfig(root, ALLOW, DENY), (root,))
     (note,) = idx.notes.values()
     assert note.title == "체크포인트"
-    assert note.path == "2. Study/체크포인트.md"
+    assert note.path == f"{NOTES}/체크포인트.md"
     assert note.links == ["상태"]
     assert "체크포인트" in note.terms

@@ -8,19 +8,20 @@ import pytest
 
 from brainware.interfaces import cli
 from brainware.workflows import notes
+from vault_defaults import NOTES
 
-NOTE = Path("2. Study") / "Brainware" / "Checkpointer.md"
+NOTE = Path(NOTES) / "Brainware" / "Checkpointer.md"
 
 
 @pytest.fixture
 def world(tmp_path: Path) -> tuple[Path, Path]:
     vault = tmp_path / "vault"
-    (vault / "2. Study" / "Brainware").mkdir(parents=True)
+    (vault / NOTES / "Brainware").mkdir(parents=True)
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study"]\ndeny = []\n'
-        'write_dir = "2. Study/Brainware"\n',
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}"]\ndeny = []\n'
+        f'write_dir = "{NOTES}/Brainware"\n',
         encoding="utf-8",
     )
     notes.propose(home, "Checkpointer", "# Checkpointer\n", (vault,), client="mcp:claude-code")

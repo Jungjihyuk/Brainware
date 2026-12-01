@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from brainware.workflows import make
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 
 def test_start_fixes_and_returns_same_open_task(tmp_path: Path) -> None:
@@ -60,7 +60,7 @@ def home(tmp_path: Path) -> Path:
     from brainware.config import VaultConfig
 
     root = tmp_path / "vault"
-    note = root / "2. Study" / "LangGraph" / "Checkpoint.md"
+    note = root / NOTES / "LangGraph" / "Checkpoint.md"
     note.parent.mkdir(parents=True)
     note.write_text("# Checkpoint\n## thread_id\n스레드마다 상태를 따로 둔다\n", encoding="utf-8")
     h = tmp_path / "home"

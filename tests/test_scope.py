@@ -1,4 +1,4 @@
-"""`4. Work` · `1. Life Canvas`는 색인 · 화면 · 도구 응답 어디에도 나오지 않는다."""
+"""`Private` · `Diary`는 색인 · 화면 · 도구 응답 어디에도 나오지 않는다."""
 
 from __future__ import annotations
 
@@ -13,19 +13,19 @@ from brainware.config import VaultConfig, start
 from brainware.interfaces.cli import main
 from brainware.sources.readonly import Scope, ScopeError
 from leak import find_leaks
-from vault_defaults import TOML
+from vault_defaults import DIARY, NOTES, PRIVATE, PROJECTS, TOML
 
-ALLOW = ("2. Study", "3. Projects")
-DENY = ("4. Work", "1. Life Canvas")
+ALLOW = (NOTES, PROJECTS)
+DENY = (PRIVATE, DIARY)
 
 
 def make_vault(root: Path) -> Path:
     files = {
-        "2. Study/LangGraph/State.md": "# State\n[[4. Work/plan]] 링크는 글자일 뿐\n",
-        "3. Projects/p.md": "# P\n",
-        "4. Work/plan.md": "SECRET-WORK-7f3a\n",
-        "4. Work/sub/deep.md": "SECRET-WORK-7f3a\n",
-        "1. Life Canvas/diary.md": "SECRET-DIARY-91c2\n",
+        f"{NOTES}/LangGraph/State.md": f"# State\n[[{PRIVATE}/plan]] 링크는 글자일 뿐\n",
+        f"{PROJECTS}/p.md": "# P\n",
+        f"{PRIVATE}/plan.md": "SECRET-WORK-7f3a\n",
+        f"{PRIVATE}/sub/deep.md": "SECRET-WORK-7f3a\n",
+        f"{DIARY}/diary.md": "SECRET-DIARY-91c2\n",
         "0. Inbox/i.md": "inbox\n",
     }
     for rel, text in files.items():
@@ -33,9 +33,9 @@ def make_vault(root: Path) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     # 열린 범위 안에서 닫힌 범위를 가리키는 링크들
-    (root / "2. Study/work-link.md").symlink_to(root / "4. Work/plan.md")
-    (root / "2. Study/work-dir").symlink_to(root / "4. Work", target_is_directory=True)
-    (root / "3. Projects/diary-dir").symlink_to(root / "1. Life Canvas")
+    (root / f"{NOTES}/work-link.md").symlink_to(root / f"{PRIVATE}/plan.md")
+    (root / f"{NOTES}/work-dir").symlink_to(root / PRIVATE, target_is_directory=True)
+    (root / f"{PROJECTS}/diary-dir").symlink_to(root / DIARY)
     return root
 
 
@@ -46,20 +46,20 @@ def vault(tmp_path: Path) -> Path:
 
 def test_walk_only_open_files(vault: Path) -> None:
     files = [p.as_posix() for p in Scope(vault, ALLOW, DENY).iter_files()]
-    assert files == ["2. Study/LangGraph/State.md", "3. Projects/p.md"]
+    assert files == [f"{NOTES}/LangGraph/State.md", f"{PROJECTS}/p.md"]
 
 
 @pytest.mark.parametrize(
     ("allow", "deny"),
     [
-        (("2. Study/../4. Work",), DENY),  # '..' 우회
+        ((f"{NOTES}/../{PRIVATE}",), DENY),  # '..' 우회
         (("/abs/path",), DENY),
         ((".",), DENY),  # 볼트 전체
         (("",), DENY),
-        (("4. Work",), DENY),  # 닫힌 범위를 열려 함
-        (("4. work",), DENY),  # 대소문자 우회
-        (("4. Work/sub",), DENY),  # 닫힌 범위 안쪽
-        (("2. Study",), ("2. Study/private",)),  # 열린 범위가 닫힌 범위를 품음 → 설정 실수로 거부
+        ((PRIVATE,), DENY),  # 닫힌 범위를 열려 함
+        ((PRIVATE.lower(),), DENY),  # 대소문자 우회
+        ((f"{PRIVATE}/sub",), DENY),  # 닫힌 범위 안쪽
+        ((NOTES,), (f"{NOTES}/private",)),  # 열린 범위가 닫힌 범위를 품음 → 설정 실수로 거부
     ],
 )
 def test_unsafe_scope_refused(
@@ -71,14 +71,14 @@ def test_unsafe_scope_refused(
 
 def test_vault_config_refuses_unsafe_scope(tmp_path: Path) -> None:
     with pytest.raises(ScopeError):
-        VaultConfig(tmp_path, ("2. Study/../4. Work",))
+        VaultConfig(tmp_path, (f"{NOTES}/../{PRIVATE}",))
 
 
 def test_config_file_scope_refused(tmp_path: Path, vault: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study", "4. Work"]\ndeny = ["4. Work"]\n',
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}", "{PRIVATE}"]\ndeny = ["{PRIVATE}"]\n',
         encoding="utf-8",
     )
     with pytest.raises(ScopeError):
@@ -88,12 +88,12 @@ def test_config_file_scope_refused(tmp_path: Path, vault: Path) -> None:
 @pytest.mark.parametrize(
     "rel",
     [
-        "4. Work/plan.md",
-        "4. WORK/plan.md",
-        "1. Life Canvas/diary.md",
-        "2. Study/../4. Work/plan.md",
-        "2. Study/work-link.md",  # 링크를 풀면 닫힌 범위
-        "2. Study/work-dir/plan.md",
+        f"{PRIVATE}/plan.md",
+        f"{PRIVATE.upper()}/plan.md",
+        f"{DIARY}/diary.md",
+        f"{NOTES}/../{PRIVATE}/plan.md",
+        f"{NOTES}/work-link.md",  # 링크를 풀면 닫힌 범위
+        f"{NOTES}/work-dir/plan.md",
         "0. Inbox/i.md",  # 열린 범위 밖
         "/etc/hosts",
     ],
@@ -138,4 +138,4 @@ def test_snapshot_and_cli_output_have_no_denied(
 
 
 def test_leak_helper_detects(vault: Path) -> None:
-    assert find_leaks({"x": "path 4. work/plan.md"}) == ["4. Work"]
+    assert find_leaks({"x": f"path {PRIVATE.lower()}/plan.md"}) == [PRIVATE]

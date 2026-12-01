@@ -9,13 +9,14 @@ import pytest
 from brainware import audit
 from brainware.config import VaultConfig
 from brainware.workflows import notes
+from vault_defaults import NOTES
 
 
-def _setup(tmp_path: Path, write_dir: str = "2. Study/Brainware") -> tuple[Path, VaultConfig]:
+def _setup(tmp_path: Path, write_dir: str = f"{NOTES}/Brainware") -> tuple[Path, VaultConfig]:
     root = tmp_path / "vault"
-    (root / "2. Study" / "Brainware").mkdir(parents=True)
-    (root / "2. Study" / "old.md").write_text("# old\n", encoding="utf-8")
-    return tmp_path / "home", VaultConfig(root, ("2. Study",), (), write_dir=write_dir)
+    (root / NOTES / "Brainware").mkdir(parents=True)
+    (root / NOTES / "old.md").write_text("# old\n", encoding="utf-8")
+    return tmp_path / "home", VaultConfig(root, (NOTES,), (), write_dir=write_dir)
 
 
 def test_propose_touches_only_record(tmp_path: Path) -> None:
@@ -47,7 +48,7 @@ def test_decline_records_and_creates_nothing(tmp_path: Path) -> None:
     d = notes.propose(home, "T", "body\n", (v.path,))
     notes.decline(home, d.id, "mcp", (v.path,))
     assert notes.drafts(home)[d.id].status == notes.DECLINED
-    assert list((v.path / "2. Study" / "Brainware").iterdir()) == []
+    assert list((v.path / NOTES / "Brainware").iterdir()) == []
     with pytest.raises(notes.NoteError, match="이미 정해졌다"):
         notes.approve_and_create(home, v, d.id, "terminal", (v.path,))
 
@@ -57,17 +58,17 @@ def test_approve_creates_and_records(tmp_path: Path) -> None:
     body = "# Checkpointer\n\n상태를 저장한다.\n"
     d = notes.propose(home, "Checkpointer", body, (v.path,))
     done = notes.approve_and_create(home, v, d.id, "terminal", (v.path,))
-    f = v.path / "2. Study" / "Brainware" / "Checkpointer.md"
+    f = v.path / NOTES / "Brainware" / "Checkpointer.md"
     assert f.read_bytes() == body.encode("utf-8")
     assert done.status == notes.CREATED
-    assert done.path == "2. Study/Brainware/Checkpointer.md"
+    assert done.path == f"{NOTES}/Brainware/Checkpointer.md"
     assert done.surface == "terminal" and len(done.sha256) == 64 and done.decided_at
     assert [x.id for x in notes.created(home)] == [d.id]
 
 
 def test_existing_file_refused_and_recorded(tmp_path: Path) -> None:
     home, v = _setup(tmp_path)
-    f = v.path / "2. Study" / "Brainware" / "T.md"
+    f = v.path / NOTES / "Brainware" / "T.md"
     f.write_bytes(b"keep")
     d = notes.propose(home, "T", "new\n", (v.path,))
     with pytest.raises(notes.NoteError, match="같은 이름"):
@@ -99,11 +100,11 @@ def test_audit_counts_made_notes_apart(tmp_path: Path) -> None:
     notes.approve_and_create(home, v, d.id, "terminal", (v.path,))
     made = {x.path: x.sha256 for x in notes.created(home)}
     res = audit.compare(before, audit.take_snapshot(v), made)
-    assert res.made == ["2. Study/Brainware/T.md"] and res.change_count == 0
+    assert res.made == [f"{NOTES}/Brainware/T.md"] and res.change_count == 0
     assert "사람 승인으로 만든 노트 1" in audit.format_result(res, before, audit.take_snapshot(v))
 
-    (v.path / "2. Study" / "Brainware" / "T.md").write_text("tampered", encoding="utf-8")
-    (v.path / "2. Study" / "other.md").write_text("x", encoding="utf-8")
+    (v.path / NOTES / "Brainware" / "T.md").write_text("tampered", encoding="utf-8")
+    (v.path / NOTES / "other.md").write_text("x", encoding="utf-8")
     res2 = audit.compare(before, audit.take_snapshot(v), made)
     assert res2.made == [] and res2.change_count == 2
 
@@ -124,4 +125,4 @@ def test_made_note_is_indexed_as_evidence(tmp_path: Path) -> None:
     index.build(home, v, (v.path,))
     c, _ = find(load_graph(home), "Checkpointer")
     assert c is not None
-    assert any("2. Study/Brainware/Checkpointer.md" in m.ref for m in c.members)
+    assert any(f"{NOTES}/Brainware/Checkpointer.md" in m.ref for m in c.members)

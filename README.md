@@ -6,13 +6,13 @@ MCP(AI 앱 안) · 로컬 화면(브라우저) · 터미널, 세 길로 같은 �
 
 ## 🗺️ 큰 그림
 
-![Brainware 큰 그림: 프로젝트와 second brain 사이에서 이해를 가늠하고 채운다](assets/big-picture.svg)
+![Brainware 큰 그림: 프로젝트와 second brain 사이에서 이해를 가늠하고 채운다](https://raw.githubusercontent.com/Jungjihyuk/Brainware/main/assets/big-picture.svg)
 
 1. **모으기** — 프로젝트에서 쓰는 개념과, 하다가 생긴 궁금증을 모은다.
 2. **가늠하기** — second brain의 노트를 증거로 "이 개념은 이 정도 이해하고 있구나"를 본다. 노트는 읽기만 한다.
 3. **채우기** — 부족한 곳을 짚고 복습 질문과 노트 초안을 만든다. 새 노트는 **사람이 승인할 때만** second brain에 생긴다 (AI가 스스로 만들지 않는다). 그렇게 쌓인 노트가 다음 가늠의 증거가 된다.
 
-그림 원본은 [`assets/big-picture.excalidraw`](assets/big-picture.excalidraw) (excalidraw.com에서 열어 고친다).
+그림 원본은 [`assets/big-picture.excalidraw`](https://github.com/Jungjihyuk/Brainware/blob/main/assets/big-picture.excalidraw) (excalidraw.com에서 열어 고친다).
 아이콘: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT) · [Simple Icons](https://simpleicons.org) (CC0). Obsidian · Notion 로고는 각 회사의 상표다.
 
 > 개발 문서(기획 · 설계 · 결정 기록)는 이 저장소에 올리지 않는다
@@ -42,35 +42,32 @@ Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.**
 
 ## 설치
 
-[uv](https://docs.astral.sh/uv/)가 필요하다.
+[uv](https://docs.astral.sh/uv/)만 있으면 된다. 저장소를 받지 않아도 된다.
 
 ```sh
-git clone <이 저장소> Brainware && cd Brainware
-uv sync
+uvx --from brainware brainware init                                   # 처음 설정 (~/.brainware/config.toml)
+claude mcp add bw -s user -- uvx --from brainware brainware-mcp      # Claude Code에 MCP 서버 등록
 ```
 
-처음 설정을 만든다 (`~/.brainware/config.toml`):
-
-```sh
-uv run brainware init
-```
-
-볼트 경로를 넣으면 볼트 맨 위 폴더가 번호로 나온다. 읽을 폴더 · 닫을 폴더를 번호로 고르고, 승인한 새 노트를 만들 쓰기 폴더를 넣는다 (비우면 노트 만들기는 꺼진다, 폴더는 미리 만들어 둔다). 볼트에는 아무것도 쓰지 않는다. 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다.
+`init`은 볼트 경로를 묻고, 볼트 맨 위 폴더를 번호로 보여 준다. 읽을 폴더 · 닫을 폴더를 번호로 고르고, 승인한 새 노트를 만들 쓰기 폴더를 넣는다 (비우면 노트 만들기는 꺼진다, 폴더는 미리 만들어 둔다). 볼트에는 아무것도 쓰지 않는다. 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다.
 설정이 없거나 읽을 폴더가 없으면 MCP 도구는 이 명령을 하라고 안내한다.
+
+터미널 명령(`index` · `checkpoint` · `tui` …)을 자주 쓰면 한 번 설치해 두고 `brainware …`로 바로 쓴다:
+
+```sh
+uv tool install brainware        # 새 판으로: uv tool upgrade brainware
+brainware index                  # 두 번째부터는 바뀐 파일만 다시 읽는다
+brainware checkpoint             # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
+brainware show "Checkpoint"
+```
+
+설치하지 않고 한 번만 쓰려면 `uvx --from brainware brainware <명령>`. `uvx`는 받은 판을 캐시에 두므로 새 판을 받으려면 `uvx --refresh --from brainware …`.
 
 LanternSpec 프로젝트를 등록하면 오늘 할 것에 🌱 · 🤖가 들어간다 (선택, 설정 파일에 손으로 적는다):
 
 ```toml
 [projects]
-paths = ["/Users/<나>/Documents/GitHub/<내 프로젝트>"]
-```
-
-색인하고 확인한다:
-
-```sh
-uv run brainware index          # 두 번째부터는 바뀐 파일만 다시 읽는다
-uv run brainware checkpoint     # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
-uv run brainware show "Checkpoint"
+paths = ["~/Documents/GitHub/<내 프로젝트>"]
 ```
 
 ### Notion (선택)
@@ -79,7 +76,7 @@ uv run brainware show "Checkpoint"
    ```sh
    security add-generic-password -s brainware-notion -a brainware -w
    ```
-3. `uv run brainware notion`
+3. `brainware notion`
 
 ---
 
@@ -93,9 +90,9 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
 ### 1. Claude Code
-서버 이름은 짧게 **`bw`**. 받아 둔 Brainware 폴더를 가리켜 등록한다 (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
+서버 이름은 짧게 **`bw`** (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
 ```sh
-claude mcp add bw -s user -- uv run --directory /Users/<나>/Documents/GitHub/Brainware brainware-mcp
+claude mcp add bw -s user -- uvx --from brainware brainware-mcp
 ```
 `claude mcp list`에 `bw`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `bw` → 다시 연결.
 
@@ -113,20 +110,19 @@ claude mcp add bw -s user -- uv run --directory /Users/<나>/Documents/GitHub/Br
 `~/.codex/config.toml`에 더한다:
 ```toml
 [mcp_servers.brainware]
-command = "uv"
-args = ["run", "--directory", "/Users/<나>/Documents/GitHub/Brainware", "brainware-mcp"]
+command = "uvx"
+args = ["--from", "brainware", "brainware-mcp"]
 ```
-설정을 고치지 않고 한 번만 쓰려면 `codex -c 'mcp_servers.brainware.command="uv"' -c 'mcp_servers.brainware.args=[…]'`.
 
 ### 3. Claude Desktop
 `~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 더한다 (이름은 `bw`). **채팅**에서 쓴다 — Desktop의 Code 탭은 Claude Code와 같아 글만 나온다.
-Desktop은 셸의 PATH를 모를 수 있어 `uv`를 **절대 경로**로 적는다 (`which uv`):
+Desktop은 셸의 PATH를 모를 수 있어 `uvx`를 **절대 경로**로 적는다 (`which uvx`):
 ```json
 {
   "mcpServers": {
     "bw": {
-      "command": "/opt/homebrew/bin/uv",
-      "args": ["run", "--directory", "/Users/<나>/Documents/GitHub/Brainware", "brainware-mcp"]
+      "command": "/opt/homebrew/bin/uvx",
+      "args": ["--from", "brainware", "brainware-mcp"]
     }
   }
 }
@@ -135,13 +131,13 @@ Desktop은 셸의 PATH를 모를 수 있어 `uv`를 **절대 경로**로 적는�
 
 ### 로컬 화면 (브라우저 · Hide)
 ```sh
-uv run brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연다
+brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연다
 ```
 첫 화면은 상황판, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
 
 ### 터미널 상황판 (`brainware tui`)
 ```sh
-uv run brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux · 새 탭)
+brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux · 새 탭)
 ```
 칸 나뉜 상황판: 따라가고 있나(근거 셋) · 오늘 · 개념 지도 · 고른 개념(정리된 곳 · 지나온 길) · 언제까지(💡 연결 제안). 기록이나 프로젝트 문서가 바뀌면 저절로 다시 그린다. 키: ↑↓ · Enter 고르기 · `v` 그 자리에서 복습(내 판정, AI 채점 대기) · `r` 새로 고침 · `q` 끝.
 
@@ -201,7 +197,14 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 
 ## 개발
 
+저장소를 받아 고칠 때:
+
 ```sh
+git clone https://github.com/Jungjihyuk/Brainware.git && cd Brainware
+uv sync
+uv run brainware init            # 받은 코드로 실행할 때는 uv run을 붙인다
 uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest
 ```
+
+받은 코드로 MCP를 등록하려면 `claude mcp add bw -s user -- uv run --directory <받은 폴더> brainware-mcp`.
 테스트는 실제 볼트 · Notion · 네트워크 없이 돈다 (가짜 볼트 · 가짜 Notion API).

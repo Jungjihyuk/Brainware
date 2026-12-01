@@ -24,9 +24,10 @@ from brainware.interfaces.cli import main
 from brainware.interfaces.load import load_graph
 from brainware.status.gaps import Mark, Signals, find_gaps
 from fake_lantern import make_project
+from vault_defaults import NOTES, PRIVATE
 
-ALLOWED = "2. Study/LangGraph/01-LangGraph 개요 및 아키텍처.md"  # 카드에는 NFC로 적힌다
-DENIED = "4. Work/회사 일.md"
+ALLOWED = f"{NOTES}/LangGraph/01-LangGraph 개요 및 아키텍처.md"  # 카드에는 NFC로 적힌다
+DENIED = f"{PRIVATE}/회사 일.md"
 
 
 def set_note(card: Path, note: str, context: str = "") -> None:
@@ -39,17 +40,17 @@ def set_note(card: Path, note: str, context: str = "") -> None:
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     vault = tmp_path / "vault"
-    (vault / "2. Study" / "LangGraph").mkdir(parents=True)
+    (vault / NOTES / "LangGraph").mkdir(parents=True)
     # macOS 볼트처럼 디스크의 이름은 NFD (실제 시험에서 이 차이로 이어지지 않았다)
     (vault / unicodedata.normalize("NFD", ALLOWED)).write_text(
         "# 01-LangGraph 개요 및 아키텍처\n## 상태 기계\n## 노드와 엣지\n"
         "StateGraph add_node pyright NodeInputT 노드 함수 타입.\n",
         encoding="utf-8",
     )
-    (vault / "2. Study" / "LangGraph" / "다른 노트.md").write_text(
+    (vault / NOTES / "LangGraph" / "다른 노트.md").write_text(
         "# 다른 노트\n아무 말\n", encoding="utf-8"
     )
-    (vault / "4. Work").mkdir()
+    (vault / PRIVATE).mkdir()
     (vault / DENIED).write_text("# 회사 일\n비밀\n", encoding="utf-8")
     proj = make_project(tmp_path / "sample-app")
     cards = proj / "docs" / "📒 부채" / "카드"
@@ -60,7 +61,7 @@ def home(tmp_path: Path) -> Path:
     )
     set_note(cards / "D-005 Prompt Template.md", DENIED)
     h = tmp_path / "home"
-    index.build(h, VaultConfig(vault, ("2. Study",), ("4. Work",)), (vault,))
+    index.build(h, VaultConfig(vault, (NOTES,), (PRIVATE,)), (vault,))
     (h / "config.toml").write_text(f'[projects]\npaths = ["{proj}"]\n', encoding="utf-8")
     return h
 
@@ -101,8 +102,8 @@ def test_note_link_plus_rare_words_is_strong(home: Path) -> None:
 def test_denied_note_is_not_linked_or_shown(home: Path) -> None:
     g = load_graph(home)
     out = render(g, "Prompt Template")
-    assert "4. Work" not in out and "회사 일" not in out
-    assert all("4. Work" not in m.ref for c in g.concepts.values() for m in c.members)
+    assert PRIVATE not in out and "회사 일" not in out
+    assert all(PRIVATE not in m.ref for c in g.concepts.values() for m in c.members)
     views = {v.card.id: v for v in classify(read_project(home.parent / "sample-app"), g, [])}
     assert views["D-005"].note is None
 
@@ -135,4 +136,4 @@ def test_cli_show_and_review_card(home: Path, capsys: pytest.CaptureFixture[str]
     assert "상태 기계" not in out  # 이어 둔 다른 노트의 제목줄을 기준으로 쓰지 않는다
     assert "채점 기준: 무엇인가 / 왜 쓰나 / 어떻게 동작하나" in out
     assert main(["--home", str(home), "checkpoint"]) == 0
-    assert "4. Work" not in capsys.readouterr().out
+    assert PRIVATE not in capsys.readouterr().out

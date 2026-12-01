@@ -32,7 +32,7 @@ from brainware.status import pace
 from fake_lantern import make_project
 from leak import find_leaks
 from test_adapters import PLAIN_NOTES, PLAIN_TODO, plain_adapter
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, TOML
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_board_5e6f7a8b"
 TODAY = date(2026, 11, 25)
@@ -42,9 +42,9 @@ TODAY = date(2026, 11, 25)
 def home(tmp_path: Path) -> Path:
     root = tmp_path / "vault"
     files = {
-        "2. Study/LangGraph/Checkpoint.md": "# Checkpoint\n## SqliteSaver\n",
-        "4. Work/Secret.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
-        "1. Life Canvas/d.md": "SECRET-DIARY-91c2\n",
+        f"{NOTES}/LangGraph/Checkpoint.md": "# Checkpoint\n## SqliteSaver\n",
+        f"{PRIVATE}/Secret.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
+        f"{DIARY}/d.md": "SECRET-DIARY-91c2\n",
     }
     for rel, text in files.items():
         p = root / rel
@@ -327,9 +327,9 @@ def test_near_map_exact_neighbors_limit_and_order() -> None:
 def test_near_map_data_is_redacted(tmp_path: Path) -> None:
     token = "ntn_FAKE_TOKEN_near_9f8e7d6c"
     root = tmp_path / "vault"
-    (root / "2. Study").mkdir(parents=True)
-    (root / "2. Study" / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
-    (root / "2. Study" / f"{token}.md").write_text("[[Checkpoint]]\n", encoding="utf-8")
+    (root / NOTES).mkdir(parents=True)
+    (root / NOTES / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
+    (root / NOTES / f"{token}.md").write_text("[[Checkpoint]]\n", encoding="utf-8")
     proj = make_project(tmp_path / "proj")
     h = tmp_path / "home"
     index.build(h, VaultConfig(root, ALLOW, DENY), (root,))

@@ -18,6 +18,7 @@ from brainware.secret import Secret
 from brainware.sources.notion import NotionClient
 from brainware.sources.obsidian import Note
 from fake_notion import FakeNotion, block, page, rt
+from vault_defaults import NOTES
 
 P1 = "11111111-1111-1111-1111-111111111111"
 P2 = "22222222-2222-2222-2222-222222222222"
@@ -146,11 +147,11 @@ def test_concept_key_exact() -> None:
 def test_obsidian_and_notion_merge(tmp_path: Path) -> None:
     pages, _ = notion_index.build(tmp_path / "home", client(make_fake()), ())
     notes = {
-        "2. Study/LangGraph/Checkpoint.md": Note(
-            path="2. Study/LangGraph/Checkpoint.md", title="Checkpoint", aliases=["체크포인트"]
+        f"{NOTES}/LangGraph/Checkpoint.md": Note(
+            path=f"{NOTES}/LangGraph/Checkpoint.md", title="Checkpoint", aliases=["체크포인트"]
         ),
-        "2. Study/LangGraph/HITL.md": Note(path="2. Study/LangGraph/HITL.md", title="HITL"),
-        "2. Study/LangGraph/Send.md": Note(path="2. Study/LangGraph/Send.md", title="Send"),
+        f"{NOTES}/LangGraph/HITL.md": Note(path=f"{NOTES}/LangGraph/HITL.md", title="HITL"),
+        f"{NOTES}/LangGraph/Send.md": Note(path=f"{NOTES}/LangGraph/Send.md", title="Send"),
     }
     concepts = build_concepts(obs_docs(notes) + notion_docs(pages))
     merged = sorted(sorted(m.title for m in c.members) for c in concepts.values() if c.merged)
@@ -188,8 +189,8 @@ def test_audit_includes_notion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     vault = tmp_path / "vault"
-    (vault / "2. Study").mkdir(parents=True)
-    (vault / "2. Study" / "a.md").write_text("a", encoding="utf-8")
+    (vault / NOTES).mkdir(parents=True)
+    (vault / NOTES / "a.md").write_text("a", encoding="utf-8")
     home = str(tmp_path / "home")
     fake = make_fake()
     monkeypatch.setattr(cli, "_notion_client", lambda: client(fake))

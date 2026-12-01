@@ -19,7 +19,7 @@ from brainware.interfaces.cli import main
 from brainware.interfaces.web.server import BrainwareServer
 from brainware.workflows import review
 from brainware.workflows.review import ReviewError, grade_pending, record_answer, start_question
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, TOML
 
 KEY = "k" * 43
 D0 = date(2026, 11, 25)
@@ -28,7 +28,7 @@ D0 = date(2026, 11, 25)
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     root = tmp_path / "vault"
-    p = root / "2. Study" / "Checkpoint.md"
+    p = root / NOTES / "Checkpoint.md"
     p.parent.mkdir(parents=True)
     p.write_text("# Checkpoint\n## SqliteSaver\n## thread_id\n", encoding="utf-8")
     h = tmp_path / "home"
@@ -228,9 +228,9 @@ def test_screen_responses_have_no_denied_or_token(tmp_path: Path) -> None:
     Secret(token)
     root = tmp_path / "vault"
     for rel, text in {
-        "2. Study/Checkpoint.md": f"# Checkpoint\n## SqliteSaver\n[[Work Note]] {token}\n",
-        "4. Work/Work Note.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
-        "1. Life Canvas/d.md": "SECRET-DIARY-91c2 [[Checkpoint]]\n",
+        f"{NOTES}/Checkpoint.md": f"# Checkpoint\n## SqliteSaver\n[[Work Note]] {token}\n",
+        f"{PRIVATE}/Work Note.md": "SECRET-WORK-7f3a [[Checkpoint]]\n",
+        f"{DIARY}/d.md": "SECRET-DIARY-91c2 [[Checkpoint]]\n",
     }.items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)

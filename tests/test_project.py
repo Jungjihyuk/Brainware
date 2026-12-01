@@ -19,6 +19,7 @@ from brainware.sources.lanternspec import docs_root, is_ai
 from brainware.sources.obsidian import Note
 from brainware.status.gaps import Mark, Review, Signals, find_gaps
 from fake_lantern import make_project
+from vault_defaults import PERSON, PERSON_EN
 
 
 @pytest.fixture
@@ -47,21 +48,21 @@ def test_read_cards_and_tasks(proj_root: Path) -> None:
     ids = [t.id for t in p.tasks]
     assert "W-001-T99" not in ids and len(ids) == 6
     t2 = next(t for t in p.tasks if t.id == "W-001-T02")
-    assert t2.done and t2.workers == ["지혁"] and t2.who == "사람"
+    assert t2.done and t2.workers == [PERSON] and t2.who == "사람"
 
 
 def test_worker_kinds() -> None:
     for w in ("claude-opus-5-5", "gpt-5", "codex", "gemini-3-pro", "o3"):
         assert is_ai(w)
-    for w in ("지혁", "Jihyeok Jeong", "openclaw-user"):
+    for w in (PERSON, PERSON_EN, "openclaw-user"):
         assert not is_ai(w)
 
 
 def test_classify_groups(proj_root: Path) -> None:
     views = {v.card.id: v for v in classify(read_project(proj_root), vault_graph(), [])}
-    assert (views["D-001"].group, views["D-001"].stage) == ("아는 것", "🚀 씀")  # 지혁이 T02
-    assert "W-001-T02(지혁)" in views["D-001"].why
-    # D-002의 작업: T01 · T02는 AI만, T03은 지혁 + claude(함께) → 🚀 아님, AI만 함도 아님
+    assert (views["D-001"].group, views["D-001"].stage) == ("아는 것", "🚀 씀")  # 민수이 T02
+    assert f"W-001-T02({PERSON})" in views["D-001"].why
+    # D-002의 작업: T01 · T02는 AI만, T03은 민수 + claude(함께) → 🚀 아님, AI만 함도 아님
     assert (views["D-002"].group, views["D-002"].stage) == ("모르는 것", "🌱 물음")
     assert not views["D-002"].ai_only
     assert (views["D-003"].group, views["D-003"].stage) == ("자라는 중", "📝 앎")  # 카드 설명
@@ -93,7 +94,7 @@ def test_ai_only_from_workers(tmp_path: Path) -> None:
     root = make_project(tmp_path / "p")
     tf = root / "docs" / "2. 작업" / "W-002 AI 돌아보기" / "할 일.md"
     tf.write_text(
-        tf.read_text(encoding="utf-8").replace("지혁, claude-opus-5-5", "claude-opus-5-5"),
+        tf.read_text(encoding="utf-8").replace(f"{PERSON}, claude-opus-5-5", "claude-opus-5-5"),
         encoding="utf-8",
     )
     views = {v.card.id: v for v in classify(read_project(root), vault_graph(), [])}
@@ -106,7 +107,8 @@ def test_together_is_not_direct(tmp_path: Path) -> None:
     root = make_project(tmp_path / "p")
     tf = root / "docs" / "2. 작업" / "W-002 AI 돌아보기" / "할 일.md"
     tf.write_text(
-        tf.read_text(encoding="utf-8").replace("지혁, claude-opus-5-5", "지혁"), encoding="utf-8"
+        tf.read_text(encoding="utf-8").replace(f"{PERSON}, claude-opus-5-5", PERSON),
+        encoding="utf-8",
     )
     views = {v.card.id: v for v in classify(read_project(root), vault_graph(), [])}
     assert views["D-002"].stage == "🚀 씀"
@@ -116,7 +118,7 @@ def test_signals_feed_gaps(proj_root: Path) -> None:
     root = proj_root
     tf = root / "docs" / "2. 작업" / "W-002 AI 돌아보기" / "할 일.md"
     tf.write_text(
-        tf.read_text(encoding="utf-8").replace("지혁, claude-opus-5-5", "claude-opus-5-5"),
+        tf.read_text(encoding="utf-8").replace(f"{PERSON}, claude-opus-5-5", "claude-opus-5-5"),
         encoding="utf-8",
     )
     asked, uses = project_signals(read_project(root), date(2026, 11, 25))
@@ -139,7 +141,7 @@ def test_render_text(proj_root: Path) -> None:
     out = render(proj, classify(proj, vault_graph(), []))
     assert "아는 것 1" in out and "자라는 중 2" in out and "모르는 것 2" in out
     assert "[x] W-001-T01 상태 스키마 정하기 — AI만 (claude-opus-5-5)" in out
-    assert "[x] W-002-T03 리듀서 — 함께 (지혁, claude-opus-5-5)" in out
+    assert f"[x] W-002-T03 리듀서 — 함께 ({PERSON}, claude-opus-5-5)" in out
     assert "[ ] W-001-T03 재개 흐름 — 기록 없음 (-)" in out
 
 

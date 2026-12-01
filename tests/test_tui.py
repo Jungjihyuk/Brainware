@@ -20,14 +20,14 @@ from brainware.core.model import Section
 from brainware.interfaces.tui import BrainwareTUI, ReviewScreen
 from brainware.workflows import review
 from fake_lantern import make_project
-from vault_defaults import ALLOW, DENY, TOML
+from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     root = tmp_path / "vault"
-    (root / "2. Study" / "LangGraph").mkdir(parents=True)
-    (root / "2. Study" / "LangGraph" / "Checkpoint.md").write_text(
+    (root / NOTES / "LangGraph").mkdir(parents=True)
+    (root / NOTES / "LangGraph" / "Checkpoint.md").write_text(
         "# Checkpoint\n## SqliteSaver\n파일에 저장한다.\n## thread_id\nthread_id별로 남긴다.\n",
         encoding="utf-8",
     )

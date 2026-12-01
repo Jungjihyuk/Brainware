@@ -8,7 +8,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-DENIED_MARKERS = ("4. Work", "1. Life Canvas", "SECRET-WORK-7f3a", "SECRET-DIARY-91c2")
+from vault_defaults import DIARY, PRIVATE
+
+DENIED_MARKERS = (PRIVATE, DIARY, "SECRET-WORK-7f3a", "SECRET-DIARY-91c2")
 
 
 def find_leaks(output: Any) -> list[str]:

@@ -24,6 +24,7 @@ from brainware.sources import lanternspec as ls
 from brainware.status import events as ev
 from brainware.status.events import load as load_events
 from fake_lantern import make_project
+from vault_defaults import NOTES, PRIVATE
 
 T = "노드에 장기 기억 넣기"
 
@@ -215,25 +216,25 @@ def test_card_ask_lines(tmp_path: Path) -> None:
 @pytest.fixture
 def vault_home(tmp_path: Path) -> Path:
     vault = tmp_path / "vault"
-    (vault / "2. Study").mkdir(parents=True)
-    (vault / "4. Work").mkdir(parents=True)
-    (vault / "2. Study" / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
-    (vault / "4. Work" / "비밀.md").write_text("# 비밀\n", encoding="utf-8")
+    (vault / NOTES).mkdir(parents=True)
+    (vault / PRIVATE).mkdir(parents=True)
+    (vault / NOTES / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
+    (vault / PRIVATE / "비밀.md").write_text("# 비밀\n", encoding="utf-8")
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study"]\ndeny = ["4. Work"]\n', encoding="utf-8"
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}"]\ndeny = ["{PRIVATE}"]\n', encoding="utf-8"
     )
     return home
 
 
 def test_note_born_time_only_in_open_scope(vault_home: Path) -> None:
     docs = [
-        Doc("2. Study/Checkpoint.md", "Checkpoint", "노트", "2. Study"),
-        Doc("4. Work/비밀.md", "비밀", "노트", "4. Work"),  # 닫힌 범위: 보지도 않는다
+        Doc(f"{NOTES}/Checkpoint.md", "Checkpoint", "노트", NOTES),
+        Doc(f"{PRIVATE}/비밀.md", "비밀", "노트", PRIVATE),  # 닫힌 범위: 보지도 않는다
     ]
     out = obsidian.born_events(vault_home, docs)
-    assert {e.dst for e in out} == {"2. Study/Checkpoint.md"}
+    assert {e.dst for e in out} == {f"{NOTES}/Checkpoint.md"}
     assert {e.kind for e in out} == {k.DOC_BORN, k.PLACED}
 
 

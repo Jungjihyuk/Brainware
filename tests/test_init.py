@@ -15,14 +15,14 @@ from brainware.config import (
     setup_problem,
 )
 from brainware.sources.readonly import top_folders
+from personal import found
 
 SRC = Path(__file__).parent.parent / "src" / "brainware"
-PERSONAL = ("2. Study", "3. Projects", "4. Work", "1. Life Canvas")
 
 
 def _vault(tmp_path: Path) -> Path:
     v = tmp_path / "vault"
-    for d in ("Notes", "Projects", "Private", ".obsidian", ".trash"):
+    for d in ("Notes", "Topics", "Private", ".obsidian", ".trash"):
         (v / d).mkdir(parents=True)
     (v / "Notes" / "a.md").write_text("# A\n", encoding="utf-8")
     (v / "loose.md").write_text("# 맨 위 파일\n", encoding="utf-8")
@@ -62,14 +62,14 @@ def test_render_round_trips_through_load(tmp_path: Path) -> None:
 
 def test_top_folders_lists_names_only(tmp_path: Path) -> None:
     """최상위 폴더 이름만, 숨김 · 링크 · 파일은 빠진다."""
-    assert top_folders(_vault(tmp_path)) == ["Notes", "Private", "Projects"]
+    assert top_folders(_vault(tmp_path)) == ["Notes", "Private", "Topics"]
 
 
 def test_no_personal_folder_defaults() -> None:
-    """코드에 지혁 님 볼트의 폴더 이름이 기본값 · 예시로 남아 있지 않다."""
+    """코드에 개인 볼트의 폴더 이름이 기본값 · 예시로 남아 있지 않다."""
     assert DEFAULT_ALLOW == () and DEFAULT_DENY == ()
     text = "\n".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*.py"))
-    assert not [name for name in PERSONAL if name in text]
+    assert found(text) == 0
 
 
 def _script(*answers: str) -> tuple[list[str], object]:
@@ -103,10 +103,10 @@ def test_init_builds_config_from_answers(tmp_path: Path) -> None:
     assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
     text = "\n".join(out)
     assert text.count("폴더가 아니다") == 2
-    assert "  1. Notes\n  2. Private\n  3. Projects" in text and ".obsidian" not in text
+    assert "  1. Notes\n  2. Private\n  3. Topics" in text and ".obsidian" not in text
     assert "읽을 폴더를 하나 이상" in text  # 9는 목록에 없다
     got = load_config(home)
-    assert got.vault == VaultConfig(v.resolve(), ("Notes", "Projects"), ())
+    assert got.vault == VaultConfig(v.resolve(), ("Notes", "Topics"), ())
     assert "write_dir" not in (home / "config.toml").read_text(encoding="utf-8")
     assert "brainware index" in text
     assert _files(v) == before
@@ -154,9 +154,7 @@ def test_init_overwrite_keeps_projects_and_checks_scope(tmp_path: Path) -> None:
     text = "\n".join(out)
     assert "겹친다" in text and "닫힌 범위" in text and "아직 없다" in text
     got = load_config(home)
-    assert got.vault == VaultConfig(
-        v.resolve(), ("Notes", "Projects"), ("Private",), "Notes/새 노트"
-    )
+    assert got.vault == VaultConfig(v.resolve(), ("Notes", "Topics"), ("Private",), "Notes/새 노트")
     assert 'paths = ["/p"]' in (home / "config.toml").read_text(encoding="utf-8")
     assert not (v / "Notes" / "새 노트").exists()  # 볼트에 만들지 않는다
 
@@ -247,5 +245,5 @@ def test_readme_install_starts_with_init() -> None:
     readme = (SRC.parent.parent / "README.md").read_text(encoding="utf-8")
     install = readme.split("## 설치", 1)[1].split("\n## ", 1)[0]
     assert install.index("brainware init") < install.index("brainware index")
-    assert not [name for name in PERSONAL if name in install]
+    assert found(install) == 0
     assert "| 닫힌 폴더 | 설정에서 닫은 폴더" in readme

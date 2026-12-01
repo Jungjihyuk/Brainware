@@ -23,7 +23,7 @@ from brainware.config import VaultConfig
 from brainware.interfaces.cli import main
 from brainware.secret import Secret
 from brainware.sources import notion_http
-from vault_defaults import ALLOW, DENY
+from vault_defaults import ALLOW, DENY, NOTES, PRIVATE, PROJECTS
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "brainware"
 WRITE_MODES = set("wax+")
@@ -81,7 +81,7 @@ def spy(monkeypatch: pytest.MonkeyPatch) -> Iterator[WriteSpy]:
 
 
 def make_vault(root: Path) -> VaultConfig:
-    for rel in ("2. Study/a.md", "3. Projects/b.md", "4. Work/c.md"):
+    for rel in (f"{NOTES}/a.md", f"{PROJECTS}/b.md", f"{PRIVATE}/c.md"):
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("x\n", encoding="utf-8")

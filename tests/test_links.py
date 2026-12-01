@@ -23,6 +23,7 @@ from brainware.interfaces.load import load_graph, load_projects
 from brainware.status import pace
 from brainware.workflows import links
 from fake_lantern import make_project
+from vault_defaults import NOTES
 
 DRAFT = "# Structured Output\n\n모델이 정해진 형식(JSON 스키마)으로 답하게 하는 방법.\n"
 GIT_ENV = {
@@ -43,8 +44,8 @@ def _git(root: Path, *args: str) -> None:
 def world(tmp_path: Path) -> tuple[Path, Path, Path]:
     """볼트 · 시험 프로젝트(git, 노트 초안) · 기록 폴더. 초안은 아직 프로젝트에만 있다."""
     vault = tmp_path / "vault"
-    (vault / "2. Study" / "AI").mkdir(parents=True)
-    (vault / "2. Study" / "AI" / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
+    (vault / NOTES / "AI").mkdir(parents=True)
+    (vault / NOTES / "AI" / "Checkpoint.md").write_text("# Checkpoint\n", encoding="utf-8")
     proj = make_project(tmp_path / "proj")
     drafts = proj / "docs" / "📒 부채" / "노트 초안"
     drafts.mkdir(parents=True)
@@ -55,7 +56,7 @@ def world(tmp_path: Path) -> tuple[Path, Path, Path]:
     home = tmp_path / "home"
     home.mkdir()
     (home / "config.toml").write_text(
-        f'[vault]\npath = "{vault}"\nallow = ["2. Study"]\n\n[projects]\npaths = ["{proj}"]\n',
+        f'[vault]\npath = "{vault}"\nallow = ["{NOTES}"]\n\n[projects]\npaths = ["{proj}"]\n',
         encoding="utf-8",
     )
     return vault, proj, home
@@ -70,7 +71,7 @@ def _index(home: Path) -> None:
 def _move_renamed(vault: Path, proj: Path) -> Path:
     """사람이 초안을 **다른 이름으로** 볼트에 옮긴다 (내용은 그대로)."""
     src = proj / "docs" / "📒 부채" / "노트 초안" / "Structured Output.md"
-    dst = vault / "2. Study" / "AI" / "구조화된 출력 정리.md"
+    dst = vault / NOTES / "AI" / "구조화된 출력 정리.md"
     dst.write_bytes(src.read_bytes())
     src.unlink()
     _git(proj, "commit", "-q", "-am", "docs: 초안을 볼트로 옮김")
@@ -86,7 +87,7 @@ def test_renamed_move_is_noticed_and_one_approval_links(
 
     _move_renamed(vault, proj)
     _index(home)
-    before = audit.take_snapshot(VaultConfig(vault, ("2. Study",), ()))
+    before = audit.take_snapshot(VaultConfig(vault, (NOTES,), ()))
     cards_before = {p: p.read_bytes() for p in (proj / "docs").rglob("*.md")}
 
     g = load_graph(home)
@@ -118,7 +119,7 @@ def test_renamed_move_is_noticed_and_one_approval_links(
     assert "👍 승인" in board.concept_text(home, "Structured Output")  # 지나온 길
 
     # 원천은 그대로: 볼트 지문 변경 0, 카드 · 문서 바이트 그대로, 기록은 기록 폴더에만
-    after = audit.take_snapshot(VaultConfig(vault, ("2. Study",), ()))
+    after = audit.take_snapshot(VaultConfig(vault, (NOTES,), ()))
     assert audit.compare(before, after).change_count == 0
     assert {p: p.read_bytes() for p in (proj / "docs").rglob("*.md")} == cards_before
     assert (home / "links.jsonl").is_file()
@@ -139,7 +140,7 @@ def test_reject_is_not_asked_again(world: tuple[Path, Path, Path]) -> None:
 def test_same_title_is_already_one_point(world: tuple[Path, Path, Path]) -> None:
     """같은 제목의 노트는 이미 한 점이라(이름 합치기) 제안할 것이 없다 — 내용이 달라도."""
     vault, _, home = world
-    (vault / "2. Study" / "AI" / "Structured Output.md").write_text(
+    (vault / NOTES / "AI" / "Structured Output.md").write_text(
         DRAFT + "\n내가 덧붙인 줄\n", encoding="utf-8"
     )
     _index(home)
@@ -216,7 +217,7 @@ def test_nfd_file_name_is_matched(world: tuple[Path, Path, Path]) -> None:
     vault, proj, home = world
     src = proj / "docs" / "📒 부채" / "노트 초안" / "Structured Output.md"
     name = unicodedata.normalize("NFD", "구조화된 출력.md")
-    (vault / "2. Study" / "AI" / name).write_bytes(src.read_bytes())
+    (vault / NOTES / "AI" / name).write_bytes(src.read_bytes())
     _index(home)
     s = board.suggestions(home, load_graph(home))[0]
     assert unicodedata.normalize("NFC", s.doc_title) == "구조화된 출력"
@@ -252,7 +253,7 @@ def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None
     board.decide(home, s.id, True, who="mcp")
     board.undo(home, s.id)
     board.decide(home, s.id, False)
-    doc = "2. Study/AI/구조화된 출력 정리.md"
+    doc = f"{NOTES}/AI/구조화된 출력 정리.md"
     refs = [s.debt_ref, doc]
     assert _thumbs(home) == [
         ("노트 「구조화된 출력 정리」 연결 승인", s.why, "mcp", doc, refs),
