@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,10 @@ import pytest
 
 from brainware import index
 from brainware.config import load_config
+from brainware.core.model import Debt, Review
+from brainware.interfaces import contract
 from brainware.interfaces.cli import main
+from brainware.interfaces.load import load_graph
 from vault_defaults import NOTES, PRIVATE
 
 VAULT = {
@@ -73,4 +77,46 @@ def test_find_never_shows_closed_folders(home: Path, capsys: pytest.CaptureFixtu
 
 def test_find_text_for_people(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--home", str(home), "find", "MoE"]) == 0
+    assert "MoE" in capsys.readouterr().out
+
+
+def _rv(on: str, result: str, hint: bool = False) -> Review:
+    d = date.fromisoformat(on)
+    return Review("MoE", d, result == "correct", hint, d + timedelta(days=7), result == "partial")
+
+
+def _ev(home: Path, reviews: list[Review], made: list[tuple[str, date, str]] | None = None,
+        cards: list[Debt] | None = None) -> dict[str, Any]:  # fmt: skip
+    cfg = load_config(home)
+    return contract.evidence(cfg, load_graph(home), "MoE", reviews=reviews, made=made or [],
+                             cards=cards or [])  # fmt: skip
+
+
+def test_evidence_shape_and_seven_days(home: Path) -> None:
+    reviews = [_rv("2026-12-01", "wrong"), _rv("2026-12-02", "correct", hint=True),
+               _rv("2026-12-09", "correct")]  # fmt: skip
+    made = [("MoE", date(2026, 12, 3), "https://example.invalid/moe")]
+    data = _ev(home, reviews, made)
+    assert data["schema"] == "brainware.evidence/1" and data["found"] is True
+    assert data["note"]["ref"] == f"{NOTES}/MoE.md"
+    assert [r["result"] for r in data["reviews"]] == ["wrong", "hint", "correct"]
+    assert data["remembered"] == {"passed": True, "on": "2026-12-09"}
+    assert data["made"] == [{"on": "2026-12-03", "link": "https://example.invalid/moe"}]
+
+
+def test_first_day_pass_is_not_remembered_and_forgetting_reopens(home: Path) -> None:
+    assert _ev(home, [_rv("2026-12-01", "correct")])["remembered"]["passed"] is False
+    card = Debt(ref="p:D-1", id="D-1", name="MoE", project="p", source="도구",
+                created=date(2026, 11, 30))  # fmt: skip
+    assert _ev(home, [_rv("2026-12-01", "correct")], cards=[card])["remembered"]["passed"] is True
+    late = [_rv("2026-12-01", "correct"), _rv("2026-12-08", "wrong")]
+    assert _ev(home, late, cards=[card])["remembered"] == {"passed": False, "on": None}
+
+
+def test_evidence_nothing_is_empty_and_ok(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data = _json(home, capsys, "evidence", "없는 말")
+    assert data == {"schema": "brainware.evidence/1", "concept": "없는 말", "found": False,
+                    "note": None, "reviews": [], "remembered": {"passed": False, "on": None},
+                    "made": []}  # fmt: skip
+    assert main(["--home", str(home), "evidence", "MoE"]) == 0
     assert "MoE" in capsys.readouterr().out

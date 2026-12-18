@@ -493,6 +493,38 @@ def _cmd_find(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_evidence(args: argparse.Namespace) -> int:
+    """개념 하나의 이해 증거: 노트 · 복습 · 7일 통과 · 만듦 (--json: 다른 도구용)."""
+    from brainware.interfaces import contract
+    from brainware.interfaces.load import load_graph, load_projects
+    from brainware.workflows import make
+    from brainware.workflows.review import signals_reviews
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    cards = [d for p in load_projects(cfg.home) for d in [*p.debts, *p.topics]]
+    data = contract.evidence(
+        cfg, load_graph(cfg.home), " ".join(args.concept), args.alias,
+        reviews=signals_reviews(cfg.home),
+        made=[(m.concept, m.on, m.link) for m in make.made(cfg.home)],
+        cards=cards,
+    )  # fmt: skip
+    if args.json:
+        _print_json(data)
+        return 0
+    if not data["found"]:
+        print(f"「{data['concept']}」 기록이 없다")
+        return 0
+    n = data["note"]
+    print(redact(f"📄 노트: {n['title']} ({n['state']} · {n['basis']})" if n else "📄 노트: 없음"))
+    rs = ", ".join(f"{r['on']} {r['result']}" for r in data["reviews"]) or "없음"
+    print(f"🧩 복습: {rs}")
+    rem = data["remembered"]
+    print(f"🔁 기억함: {rem['on']}부터" if rem["passed"] else "🔁 기억함: 아직")
+    for m in data["made"]:
+        print(redact(f"🛠 만듦: {m['on']} · {m['link']}"))
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.interfaces.web.server import BrainwareServer
 
@@ -599,6 +631,13 @@ def main(argv: list[str] | None = None) -> int:
     p_find.add_argument("--alias", action="append", help="다른 이름 (여러 번)")
     p_find.add_argument("--json", action="store_true", help="JSON으로 (schema 값이 붙는다)")
     p_find.set_defaults(func=_cmd_find)
+    p_evidence = sub.add_parser(
+        "evidence", help="개념의 이해 증거: 노트 · 복습 · 7일 통과 · 만듦 (--json: 다른 도구용)"
+    )
+    p_evidence.add_argument("concept", nargs="+", help="개념 이름")
+    p_evidence.add_argument("--alias", action="append", help="다른 이름 (여러 번)")
+    p_evidence.add_argument("--json", action="store_true", help="JSON으로 (schema 값이 붙는다)")
+    p_evidence.set_defaults(func=_cmd_evidence)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
