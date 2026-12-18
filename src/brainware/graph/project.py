@@ -23,6 +23,15 @@ from brainware.graph.edges import Graph
 
 GROUPS = ("아는 것", "자라는 중", "모르는 것")
 
+# 카드 상태: 카드 주인(프로젝트 쪽)이 정한다. Brainware는 읽기만 하고 단계는 자기 증거로 정한다
+CARD_OPEN, CARD_PRACTICING, CARD_RESOLVED = "open", "practicing", "resolved"
+CARD_KO = {CARD_OPEN: "카드 열림", CARD_PRACTICING: "카드 연습 중", CARD_RESOLVED: "카드 ✅ 해결"}
+
+
+def card_state(card: Debt) -> str:
+    """카드 상태 셋: 열림 · 연습 중 · 해결 (그 밖의 값은 열림)."""
+    return card.status if card.status in (CARD_PRACTICING, CARD_RESOLVED) else CARD_OPEN
+
 
 @dataclass
 class ConceptView:
@@ -33,6 +42,11 @@ class ConceptView:
     tasks: list[Task] = field(default_factory=list[Task])
     ai_only: bool = False
     note: str | None = None
+    remembered: date | None = None  # 🔁 기억함에 닿은 날 (복습 증거)
+
+    @property
+    def card_state(self) -> str:
+        return card_state(self.card)
 
 
 def _names(card: Debt) -> set[str]:
@@ -102,12 +116,13 @@ def classify(
                 note = graph.concepts[key].names[0]
                 break
         rev = next((last[k] for k in keys if k in last), None)
+        remembered = remembered_on(card, reviews) if rev else None
         if human:
             stage, group = "🚀 씀", "아는 것"
             why = "사람이 직접 한 할 일: " + ", ".join(
                 f"{t.id}({', '.join(t.workers)})" for t in human
             )
-        elif rev and remembered_on(card, reviews) is not None:
+        elif rev and remembered is not None:
             stage, group = "🔁 기억함", "아는 것"
             why = f"{rev.on.isoformat()} 복습을 힌트 없이 맞혔다"
         elif (on := next((made[k] for k in keys if k in made), None)) is not None:
@@ -126,7 +141,7 @@ def classify(
             why = f"부채 카드 {card.id}에서 {card.ask_count}번 물었고 노트 · 설명이 없다"
         if card.status == "practicing" and stage not in ("🛠 만듦", "🚀 씀", "🔁 기억함"):
             why += " · 카드는 연습 중 (만든 기록은 아직 없음)"
-        out.append(ConceptView(card, stage, group, why, tasks, ai_only, note))
+        out.append(ConceptView(card, stage, group, why, tasks, ai_only, note, remembered))
     return out
 
 

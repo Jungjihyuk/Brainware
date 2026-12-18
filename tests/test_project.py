@@ -13,7 +13,14 @@ from brainware.adapters import read_project, registered_projects
 from brainware.adapters.obsidian import docs as obs_docs
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import Graph, build_graph
-from brainware.graph.project import classify, project_signals, render
+from brainware.graph.project import (
+    CARD_OPEN,
+    CARD_PRACTICING,
+    CARD_RESOLVED,
+    classify,
+    project_signals,
+    render,
+)
 from brainware.interfaces.cli import main
 from brainware.sources.lanternspec import docs_root, is_ai
 from brainware.sources.obsidian import Note
@@ -88,6 +95,19 @@ def test_remembered_from_review(proj_root: Path) -> None:
     reviews = [Review("Structured Output", date(2026, 11, 24), correct=True)]
     views = {v.card.id: v for v in classify(read_project(proj_root), vault_graph(), reviews)}
     assert (views["D-002"].group, views["D-002"].stage) == ("아는 것", "🔁 기억함")
+
+
+def test_card_state_is_read_and_stage_comes_from_evidence(proj_root: Path) -> None:
+    """카드 상태는 카드에 적힌 대로 읽고, 단계는 복습 증거로만 정한다 (해결 카드도 🌱일 수 있다)."""
+    proj = read_project(proj_root)
+    proj.debts[0].status, proj.debts[1].status = "resolved", "practicing"
+    reviews = [Review("Structured Output", date(2026, 11, 24), correct=True)]
+    views = {v.card.id: v for v in classify(proj, vault_graph(), reviews)}
+    first, second = proj.debts[0].id, proj.debts[1].id
+    assert views[first].card_state == CARD_RESOLVED and views[first].stage != "🔁 기억함"
+    assert views[second].card_state == CARD_PRACTICING
+    assert {v.card_state for v in views.values()} >= {CARD_OPEN}
+    assert views["D-002"].remembered == date(2026, 11, 24)
 
 
 def test_ai_only_from_workers(tmp_path: Path) -> None:
