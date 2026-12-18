@@ -32,6 +32,7 @@ from brainware.graph.project import (
 from brainware.status import topics as tp
 from brainware.status.gaps import TODAY_MAX, Gap, Mark, Review, today_list
 from brainware.status.pace_rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
+from brainware.status.study import is_study
 from brainware.workflows.links import Suggestion
 
 KNOWN = ("🚀 씀", "🔁 기억함")
@@ -209,7 +210,10 @@ def deadlines(
         cands: list[tuple[date, str]] = []
         start = born_on(d)
         if start is not None and remembered_on(d, reviews) is None:
-            cands.append((start + timedelta(days=CHECK_DAYS), f"생긴 지 {CHECK_DAYS}일 안에 확인"))
+            born = "남긴" if is_study(project) else "생긴"
+            cands.append(
+                (start + timedelta(days=CHECK_DAYS), f"{born} 지 {CHECK_DAYS}일 안에 확인")
+            )
         before = ""
         for u in sorted(by_debt.get(d.ref, []), key=lambda u: (u.guess, u.task.id)):
             t = u.task
@@ -446,8 +450,14 @@ def board(
     )
 
 
+def study_line(s: Study) -> str:
+    """내 공부 맨 위 한 줄: 모름 수 · 최근 남긴 것."""
+    return f"모름 {s.count}개 · 최근 남긴 것 「{s.last}」 ({s.last_on.strftime('%m-%d')})"
+
+
 def _study(project: Project) -> Study | None:
-    last = max(project.debts, key=lambda d: d.created or date.min, default=None)
+    # 모름은 남긴 순서대로 있다: 같은 날이면 나중에 남긴 것
+    last = max(reversed(project.debts), key=lambda d: d.created or date.min, default=None)
     if last is None or last.created is None:
         return None
     return Study(len(project.debts), last.name, last.created)
@@ -457,9 +467,14 @@ def _evidence_lines(b: Board) -> list[str]:
     e = b.evidence
     debts = sum(e.debts.values())
     kinds = " · ".join(f"{k} {n}" for k, n in e.debts.items())
+    left = (
+        f"  내가 남긴 모름  {debts}개"
+        if b.study
+        else (f"  내가 남긴 부채  {debts}개" + (f" ({kinds})" if kinds else ""))
+    )
     out = [
         f"  내 노트에 없는 개념  {e.no} / {e.total}개 (있음 {e.ok} · 일부 {e.part} · 없음 {e.no})",
-        f"  내가 남긴 부채  {debts}개" + (f" ({kinds})" if kinds else ""),
+        left,
         f"  복습에서 맞힌 개념  {e.correct} / {e.reviewed}개"
         + (f" (일부 {e.partial} · 틀림 {e.wrong})" if e.reviewed else ""),
     ]
@@ -520,7 +535,9 @@ def render(b: Board) -> str:
     p = b.pace
     tag = f" [{b.work_tag}]" if b.work_tag else ""
     lines = [
-        f"🏗 지금: {b.project} · 「{b.work}」{tag} (할 일 {b.work_done}/{b.work_total})",
+        f"🏗 지금: {b.project} · {study_line(b.study)}"
+        if b.study
+        else f"🏗 지금: {b.project} · 「{b.work}」{tag} (할 일 {b.work_done}/{b.work_total})",
         "",
         f"따라가나  {p.walk.icon} {p.walk.label}",
         f"  {p.reason}",
@@ -535,7 +552,8 @@ def render(b: Board) -> str:
             f"  {n}. {it.icon} {it.title or it.concept}{alt}{t} — {it.reason} → {it.action}"
         )
     if b.topics:
-        lines += ["", f"개념 지도: 필요한 개념 {len(b.topics)}개와 정리된 곳 (제목으로 맞춘 추정)"]
+        what = "모름으로 남긴" if b.study else "필요한"
+        lines += ["", f"개념 지도: {what} 개념 {len(b.topics)}개와 정리된 곳 (제목으로 맞춘 추정)"]
         group = ""
         for v in b.topics:
             if v.group != group:
@@ -586,6 +604,9 @@ def to_dict(b: Board) -> dict[str, object]:
         "today": iso(b.today_date),
         "project": b.project,
         "work": {"title": b.work, "tag": b.work_tag, "done": b.work_done, "total": b.work_total},
+        "study": {"count": s.count, "last": s.last, "on": iso(s.last_on)}
+        if (s := b.study)
+        else None,
         "pace": {
             "walk": p.walk.name.lower(),
             "icon": p.walk.icon,

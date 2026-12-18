@@ -177,3 +177,56 @@ def test_no_project_and_no_unknowns_is_the_gaps_summary(home: Path) -> None:
     b, gaps = board.load(home, TODAY)
     assert b is None and gaps
     assert "프로젝트 기록 없이" in board.text(b, gaps)
+
+
+def test_my_study_speaks_of_unknowns_not_project_work(home: Path) -> None:
+    """글 · 그림 데이터 · 터미널이 프로젝트 말 대신 모름 말을 쓴다."""
+    from brainware.interfaces import board
+    from brainware.status import pace
+
+    _leave(home, (6, "양자화"), (10, "MoE"), (11, "KV 캐시"), (11, "로라"))
+    b, gaps = board.load(home, TODAY)
+    assert b is not None
+    out = board.text(b, gaps)
+    assert "🏗 지금: 내 공부 · 모름 4개 · 최근 남긴 것 「로라」 (12-11)" in out
+    assert "내가 남긴 모름  4개" in out and "내가 남긴 부채" not in out
+    assert "개념 지도: 모름으로 남긴 개념 4개" in out and "필요한 개념" not in out
+    assert "남긴 지 7일 안에 확인" in out and "생긴 지" not in out
+    assert "할 일 0/0" not in out
+    reasons = " ".join(i.reason for i in b.today)
+    assert "모름으로 남겼지만 노트가 없다" in reasons and "내 공부에서" not in out
+    d = pace.to_dict(b)
+    assert d["study"] == {"count": 4, "last": "로라", "on": "2026-12-11"}
+
+
+def test_project_board_keeps_its_words(home: Path) -> None:
+    """study 없이 그리면(프로젝트 상황판) study가 비고 말이 그대로다."""
+    from brainware.interfaces.load import load_graph
+    from brainware.status import pace
+
+    p = study.project([ev(10, UNKNOWN, "MoE")])
+    assert p is not None
+    b = pace.board(p, load_graph(home), [], [], TODAY)
+    assert b.study is None and pace.to_dict(b)["study"] is None
+    assert "내가 남긴 부채" in pace.render(b) and "필요한 개념" in pace.render(b)
+
+
+def test_terminal_board_header_for_my_study(home: Path) -> None:
+    import asyncio
+
+    from textual.widgets import Static
+
+    from brainware.interfaces.tui import BrainwareTUI
+
+    _leave(home, (10, "MoE"))
+
+    async def go() -> tuple[str, str]:
+        app = BrainwareTUI(home)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            walk = str(app.query_one("#walk", Static).render())
+            return app.sub_title, walk
+
+    sub, walk = asyncio.run(go())
+    assert sub.startswith("내 공부 · 모름 1개 · 최근 남긴 것 「MoE」")
+    assert "내가 남긴 모름" in walk and "내가 남긴 부채" not in walk
