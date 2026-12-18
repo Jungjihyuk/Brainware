@@ -427,6 +427,7 @@ def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> 
             await c.call_tool("checkpoint", {}),
             await c.call_tool("review", {"concept": "MoE"}),
             await c.call_tool("brain_map", {"name": "MoE"}),
+            await c.call_tool("document", {"title": "MoE 정리", "body": "# MoE\n전문가 여럿\n"}),
         ]
 
     run(home, body)
