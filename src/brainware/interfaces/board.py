@@ -373,8 +373,8 @@ def write(home: Path, bs: Sequence[Board], knowledge_roots: tuple[Path, ...] = (
     return store.save_record(home, BOARD_REL, html(bs), knowledge_roots)
 
 
-def text(b: Board | None, gaps: list[object]) -> str:
-    """글 상황판 + 부족한 곳 수 한 줄."""
+def text(b: Board | None, gaps: list[object], others: Sequence[str] = ()) -> str:
+    """글 상황판 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
     from brainware.status.gaps import Gap, Mark
 
     gs = [g for g in gaps if isinstance(g, Gap)]
@@ -386,4 +386,5 @@ def text(b: Board | None, gaps: list[object]) -> str:
             summary(gs, today_list(gs)) + "\n(프로젝트 기록 없이 노트 · 복습 기록으로 본다. "
             "따라가나 · 마감은 프로젝트 기록이 있을 때 나온다)"
         )
-    return render(b) + f"\n\n부족한 곳: {counts}"
+    more = f"\n\n다른 프로젝트: {' · '.join(others)} (그림 상황판에서 넘겨 본다)" if others else ""
+    return render(b) + more + f"\n\n부족한 곳: {counts}"

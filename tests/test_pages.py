@@ -123,7 +123,10 @@ def test_mcp_checkpoint_carries_every_page(two: Path) -> None:
         async with Client(build_server(two)) as c:
             return await body(c)
 
-    meta: dict[str, Any] = dict(asyncio.run(go()).meta or {})
+    res = asyncio.run(go())
+    text = "\n".join(getattr(x, "text", "") for x in res.content)
+    assert "다른 프로젝트: proj (그림 상황판에서 넘겨 본다)" in text  # MCP 글 응답도 한 줄
+    meta: dict[str, Any] = dict(res.meta or {})
     assert [x["project"] for x in meta["brainware/pages"]] == ["other", "proj"]
     assert meta["brainware/board"]["project"] == "other"  # 옛 화면은 1페이지를 그린다
 
@@ -134,3 +137,23 @@ def test_template_pages_inside_the_screen() -> None:
     assert "brainware/pages" in html  # MCP 화면은 페이지 목록을 받는다
     assert "PAGES.length < 2) return null" in html  # 한 장이면 단추가 없다
     assert "tools/call" not in html.split("function pager", 1)[1].split("function render", 1)[0]
+
+
+def test_text_board_names_the_other_projects(two: Path, tmp_path: Path) -> None:
+    from brainware.interfaces.cli import main
+
+    out = _cli(main, two)
+    assert out.startswith("🏗 지금: other ·")  # 글은 1페이지만
+    assert "다른 프로젝트: proj (그림 상황판에서 넘겨 본다)" in out
+    one = _home(tmp_path / "one", [make_project(tmp_path / "one" / "proj")])
+    assert "다른 프로젝트" not in _cli(main, one)
+
+
+def _cli(main: Any, home: Path) -> str:
+    import contextlib
+    import io
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        main(["--home", str(home), "checkpoint", "--on", TODAY.isoformat()])
+    return buf.getvalue()

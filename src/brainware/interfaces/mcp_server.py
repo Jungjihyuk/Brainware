@@ -512,7 +512,11 @@ def build_server(home: Path | None = None) -> MCPServer:
                 + " — checkpoint(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
             )  # fmt: skip
         path = board.write(cfg.home, bs, cfg.knowledge_roots)
-        text = redact(note + board.text(b, gaps) + f"\n\n🖼 그림 상황판 파일: {path}")
+        text = redact(
+            note
+            + board.text(b, gaps, [x.project for x in bs[1:]])
+            + f"\n\n🖼 그림 상황판 파일: {path}"
+        )
         data: dict[str, Any] = board.payload(bs)
         content = [TextContent(type="text", text=text)]
         # 화면 데이터는 _meta로 화면에만 (모델은 글을 읽는다). MCP Apps를 협상한 앱에는
