@@ -43,7 +43,12 @@ packages = ["src/brainware"]
 only-include = ["src", "tests", "README.md", "LICENSE"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1.380"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "pyright>=1.1.380",
+    "pillow>=11",
+]
 
 [tool.ruff]
 line-length = 100

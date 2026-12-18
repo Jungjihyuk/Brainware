@@ -12,6 +12,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 - **`evidence --json`에 `unknown` 칸** — Brainware에 남긴 모름이면 `{"since": 남긴 날}`, 아니면 `null`. 모름만 있어도 `found`는 true. 칸을 더한 것이라 `brainware.evidence/1` 그대로
 - **`brainware unknown <개념>`** — 모르는 개념을 Brainware 기록(`~/.brainware`)에 남긴다. MCP는 지금의 `checkpoint(known=개념, yes=false)`를 쓰고, AI는 사용자가 남겨 달라고 할 때만 부른다
+- **Claude Desktop 묶음(.mcpb)** — `make mcpb`가 `dist/brainware-<버전>.mcpb`를 만든다. Desktop 설정 → 확장 프로그램에 설치하면 플러그인 화면에 이름 "Brainware" · 설명 · 아이콘이 보인다 (전에는 설정 파일 이름 `bw`와 기본 아이콘만). 설명은 영어, 제작자는 서명 전이라 "알 수 없는 개발자"로 보인다. 설정 파일로 더한 `bw`가 있으면 지운다
 
 ### 바뀜
 
