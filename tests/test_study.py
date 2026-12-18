@@ -5,8 +5,11 @@ from __future__ import annotations
 from datetime import date, datetime
 from pathlib import Path
 
+import pytest
+
 from brainware.core.model import KNOWN, UNKNOWN, Event
 from brainware.status import study
+from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 
 def ev(day: int, kind: str, what: str, who: str = "cli") -> Event:
@@ -69,3 +72,108 @@ def test_timeline_shows_unknown_as_moreum() -> None:
     assert kind_label(UNKNOWN) == "🌱 모름" and kind_label(KNOWN) == "🙆 이미 앎"
     out = events.render([ev(10, UNKNOWN, "MoE")])
     assert "🌱 모름  MoE  (cli)" in out and "다시 배움" not in out
+
+
+# --- 프로젝트가 없을 때의 "내 공부" 상황판 --------------------------------------------
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    """프로젝트 없음 · 볼트에 양자화 노트, MoE가 소제목에만, 빈 개념 · 외딴 문서도 있다."""
+    from brainware import index
+    from brainware.config import VaultConfig
+
+    root = tmp_path / "vault"
+    files = {
+        f"{NOTES}/양자화.md": "# 양자화\n## INT8\n",
+        f"{NOTES}/Gemma.md": "# Gemma\n## MoE 구조\n[[양자화]]\n",
+        f"{NOTES}/외딴.md": "# 외딴\n혼자 있는 문서\n",
+        f"{NOTES}/가.md": "# 가\n[[없는 개념]]\n",
+        f"{NOTES}/나.md": "# 나\n[[없는 개념]]\n",
+    }
+    for rel, body in files.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
+    h = tmp_path / "home"
+    index.build(h, VaultConfig(root, ALLOW, DENY), (root,))
+    (h / "config.toml").write_text(f'[vault]\npath = "{root}"\n{TOML}', encoding="utf-8")
+    return h
+
+
+def _leave(home: Path, *items: tuple[int, str]) -> None:
+    from brainware.status import events
+
+    for day, name in items:
+        events.record(home, ev(day, UNKNOWN, name))
+
+
+TODAY = date(2026, 12, 12)
+
+
+def test_no_project_and_three_unknowns_draw_my_study(home: Path) -> None:
+    """글 · 그림 데이터 · 채팅이 같은 내 공부 판이고, 다섯 칸에 모름 3개가 나온다."""
+    from brainware.interfaces import board
+    from brainware.status import pace
+
+    _leave(home, (6, "양자화"), (10, "MoE"), (11, "KV 캐시"))
+    b, gaps = board.load(home, TODAY)
+    assert b is not None and b.project == "내 공부"
+    assert b.study is not None and (b.study.count, b.study.last) == (3, "KV 캐시")
+    assert b.study.last_on == date(2026, 12, 11)
+    names = {"양자화", "MoE", "KV 캐시"}
+    assert {v.item.name for v in b.topics} == names  # 개념 지도
+    assert {r["concept"] for r in pace.due_rows(b)} == names  # 7일 안에 숙지
+    assert {i.concept for i in b.today} == names  # 오늘 먼저
+    assert sum(b.evidence.debts.values()) == 3  # 따라가나의 근거
+    out = board.text(b, gaps)
+    for name in names:
+        assert name in out
+    d = pace.to_dict(b)
+    assert {i["concept"] for i in d["items"]} == names  # type: ignore[union-attr]
+    assert {t["concept"] for t in d["topics"]} == names  # type: ignore[union-attr]
+
+
+def test_due_is_seven_days_after_left(home: Path) -> None:
+    """2026-12-10에 남긴 MoE는 복습이 없으면 마감이 2026-12-17이다."""
+    from brainware.interfaces import board
+    from brainware.status import pace
+
+    _leave(home, (10, "MoE"))
+    b, _ = board.load(home, TODAY)
+    assert b is not None
+    (row,) = [r for r in pace.due_rows(b) if r["concept"] == "MoE"]
+    assert row["on"] == "2026-12-17"
+
+
+def test_unknowns_come_before_empty_concepts_and_islands(home: Path) -> None:
+    """오늘 먼저 3가지가 모두 모름이다 (빈 개념 · 외딴 문서는 뒤)."""
+    from brainware.interfaces import board
+    from brainware.status.gaps import Gap, Mark
+
+    _leave(home, (6, "양자화"), (10, "MoE"), (11, "KV 캐시"))
+    b, gaps = board.load(home, TODAY)
+    marks = {g.mark for g in gaps if isinstance(g, Gap)}
+    assert Mark.EMPTY in marks and Mark.ISLAND in marks  # 볼트에 있지만
+    assert b is not None and len(b.today) == 3
+    assert {i.concept for i in b.today} == {"양자화", "MoE", "KV 캐시"}
+
+
+def test_unknowns_without_notes_count_as_asked_no_note(home: Path) -> None:
+    """노트가 없는 모름 2개(로라 · KV 캐시)와 노트가 있는 양자화 → 🌱는 2개."""
+    from brainware.interfaces import board
+    from brainware.status.gaps import Gap, Mark
+
+    _leave(home, (10, "로라"), (11, "KV 캐시"), (11, "양자화"))
+    _, gaps = board.load(home, TODAY)
+    asked = [g.concept for g in gaps if isinstance(g, Gap) and g.mark == Mark.ASKED_NO_NOTE]
+    assert sorted(asked) == ["KV 캐시", "로라"]
+
+
+def test_no_project_and_no_unknowns_is_the_gaps_summary(home: Path) -> None:
+    """모름도 없으면 지금처럼 상황판 없이 부족한 곳 요약."""
+    from brainware.interfaces import board
+
+    b, gaps = board.load(home, TODAY)
+    assert b is None and gaps
+    assert "프로젝트 기록 없이" in board.text(b, gaps)

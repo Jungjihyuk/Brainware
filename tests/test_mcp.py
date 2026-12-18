@@ -439,3 +439,5 @@ def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> 
     assert [(u.name, u.who.startswith("mcp")) for u in got.values()] == [("MoE", True)]
     assert len(events.log_path(home).read_text(encoding="utf-8").splitlines()) == 1
     assert sorted((p, p.read_bytes()) for p in vault.rglob("*") if p.is_file()) == before
+    board = text(run(home, lambda c: c.call_tool("checkpoint", {})))
+    assert "내 공부" in board and "MoE" in board  # 채팅에도 같은 내 공부 판

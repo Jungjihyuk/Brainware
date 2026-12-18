@@ -575,3 +575,12 @@ def test_git_history_is_read_once(home: Path, monkeypatch: pytest.MonkeyPatch) -
     ls._cache.clear()  # pyright: ignore[reportPrivateUsage]
     _board(home)
     assert calls.count("log") <= 2 + len(ls.CARD_DIRS)  # 여러 번 불러도 한 번만 훑는다
+
+
+def test_unknown_outside_the_project_leaves_the_project_board_as_is(home: Path) -> None:
+    """프로젝트가 있으면 그 밖의 개념을 모름으로 남겨도 상황판은 남기기 전과 같다."""
+    before = pace.to_dict(_board(home))
+    got = board.set_known(home, "MoE", False)
+    assert got.name == "MoE" and got.hidden
+    after = _board(home)
+    assert after.study is None and pace.to_dict(after) == before

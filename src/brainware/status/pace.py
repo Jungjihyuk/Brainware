@@ -110,6 +110,15 @@ class WorkView:
 
 
 @dataclass
+class Study:
+    """내 공부 상황판(프로젝트 없이 직접 남긴 모름)의 맨 위: 모름 수 · 최근 남긴 것."""
+
+    count: int
+    last: str
+    last_on: date
+
+
+@dataclass
 class Board:
     project: str
     work: str  # 지금 작업의 제목
@@ -131,6 +140,7 @@ class Board:
     topics: list[tp.TopicView] = field(default_factory=list[tp.TopicView])  # 개념 지도
     evidence: tp.Evidence = field(default_factory=tp.Evidence)
     missing: list[str] = field(default_factory=list[str])  # 아직 연결하지 않은 지식 저장소
+    study: Study | None = None  # 프로젝트 대신 직접 남긴 모름으로 그린 상황판이면 채운다
 
     def topic(self, concept: str) -> tp.TopicView | None:
         k = concept_key(concept)
@@ -307,8 +317,12 @@ def board(
     known: set[str] | None = None,
     labels: dict[str, tp.Label] | None = None,
     made: dict[str, date] | None = None,
+    study: bool = False,
 ) -> Board:
-    """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸."""
+    """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸.
+
+    `study`면 프로젝트가 직접 남긴 모름의 가상 프로젝트다: 모든 모름을 지금 작업처럼 앞에 둔다.
+    """
     views = classify(project, graph, reviews, made)
     dls = deadlines(project, views, reviews, today)
     active = {k: d for k, d in (defers or {}).items() if d.until >= today}
@@ -338,7 +352,8 @@ def board(
              if stage.get(u.debt.ref) not in KNOWN and u.debt.ref not in done_with]  # fmt: skip
     # 오늘: 지금 작업의 급한 것(마감 · 헷갈림 · 때가 됨 · 노트 없음) → 마감 지남 · 곧 →
     #       부족한 곳의 순서 (최근 틀림 → 날 지남 → 나머지)
-    cur = {concept_key(n) for d in project.debts if work in d.works for n in [d.name, *d.aliases]}
+    cur = {concept_key(n) for d in project.debts if study or work in d.works
+           for n in [d.name, *d.aliases]}  # fmt: skip
     ranked: list[tuple[int, int, TodayItem, set[str]]] = []
     for i, x in enumerate(dls):
         if x.overdue or x.soon:
@@ -427,7 +442,15 @@ def board(
         suggestions=list(suggestions or []),
         topics=vs,
         evidence=tp.evidence(project, vs, project.debt_kinds),
+        study=_study(project) if study else None,
     )
+
+
+def _study(project: Project) -> Study | None:
+    last = max(project.debts, key=lambda d: d.created or date.min, default=None)
+    if last is None or last.created is None:
+        return None
+    return Study(len(project.debts), last.name, last.created)
 
 
 def _evidence_lines(b: Board) -> list[str]:
