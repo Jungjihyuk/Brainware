@@ -302,7 +302,7 @@ class BrainwareTUI(App[None]):
         b = self.board
         walk = self.query_one("#walk", Static)
         if b is None:
-            walk.update("등록한 프로젝트가 없다 — ~/.brainware/config.toml 의 [projects] paths")
+            walk.update("프로젝트 기록 없음 — 노트 지도와 복습은 그대로 쓸 수 있다")
             return
         self.sub_title = f"{b.project} · 지금 「{b.work}」 할 일 {b.work_done}/{b.work_total}"
         p, e = b.pace, b.evidence

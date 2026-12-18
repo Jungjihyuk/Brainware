@@ -27,11 +27,18 @@ MAX_NOTES = 2
 OTHER = "그 밖"
 
 
+# 노트를 이은 근거 (센 것부터). 바깥 도구에 그대로 내보내는 값이라 이름을 바꾸지 않는다
+SAME_CONCEPT, SAME_TITLE, LINKED, TITLE_HAS, HEADING_HAS = (
+    "same_concept", "same_title", "linked", "title_has", "heading_has",
+)  # fmt: skip
+
+
 @dataclass
 class NoteRef:
     ref: str
     title: str
     source: str
+    basis: str = ""  # 이은 근거 (위 값 중 하나)
 
 
 @dataclass
@@ -128,12 +135,6 @@ def match(item: Debt, graph: Graph, extra: list[str] | None = None) -> tuple[str
     '있음'은 이름 · 별칭이 제목과 같을 때. 짧은 이름(흔한 말)은 그 묶음의 노트일 때만,
     AI가 붙인 다른 이름(`extra`)은 '일부'까지만 만든다.
     """
-    own = _names_of(item)
-    short = item.short if isinstance(item, Topic) else []
-    names = [*own, *short, *(nfc(x) for x in extra or [])]
-    loose = {loose_key(n) for n in own}
-    loose_short = {loose_key(n) for n in short}
-    family = item.family if isinstance(item, Topic) else ""
     key = graph.doc_concept.get(item.ref)
     same = {m.ref for m in graph.concepts[key].members if m.kind == DOC} if key else set[str]()
     linked: set[str] = set()
@@ -141,29 +142,62 @@ def match(item: Debt, graph: Graph, extra: list[str] | None = None) -> tuple[str
         k = graph.doc_concept.get(nfc(ref)) if ref else None
         if k is not None:
             linked |= {m.ref for m in graph.concepts[k].members if m.kind == DOC}
+    is_topic = isinstance(item, Topic)
+    return find_notes(
+        _names_of(item), graph,
+        short=item.short if is_topic else [], family=item.family if is_topic else "",
+        same=same, linked=linked, extra=extra,
+    )  # fmt: skip
+
+
+def find_notes(
+    names: list[str],
+    graph: Graph,
+    *,
+    short: list[str] | None = None,
+    family: str = "",
+    same: set[str] | None = None,
+    linked: set[str] | None = None,
+    extra: list[str] | None = None,
+) -> tuple[str, list[NoteRef]]:
+    """이름 목록 → (상태, 노트 최대 2개). 노트마다 이은 근거(`basis`)를 붙인다.
+
+    `same`은 같은 개념으로 묶인 문서, `linked`는 이어 둔 문서의 ref다.
+    """
+    own = [n for n in dict.fromkeys(nfc(x) for x in names) if n]
+    short = short or []
+    same, linked = same or set(), linked or set()
+    words = [*own, *short, *(nfc(x) for x in extra or [])]
+    loose = {loose_key(n) for n in own}
+    loose_short = {loose_key(n) for n in short}
     scored: list[tuple[int, str, Doc]] = []
-    exact: list[Doc] = []
+    exact: list[NoteRef] = []
     for doc in graph.docs.values():
         title = nfc(doc.title)
         titles = {loose_key(x) for x in [title, *doc.aliases]}
         fam = not family or _in_family(doc, family)
-        if doc.ref in same or loose & titles or (family and fam and loose_short & titles):
-            exact.append(doc)
+        if doc.ref in same:
+            exact.append(NoteRef(doc.ref, doc.title, doc.source, SAME_CONCEPT))
+            continue
+        if loose & titles or (family and fam and loose_short & titles):
+            exact.append(NoteRef(doc.ref, doc.title, doc.source, SAME_TITLE))
             continue
         if doc.is_moc:
             continue
         score = 5 if doc.ref in linked else 0
-        if fam and any(_hit(n, title) for n in names):
+        if fam and any(_hit(n, title) for n in words):
             score = max(score, 4)
-        elif fam and any(_hit(n, nfc(h)) for n in names for h in doc.headings):
+        elif fam and any(_hit(n, nfc(h)) for n in words for h in doc.headings):
             score = max(score, 3)
         if score:
             scored.append((score, title, doc))
     if exact:
-        return OK, [NoteRef(d.ref, d.title, d.source) for d in exact[:MAX_NOTES]]
+        return OK, exact[:MAX_NOTES]
     scored.sort(key=lambda x: (-x[0], len(x[2].headings), x[1]))
-    best = [d for s, _, d in scored if s == scored[0][0]][:MAX_NOTES] if scored else []
-    return (PART if best else NO), [NoteRef(d.ref, d.title, d.source) for d in best]
+    top = scored[0][0] if scored else 0
+    basis = {5: LINKED, 4: TITLE_HAS, 3: HEADING_HAS}.get(top, "")
+    best = [d for s, _, d in scored if s == top][:MAX_NOTES]
+    return (PART if best else NO), [NoteRef(d.ref, d.title, d.source, basis) for d in best]
 
 
 # --- 보기 만들기 ------------------------------------------------------------------

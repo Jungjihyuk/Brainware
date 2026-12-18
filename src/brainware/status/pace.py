@@ -21,13 +21,22 @@ from datetime import date, timedelta
 from brainware.core.model import Debt, Event, Project, Task
 from brainware.core.text import concept_key
 from brainware.graph.edges import Graph
-from brainware.graph.project import ConceptView, classify, remembered_on
+from brainware.graph.project import (
+    CARD_PRACTICING,
+    CARD_RESOLVED,
+    ConceptView,
+    card_state,
+    classify,
+    remembered_on,
+)
 from brainware.status import topics as tp
 from brainware.status.gaps import TODAY_MAX, Gap, Mark, Review, today_list
 from brainware.status.pace_rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
 from brainware.workflows.links import Suggestion
 
 KNOWN = ("🚀 씀", "🔁 기억함")
+NO_EVIDENCE = "카드는 해결 · 복습 증거 없음"  # 카드 주인은 닫았지만 Brainware 복습 증거는 아직
+CLOSE = "프로젝트 쪽에서 닫기"  # 닫기 제안의 할 일 (Brainware는 카드를 고치지 않는다)
 STAGES = ("🌱 물음", "📝 앎", "🔁 기억함", "🛠 만듦", "🚀 씀")  # 자라는 순서 (덜 자란 것부터)
 
 
@@ -183,6 +192,9 @@ def deadlines(
     for d in project.debts:
         st = stage.get(d.ref, "")
         if st in KNOWN:
+            continue
+        if card_state(d) == CARD_RESOLVED:  # 카드 주인이 닫았다: 기한 없이 한 줄로만
+            out.append(Deadline(d, st, None, NO_EVIDENCE))
             continue
         cands: list[tuple[date, str]] = []
         start = born_on(d)
@@ -343,6 +355,18 @@ def board(
         ranked.append(
             (0 if keys & cur else 1, len(dls), item, keys)
         )  # 같은 개념의 ⏳를 가리지 않게
+    notes = {v.item.ref: v.notes for v in vs}
+    for v in views:  # 💡 닫기 제안: 카드는 열렸는데 복습 증거로는 🔁 기억함
+        if v.remembered is None or v.stage != "🔁 기억함" or v.card_state == CARD_RESOLVED:
+            continue
+        where = next((f" · 노트 {n.ref}" for n in notes.get(v.card.ref, [])), "")
+        item = TodayItem("💡", "닫기 제안", v.card.name,
+                         f"{v.remembered.isoformat()} 힌트 없이 통과 (🔁 기억함){where}", CLOSE,
+                         tag=v.card.id)  # fmt: skip
+        keys = {concept_key(n) for n in [v.card.name, *v.card.aliases]}
+        ranked.append((1, len(dls), item, keys))
+    quiet = {concept_key(n) for d in project.debts if card_state(d) == CARD_RESOLVED
+             and stage.get(d.ref) not in KNOWN for n in [d.name, *d.aliases]}  # fmt: skip
     need = sorted(tp.dues(vs), key=lambda v: tp.priority(v, today, work))
     for i, v in enumerate(need):
         item = TodayItem("📖", "숙지할 때", v.item.name, tp.why(v), "복습", title=v.title)
@@ -359,6 +383,8 @@ def board(
     seen: set[str] = set()
     for _, _, item, keys in sorted(ranked, key=lambda r: (r[0], r[1])):
         if keys & seen or any(k in active for k in keys):  # 미룬 것은 그날까지 오늘에서 뺀다
+            continue
+        if keys & quiet:  # 카드는 해결 · 증거 없음: "언제까지"에 한 줄로만 보인다
             continue
         seen |= keys
         items.append(item)
@@ -437,6 +463,8 @@ def due_rows(b: Board) -> list[dict[str, str]]:
     for x in b.deadlines:
         v = b.topic(x.debt.name)
         why_ = x.why + (f" · {x.before}" if x.before else "")
+        if card_state(x.debt) == CARD_PRACTICING:
+            why_ += " · 카드 연습 중"
         if x.deferred:
             why_ += f" · ⏸ 미룸: {x.deferred.why} (~{x.deferred.until.isoformat()})"
         out.append({
@@ -444,6 +472,7 @@ def due_rows(b: Board) -> list[dict[str, str]]:
             "state": v.state if v else "", "review": v.result if v else "",
             "on": x.on.isoformat() if x.on else "", "why": why_,
             "flag": "지남" if x.overdue else ("곧" if x.soon else ""),
+            "card": card_state(x.debt),
         })  # fmt: skip
     today = b.today_date or date.min
     for v in tp.dues(b.topics):
@@ -453,6 +482,7 @@ def due_rows(b: Board) -> list[dict[str, str]]:
             "review": v.result, "on": v.due.isoformat() if v.due else "",
             "why": f"처음 쓴 지 {CHECK_DAYS}일 안에" if v.due else "처음 쓴 날을 모름",
             "flag": "지남" if v.overdue else ("곧" if soon else ""),
+            "card": "",
         })  # fmt: skip
     return out
 

@@ -96,8 +96,11 @@ def set_known(
     if v is None:
         raise ValueError(f"이 프로젝트의 개념이 아니다: {concept}")
     name = v.item.name
-    if not yes and isinstance(v.item, Topic) and v.item.known:
-        raise ValueError(f"프로젝트의 아는 기술 목록에 있어 여기서는 되돌릴 수 없다: {name}")
+    if not yes and isinstance(v.item, Topic) and v.item.known:  # 주인은 프로젝트 쪽
+        raise ValueError(
+            f"「{name}」은 프로젝트 쪽({v.item.source})의 아는 기술 목록에 있어 여기서는 "
+            "되돌리지 않는다. 모르는 것으로 바꾸려면 그 목록에서 빼 주세요"
+        )
     kind = KNOWN if yes else UNKNOWN
     events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
     return name
@@ -318,5 +321,8 @@ def text(b: Board | None, gaps: list[object]) -> str:
     if b is None:
         from brainware.status.gaps import summary, today_list
 
-        return summary(gs, today_list(gs)) + "\n(등록한 프로젝트가 없어 따라가나 · 마감은 없다)"
+        return (
+            summary(gs, today_list(gs)) + "\n(프로젝트 기록 없이 노트 · 복습 기록으로 본다. "
+            "따라가나 · 마감은 프로젝트 기록이 있을 때 나온다)"
+        )
     return render(b) + f"\n\n부족한 곳: {counts}"

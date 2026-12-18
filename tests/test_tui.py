@@ -109,7 +109,7 @@ def test_no_project_message(tmp_path: Path) -> None:
             await pilot.pause()
             return _text(app, "#walk")
 
-    assert "등록한 프로젝트가 없다" in asyncio.run(go())
+    assert "프로젝트 기록 없음" in asyncio.run(go())
 
 
 @pytest.mark.parametrize("size", [(120, 40), (90, 30), (100, 24), (80, 24)])

@@ -174,6 +174,32 @@ def test_family_avoids_unrelated_notes() -> None:
     assert [n.title for n in tp.match(t, g)[1]] == ["Graphy 흐름"]
 
 
+def test_find_notes_tells_the_basis_of_each_note() -> None:
+    """이름 목록만으로도 찾고, 노트마다 왜 이었는지 근거가 붙는다. 개념 맞추기와 결과가 같다."""
+    docs = [Doc(ref="s/MoE.md", title="MoE", source="노트", area="n"),
+            Doc(ref="s/Gemma.md", title="Gemma", source="노트", area="n",
+                headings=["MoE와 Dense"]),
+            Doc(ref="s/MoE 정리 모음.md", title="MoE 정리 모음", source="노트", area="n"),
+            Doc(ref="s/라우터.md", title="라우터", source="노트", area="n")]  # fmt: skip
+    g = build_graph(build_concepts(docs, []), docs, [])
+    state, notes = tp.find_notes(["MoE"], g)
+    assert state == tp.OK and [(n.ref, n.basis) for n in notes] == [("s/MoE.md", tp.SAME_TITLE)]
+    only = [d for d in docs if d.ref != "s/MoE.md"]
+    g2 = build_graph(build_concepts(only, []), only, [])
+    state, notes = tp.find_notes(["MoE"], g2)
+    assert state == tp.PART and [(n.ref, n.basis) for n in notes] == [
+        ("s/MoE 정리 모음.md", tp.TITLE_HAS)
+    ]
+    state, notes = tp.find_notes(["MoE"], g2, linked={"s/라우터.md"})
+    assert [(n.ref, n.basis) for n in notes] == [("s/라우터.md", tp.LINKED)]
+    rest = [d for d in only if d.title != "MoE 정리 모음"]
+    g3 = build_graph(build_concepts(rest, []), rest, [])
+    assert [(n.ref, n.basis) for n in tp.find_notes(["MoE"], g3)[1]] == [
+        ("s/Gemma.md", tp.HEADING_HAS)
+    ]
+    assert tp.find_notes(["없는 말"], g3) == (tp.NO, [])
+
+
 def test_human_debt_and_topic_are_one_row(home: Path) -> None:
     """사람이 남긴 막힌 것과 같은 기술은 한 번만 나온다."""
     b = _board(home)
@@ -459,7 +485,10 @@ def test_short_names_do_not_merge_notes(tmp_path: Path) -> None:
             Doc(ref="r/Redux Store.md", title="Redux Store", source="노트", area="n")]  # fmt: skip
     g = build_graph(build_concepts(docs, [t]), docs, [t])
     assert g.doc_concept["x/Store.md"] != g.doc_concept["r/Redux Store.md"]
-    assert tp.match(t, g) == (tp.OK, [tp.NoteRef("r/Redux Store.md", "Redux Store", "노트")])
+    assert tp.match(t, g) == (
+        tp.OK,
+        [tp.NoteRef("r/Redux Store.md", "Redux Store", "노트", tp.SAME_CONCEPT)],
+    )
     g = build_graph(build_concepts(docs[:1], [t]), docs[:1], [t])
     assert tp.match(t, g) == (tp.NO, [])  # 다른 분야의 「Store」는 이 개념이 아니다
 
@@ -493,8 +522,10 @@ def test_known_debt_leaves_every_place(home: Path) -> None:
     b = _board(home)
     assert "사람이 물은 것" not in [r["concept"] for r in pace.due_rows(b)]
     assert "사람이 물은 것" not in [i.concept for i in b.today]
-    with pytest.raises(ValueError, match="아는 기술 목록"):
+    with pytest.raises(ValueError, match="아는 기술 목록") as e:
         board.set_known(home, "SQLite", False)
+    assert "프로젝트 쪽(LanternSpec)" in str(e.value) and "빼 주세요" in str(e.value)
+    assert _view(_board(home), "SQLite").known  # 거절했으니 그대로 "이미 앎"
 
 
 def test_labels_keep_old_values_and_show_the_real_name(home: Path) -> None:
