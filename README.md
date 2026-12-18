@@ -59,7 +59,7 @@ claude mcp add bw -s user -- uvx --from brainware brainware-mcp      # Claude Co
 ```sh
 uv tool install brainware        # brainware 명령을 PATH에 설치
 brainware index                  # 두 번째부터는 바뀐 파일만 다시 읽는다
-brainware checkpoint             # 상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
+brainware checkpoint             # 학습 대시보드: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
 brainware show "Checkpoint"
 ```
 
@@ -91,7 +91,7 @@ brainware show "Checkpoint"
 
 MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 `brain_map` · `checkpoint` · `review` · `grade` · `document`.
-`checkpoint`는 상황판, `review`는 복습 시작(질문 고정), `grade`는 답 채점 · 기록이다.
+`checkpoint`는 학습 대시보드, `review`는 복습 시작(질문 고정), `grade`는 답 채점 · 기록이다.
 0.1.0에서 이름이 바뀌었다 (옛 이름은 없음): `today` → `checkpoint`, `start_question` → `review`, `record_answer` → `grade`. 터미널 `brainware today`도 `brainware checkpoint`가 됐다.
 `document`는 이해한 것을 노트로 남기자고 내미는 도구다. 노트는 사용자가 승인할 때만 생긴다.
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
@@ -107,7 +107,7 @@ claude mcp add bw -s user -- uvx --from brainware brainware-mcp
 
 | 명령 | 하는 일 |
 |---|---|
-| `/mcp__bw__checkpoint` | 상황판 (따라가나 · 오늘 · 언제까지) |
+| `/mcp__bw__checkpoint` | 학습 대시보드 (따라가나 · 오늘 · 언제까지) |
 | `/mcp__bw__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
 | `/mcp__bw__defer <개념> <이유> [날짜]` | 미룸(이유) |
 
@@ -140,18 +140,18 @@ Desktop은 셸의 PATH를 모를 수 있어 `uvx`를 **절대 경로**로 적는
 ```sh
 brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연다
 ```
-첫 화면은 상황판, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
+첫 화면은 학습 대시보드, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
 
-### 터미널 상황판 (`brainware tui`)
+### 터미널 대시보드 (`brainware tui`)
 ```sh
 brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux · 새 탭)
 ```
-칸 나뉜 상황판: 따라가고 있나(근거 셋) · 오늘 · 개념 지도 · 고른 개념(정리된 곳 · 지나온 길) · 언제까지(💡 연결 제안). 기록이나 프로젝트 문서가 바뀌면 저절로 다시 그린다. 키: ↑↓ · Enter 고르기 · `v` 그 자리에서 복습(내 판정, AI 채점 대기) · `r` 새로 고침 · `q` 끝.
+칸 나뉜 학습 대시보드: 따라가고 있나(근거 셋) · 오늘 · 개념 지도 · 고른 개념(정리된 곳 · 지나온 길) · 언제까지(💡 연결 제안). 기록이나 프로젝트 문서가 바뀌면 저절로 다시 그린다. 키: ↑↓ · Enter 고르기 · `v` 그 자리에서 복습(내 판정, AI 채점 대기) · `r` 새로 고침 · `q` 끝.
 
-Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은 그릴 수 없다). 그래서 터미널에서 그림을 보려면 이 TUI를 옆 칸에 띄우거나 `board.html`을 연다.
+Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은 그릴 수 없다). 그래서 터미널에서 그림을 보려면 이 TUI를 옆 칸에 띄우거나 `dashboard.html`을 연다.
 
-### 상황판 (서버 없이)
-`brainware checkpoint` · MCP `checkpoint`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `checkpoint`를 부르면 같은 상황판이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 상황판은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
+### 학습 대시보드 (서버 없이)
+`brainware checkpoint` · MCP `checkpoint`가 돌 때마다 `~/.brainware/dashboard.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/dashboard.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `checkpoint`를 부르면 같은 학습 대시보드이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 학습 대시보드은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
 
 | 칸 | 보이는 것 |
 |---|---|
@@ -168,7 +168,7 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 
 할 일이 끝날 때 한 줄만 보려면 `brainware checkpoint --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). hook이나 자동화에서 부르면 된다.
 
-💡 연결 제안은 상황판 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `checkpoint`의 `link`로 승인한다 (거절은 `yes=false`) (노트 · 카드는 그대로).
+💡 연결 제안은 학습 대시보드 오늘에도 뜬다. AI에게 "연결해"라고 하면 MCP `checkpoint`의 `link`로 승인한다 (거절은 `yes=false`) (노트 · 카드는 그대로).
 
 미루고 싶으면 `brainware defer <개념> --why "이유" [--until YYYY-MM-DD]` (MCP는 `checkpoint`의 `defer` · `why` · `until`). 판정은 그대로, 그날까지 오늘 목록에서만 빠진다.
 
@@ -188,9 +188,9 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware init` | 처음 설정: 볼트 경로 · 읽을 · 보호할 · 쓰기 폴더를 묻고 `config.toml`을 만든다 |
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
-| `brainware checkpoint [--on 날짜]` · `gaps` | 상황판 (+ `~/.brainware/board.html`) · 부족한 곳 일곱 가지 |
+| `brainware checkpoint [--on 날짜]` · `gaps` | 학습 대시보드 (+ `~/.brainware/dashboard.html`) · 부족한 곳 일곱 가지 |
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
-| `brainware tui [--on 날짜]` | 터미널 상황판 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
+| `brainware tui [--on 날짜]` | 터미널 대시보드 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware unknown <개념>` | 모르는 개념을 남긴다: 남긴 날 + 7일이 마감 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
@@ -201,7 +201,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware review <개념>` | 질문 고정 → 답(힌트 h · 모르면 ?) → 노트와 견주어 말한 항목 표시 → 1 · 7 · 30일 |
 | `brainware log [--pending] [--by-surface] [--notes]` | 복습 기록 (모든 앱이 한 기록에). `--notes`는 만든 · 거절한 노트 |
 | `brainware note [번호] [--no]` | 노트 초안: 목록 · 내용 보기 · 터미널에서 제목을 입력해 승인 · 거절 |
-| `brainware web` | 로컬 화면 (첫 화면 상황판, `/deep` 지도 · 복습) |
+| `brainware web` | 로컬 화면 (첫 화면 학습 대시보드, `/deep` 지도 · 복습) |
 | `brainware audit snapshot` · `compare` | 노트 · Notion이 바뀌지 않았는지 전후로 견준다 (파일 해시 비교) |
 
 ## 개발
