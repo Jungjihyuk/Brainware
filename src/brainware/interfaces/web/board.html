@@ -40,6 +40,7 @@ table { width:100%; border-collapse:collapse; margin-top:12px } td,th { text-ali
 const NS = "http://www.w3.org/2000/svg";
 const STATE = { ok: "있음", part: "일부", no: "없음" };
 const RESULT = { correct: "맞음", partial: "일부", wrong: "틀림", hint: "힌트 씀", "": "-" };
+const CARD = { resolved: "카드는 해결 · 복습 증거 없음", practicing: "카드 연습 중" };  // 카드 상태는 프로젝트 쪽이 정한다
 const $app = document.getElementById("app");
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -196,7 +197,7 @@ function dues(d) {
   if (!rows.length) { sec.append(el("p", { class: "mute" }, "숙지할 것이 없습니다.")); return sec; }
   sec.append(el("p", { class: "mute" }, "노트가 없거나 복습에서 못 맞힌 것, 내가 남긴 부채입니다."));
   const body = el("tbody", {});
-  for (const r of rows) body.append(el("tr", {}, el("td", {}, r.title), el("td", {}, r.state ? chip(r.state) : "-"), el("td", {}, RESULT[r.review] || "-"),
+  for (const r of rows) body.append(el("tr", {}, el("td", {}, r.title, CARD[r.card] ? [" ", el("span", { class: "tag p" }, CARD[r.card])] : null), el("td", {}, r.state ? chip(r.state) : "-"), el("td", {}, RESULT[r.review] || "-"),
     el("td", { class: r.flag === "지남" ? "late" : null, title: r.why }, (r.on || "날짜 모름") + (r.flag ? " " + r.flag : ""))));
   sec.append(el("table", {}, el("thead", {}, el("tr", {}, ["개념", "내 노트", "복습", "언제까지"].map(x => el("th", {}, x)))), body));
   for (const u of d.ahead || []) sec.append(el("p", { class: "limit" }, `앞으로 막힐 곳: 「${u.task}」에 「${u.concept}」이 필요합니다${u.guess ? " (추정)" : ""}`));
