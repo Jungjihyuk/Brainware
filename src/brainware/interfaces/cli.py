@@ -128,16 +128,17 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
-    b, gaps = board.load(cfg.home, on)
+    bs, gaps = board.pages(cfg.home, on)
+    b = bs[0] if bs else None
     if args.command == "checkpoint" and getattr(args, "line", False):
         from brainware.status.pace import line
 
-        board.write(cfg.home, b, cfg.knowledge_roots)
+        board.write(cfg.home, bs, cfg.knowledge_roots)
         print(line(b) if b else "🧬 프로젝트 기록 없음 — 노트 · 복습으로 본다")
         return 0
     if args.command == "checkpoint":
         print(board.text(b, gaps))
-        path = board.write(cfg.home, b, cfg.knowledge_roots)
+        path = board.write(cfg.home, bs, cfg.knowledge_roots)
         print(f"\n🖼 상황판: {path}")
         return 0
     gs = [g for g in gaps if isinstance(g, Gap)]

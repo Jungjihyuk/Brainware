@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import shutil
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from brainware import index
 from brainware.config import VaultConfig
 from brainware.interfaces import board
+from brainware.interfaces.mcp_server import build_server
 from brainware.status.pace import Board
 from fake_lantern import CARD, make_project
 from vault_defaults import ALLOW, DENY, NOTES, TOML
@@ -99,3 +103,26 @@ def test_no_project_and_no_unknown_gives_no_page(tmp_path: Path) -> None:
     h = _home(tmp_path, [])
     shutil.rmtree(tmp_path / "vault" / NOTES)  # 노트가 없어도 같다
     assert board.pages(h, TODAY)[0] == []
+
+
+def test_picture_board_gets_every_page(two: Path) -> None:
+    path = board.write(two, board.pages(two, TODAY)[0])
+    raw = path.read_text(encoding="utf-8").split('type="application/json">', 1)[1]
+    assert [x["project"] for x in json.loads(raw.split("</script>")[0])] == ["other", "proj"]
+    data = board.payload(board.pages(two, TODAY)[0])  # 로컬 화면 /api/board와 같은 모양
+    assert data["board"] == data["pages"][0]  # type: ignore[index]
+
+
+def test_mcp_checkpoint_carries_every_page(two: Path) -> None:
+    async def body(c: Any) -> Any:
+        return await c.call_tool("checkpoint", {})
+
+    from mcp import Client
+
+    async def go() -> Any:
+        async with Client(build_server(two)) as c:
+            return await body(c)
+
+    meta: dict[str, Any] = dict(asyncio.run(go()).meta or {})
+    assert [x["project"] for x in meta["brainware/pages"]] == ["other", "proj"]
+    assert meta["brainware/board"]["project"] == "other"  # 옛 화면은 1페이지를 그린다

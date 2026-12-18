@@ -134,12 +134,10 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/deep":  # 깊이 보기: 지도 · 개념 · 복습 카드
             self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
         elif path == "/api/board" and self.server.home is not None:
-            import json as _json
-
             from brainware.interfaces import board
 
-            b, _ = board.load(self.server.home)
-            self._json(HTTPStatus.OK, {"board": _json.loads(board.data_json(b)) if b else None})
+            bs, _ = board.pages(self.server.home)
+            self._json(HTTPStatus.OK, board.payload(bs))
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
         elif path == "/api/map" and self.server.home is not None:

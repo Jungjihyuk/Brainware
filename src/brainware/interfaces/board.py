@@ -347,17 +347,30 @@ def data_json(b: Board) -> str:
     return text.translate({ord("<"): "\\u003c"})
 
 
-def html(b: Board | None) -> str:
+def pages_json(bs: Sequence[Board]) -> str:
+    """HTML 안에 넣을 페이지 목록 (프로젝트마다 한 장, 1페이지가 먼저). 비면 `null`."""
+    if not bs:
+        return "null"
+    return "[" + ",".join(data_json(b) for b in bs) + "]"
+
+
+def payload(bs: Sequence[Board]) -> dict[str, object]:
+    """화면에 넘길 데이터: `board`는 1페이지(옛 화면도 그린다), `pages`는 전체 목록."""
+    ps = [json.loads(data_json(b)) for b in bs]
+    return {"board": ps[0] if ps else None, "pages": ps}
+
+
+def html(bs: Sequence[Board]) -> str:
     out = template()
-    if b is None:
+    if not bs:
         return out
     head, mark, tail = out.partition(DATA_MARK)
-    return head + data_json(b) + tail if mark else out
+    return head + pages_json(bs) + tail if mark else out
 
 
-def write(home: Path, b: Board | None, knowledge_roots: tuple[Path, ...] = ()) -> Path:
-    """`~/.brainware/board.html`을 다시 쓴다 (store를 거쳐 기록 폴더에만)."""
-    return store.save_record(home, BOARD_REL, html(b), knowledge_roots)
+def write(home: Path, bs: Sequence[Board], knowledge_roots: tuple[Path, ...] = ()) -> Path:
+    """`~/.brainware/board.html`을 다시 쓴다 (store를 거쳐 기록 폴더에만). 페이지 전부를 넣는다."""
+    return store.save_record(home, BOARD_REL, html(bs), knowledge_roots)
 
 
 def text(b: Board | None, gaps: list[object]) -> str:

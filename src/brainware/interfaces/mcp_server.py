@@ -41,7 +41,8 @@ from brainware.workflows import make, material, notes, review
 
 MAP_URI = "ui://brainware/map.html"
 BOARD_URI = "ui://brainware/board.html"
-BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠
+BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠 (1페이지)
+PAGES_META = "brainware/pages"  # 프로젝트마다 한 장씩 전체 페이지
 MAP_META = "brainware/map"
 TOOL_NAMES = ("brain_map", "checkpoint", "review", "grade", "document")
 
@@ -503,19 +504,21 @@ def build_server(home: Path | None = None) -> MCPServer:
                 f"📝 AI 채점 대기 {n}개 (사용자가 채점해 달라고 하면 "
                 "grade를 비워 불러 목록을 받는다)\n\n"
             )
-        b, gaps = board.load(cfg.home)
+        bs, gaps = board.pages(cfg.home)
+        b = bs[0] if bs else None
         if b and (todo := board.unlabelled(cfg.home, b)):
             note += (
                 "🗂 (AI에게) 쉬운 제목 · 묶음이 없는 개념: " + ", ".join(todo[:20])
                 + " — checkpoint(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
             )  # fmt: skip
-        path = board.write(cfg.home, b, cfg.knowledge_roots)
+        path = board.write(cfg.home, bs, cfg.knowledge_roots)
         text = redact(note + board.text(b, gaps) + f"\n\n🖼 그림 상황판 파일: {path}")
-        data: dict[str, Any] = {"board": json.loads(board.data_json(b)) if b else None}
+        data: dict[str, Any] = board.payload(bs)
         content = [TextContent(type="text", text=text)]
         # 화면 데이터는 _meta로 화면에만 (모델은 글을 읽는다). MCP Apps를 협상한 앱에는
         # structuredContent로도 준다 — 그렇지 않은 앱(터미널)은 structuredContent를 모델에 넘긴다
-        result: dict[str, Any] = {"content": content, "_meta": {BOARD_META: data["board"]}}
+        meta = {BOARD_META: data["board"], PAGES_META: data["pages"]}
+        result: dict[str, Any] = {"content": content, "_meta": meta}
         if ctx is not None and client_supports_apps(ctx):
             result["structuredContent"] = data
             # 화면에 상황판 그림이 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
