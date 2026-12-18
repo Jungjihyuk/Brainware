@@ -77,7 +77,7 @@ def test_every_entry_leaves_the_project_as_it_was(
         ["make", "Checkpoint"], ["link"], ["note"],
     ):  # fmt: skip
         main([*h, *args])
-    board.write(home, board.load(home)[0])
+    board.write(home, board.pages(home)[0])
 
     async def mcp() -> None:
         from mcp import Client

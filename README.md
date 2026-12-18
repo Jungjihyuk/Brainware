@@ -151,7 +151,7 @@ brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux · 새 �
 Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은 그릴 수 없다). 그래서 터미널에서 그림을 보려면 이 TUI를 옆 칸에 띄우거나 `board.html`을 연다.
 
 ### 상황판 (서버 없이)
-`brainware checkpoint` · MCP `checkpoint`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `checkpoint`를 부르면 같은 상황판이 채팅 안에 뜬다.
+`brainware checkpoint` · MCP `checkpoint`가 돌 때마다 `~/.brainware/board.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/board.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `checkpoint`를 부르면 같은 상황판이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 상황판은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
 
 | 칸 | 보이는 것 |
 |---|---|

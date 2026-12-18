@@ -82,7 +82,7 @@ def test_html_file_is_safe(home: Path) -> None:
     assert b is not None
     b.today[0].reason = "</script><img src=x onerror=alert(1)> " + FAKE_TOKEN if b.today else ""
     Secret(FAKE_TOKEN)  # 지금 들고 있는 토큰으로 등록 → 파일에 섞이면 가려져야 한다
-    path = board.write(home, b)
+    path = board.write(home, [b])
     assert path == home / "board.html"
     html = path.read_text(encoding="utf-8")
     assert html.count("</script>") == 2  # 데이터가 스크립트를 끊지 못한다
@@ -91,7 +91,7 @@ def test_html_file_is_safe(home: Path) -> None:
     assert "innerHTML" not in html
     assert find_leaks(html) == []
     raw = html.split('<script id="board-data" type="application/json">', 1)[1].split("</script>")[0]
-    assert json.loads(raw)["project"] == "proj"
+    assert [x["project"] for x in json.loads(raw)] == ["proj"]  # 페이지 목록
 
 
 def test_template_without_data_waits_for_host() -> None:
@@ -166,6 +166,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
     meta: dict[str, Any] = dict(res.meta or {})
     data: dict[str, Any] = {"board": meta["brainware/board"]}  # 화면 데이터는 _meta에
     assert data["board"]["project"] == "proj"
+    assert meta["brainware/pages"] == [data["board"]]  # 프로젝트 하나면 한 페이지
     page = ui.contents[0]
     assert "text/html" in page.mime_type and "Brainware 상황판" in page.text
     assert find_leaks(text) == [] and find_leaks(data) == []
