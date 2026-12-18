@@ -5,6 +5,7 @@
 - `save_record`: 통째로 바꾸는 기록(색인 등). 임시 파일에 쓰고 바꿔 끼운다
 - `append_record`: 덧붙이기만 하는 기록(복습 등). 파일 잠금 안에서 한 줄씩 붙인다.
   여러 앱이 동시에 써도 줄이 섞이지 않는다
+- `drop_record`: 더 쓰지 않는 기록 파일(옛 이름 등)을 지운다. 없으면 아무 일도 하지 않는다
 """
 
 from __future__ import annotations
@@ -37,6 +38,15 @@ def save_record(home: Path, rel: str, text: str, knowledge_roots: tuple[Path, ..
     tmp.write_text(redact(text), encoding="utf-8")
     tmp.replace(target)
     return target
+
+
+def drop_record(home: Path, rel: str, knowledge_roots: tuple[Path, ...]) -> bool:
+    """기록 폴더 안의 파일 하나를 지운다. 지웠으면 True, 없었으면 False."""
+    target = _target(home, rel, knowledge_roots)
+    if not target.is_file():
+        return False
+    target.unlink()
+    return True
 
 
 @contextmanager

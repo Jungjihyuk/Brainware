@@ -10,7 +10,7 @@
   ②③은 **사람이 적은 날짜만** 쓴다. 날짜가 없으면 "「할 일」 시작 전"이라고 글로만 (지어내지 않는다)
 - **앞으로 막힐 곳:** 아직 안 끝난 할 일이 **아직 모르는**(🔁 · 🚀가 아닌) 막힌 것을 쓰면.
   같은 작업이면 확실, 제목에 이름 · 별칭이 보이면 **추정**
-- 상황판(`Board`)은 세 그림(글 · 파일 · 채팅 화면)이 똑같이 쓰는 데이터 한 벌이다.
+- 상황판(`Dashboard`)은 세 그림(글 · 파일 · 채팅 화면)이 똑같이 쓰는 데이터 한 벌이다.
 """
 
 from __future__ import annotations
@@ -120,7 +120,7 @@ class Learning:
 
 
 @dataclass
-class Board:
+class Dashboard:
     project: str
     work: str  # 지금 작업의 제목
     work_tag: str  # 지금 작업의 번호
@@ -310,7 +310,7 @@ def current_work(project: Project) -> str:
     return project.tasks[0].work if project.tasks else ""
 
 
-def board(
+def dashboard(
     project: Project,
     graph: Graph,
     reviews: list[Review],
@@ -322,7 +322,7 @@ def board(
     labels: dict[str, tp.Label] | None = None,
     made: dict[str, date] | None = None,
     learning: bool = False,
-) -> Board:
+) -> Dashboard:
     """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸.
 
     `learning`이면 프로젝트가 직접 남긴 모름의 가상 프로젝트다: 모든 모름을 지금 작업처럼 앞에 둔다.
@@ -430,7 +430,7 @@ def board(
                 debts=[v for v in views if w in v.card.works],
             )
         )
-    return Board(
+    return Dashboard(
         project=project.name,
         work=project.works.get(work, work),
         work_tag=work if work in project.works else "",
@@ -463,7 +463,7 @@ def _learning(project: Project) -> Learning | None:
     return Learning(len(project.debts), last.name, last.created)
 
 
-def _evidence_lines(b: Board) -> list[str]:
+def _evidence_lines(b: Dashboard) -> list[str]:
     e = b.evidence
     debts = sum(e.debts.values())
     kinds = " · ".join(f"{k} {n}" for k, n in e.debts.items())
@@ -486,7 +486,7 @@ def _evidence_lines(b: Board) -> list[str]:
     return [*out, f"  ({tail})"]
 
 
-def due_title(b: Board) -> str:
+def due_title(b: Dashboard) -> str:
     rows = due_rows(b)
     end = ((b.today_date or date.min) + timedelta(days=CHECK_DAYS)).isoformat()
     near = [r["on"] for r in rows if r["on"] and r["on"] <= end]
@@ -495,7 +495,7 @@ def due_title(b: Board) -> str:
     return out + (f" · 그 밖 {rest}개" if rest else "")
 
 
-def due_rows(b: Board) -> list[dict[str, str]]:
+def due_rows(b: Dashboard) -> list[dict[str, str]]:
     """숙지할 것 한 줄씩: 사람이 남긴 막힌 것(마감) + 프로젝트가 쓰는 개념."""
     out: list[dict[str, str]] = []
     for x in b.deadlines:
@@ -530,7 +530,7 @@ def _alt(title: str, name: str) -> str:
     return f" ({name})" if title and name not in title else ""
 
 
-def render(b: Board) -> str:
+def render(b: Dashboard) -> str:
     """상황판의 글 그림: 지금 → 따라가나와 근거 → 오늘 → 개념 지도 → 언제까지."""
     p = b.pace
     tag = f" [{b.work_tag}]" if b.work_tag else ""
@@ -589,10 +589,10 @@ def render(b: Board) -> str:
     return "\n".join(lines)
 
 
-def to_dict(b: Board) -> dict[str, object]:
+def to_dict(b: Dashboard) -> dict[str, object]:
     """상황판을 그림용 데이터로 (이름 · 숫자 · 날짜 · 단계만, 노트 본문 없음).
 
-    글 · 파일(`board.html`) · 채팅 화면(MCP Apps)이 모두 이것 하나를 그린다.
+    글 · 파일(`dashboard.html`) · 채팅 화면(MCP Apps)이 모두 이것 하나를 그린다.
     """
 
     def iso(d: date | None) -> str:
@@ -671,7 +671,7 @@ def _topic(v: tp.TopicView) -> dict[str, object]:
     }
 
 
-def _item(b: Board, i: TodayItem) -> dict[str, object]:
+def _item(b: Dashboard, i: TodayItem) -> dict[str, object]:
     """오늘 한 가지: 펼치면 보일 것(쓰인 작업 · 정리된 곳 · 지난 복습)까지."""
     v = b.topic(i.concept)
     last = v.review if v else None
@@ -692,7 +692,7 @@ def _item(b: Board, i: TodayItem) -> dict[str, object]:
     }
 
 
-def line(b: Board) -> str:
+def line(b: Dashboard) -> str:
     """한 줄 알림 (할 일이 끝날 때 hook · 자동화가 부른다): 판정 · 오늘 첫 할 것."""
     first = b.today[0] if b.today else None
     todo = f" · 오늘: {first.icon} {first.title or first.concept} → {first.action}" if first else ""

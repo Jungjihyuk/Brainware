@@ -17,7 +17,7 @@ from brainware.config import load_config
 from brainware.core.model import Doc, Project, Task, Topic
 from brainware.graph.concepts import build_concepts
 from brainware.graph.edges import build_graph
-from brainware.interfaces import board
+from brainware.interfaces import dashboard
 from brainware.interfaces.cli import main
 from brainware.interfaces.load import load_graph, load_projects
 from brainware.sources.lanternspec import first_commits
@@ -112,13 +112,13 @@ def home(tmp_path: Path) -> Path:
     return h
 
 
-def _board(home: Path, on: date = TODAY) -> pace.Board:
-    b, _ = board.load(home, on)
+def _dashboard(home: Path, on: date = TODAY) -> pace.Dashboard:
+    b, _ = dashboard.load(home, on)
     assert b is not None
     return b
 
 
-def _view(b: pace.Board, name: str) -> tp.TopicView:
+def _view(b: pace.Dashboard, name: str) -> tp.TopicView:
     v = b.topic(name)
     assert v is not None, name
     return v
@@ -143,9 +143,9 @@ def test_ai_stuck_cards_are_never_shown(home: Path, capsys: pytest.CaptureFixtur
     (p,) = load_projects(home)
     ids = {d.id for d in p.debts}
     assert "D-103" in ids and not ids & {"D-101", "D-102"}
-    b = _board(home)
+    b = _dashboard(home)
     data = json.dumps(pace.to_dict(b), ensure_ascii=False)
-    for out in (pace.render(b), data, board.concept_text(home, "장기 기억")):
+    for out in (pace.render(b), data, dashboard.concept_text(home, "장기 기억")):
         assert "D-101" not in out and "D-102" not in out and "막힌 것 「장기 기억」" not in out
     assert sum(b.evidence.debts.values()) == len(p.debts)
     assert b.evidence.debts["역량"] == 0  # 0개인 종류도 보인다
@@ -155,7 +155,7 @@ def test_ai_stuck_cards_are_never_shown(home: Path, capsys: pytest.CaptureFixtur
 
 
 def test_note_states(home: Path) -> None:
-    b = _board(home)
+    b = _dashboard(home)
     assert _view(b, "LangGraph StateGraph").state == tp.PART  # 소제목에 있음
     assert _view(b, "장기 기억").state == tp.OK  # 같은 제목의 노트 (카드 이름)
     v = _view(b, "노드 다시 시도와 대체 경로")
@@ -202,7 +202,7 @@ def test_find_notes_tells_the_basis_of_each_note() -> None:
 
 def test_human_debt_and_topic_are_one_row(home: Path) -> None:
     """사람이 남긴 막힌 것과 같은 기술은 한 번만 나온다."""
-    b = _board(home)
+    b = _dashboard(home)
     assert [v.item.name for v in b.topics].count("Interrupt") == 1
     assert [r["concept"] for r in pace.due_rows(b)].count("Interrupt") == 1
 
@@ -210,27 +210,27 @@ def test_human_debt_and_topic_are_one_row(home: Path) -> None:
 def test_known_is_taken_out_and_can_be_undone(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    before = _board(home)
+    before = _dashboard(home)
     assert "Command" in [r["concept"] for r in pace.due_rows(before)]
     assert main(["--home", str(home), "known", "Command"]) == 0
-    b = _board(home)
+    b = _dashboard(home)
     assert _view(b, "Command").known and b.evidence.known == 2  # SQLite + interrupt
     assert "Command" not in [r["concept"] for r in pace.due_rows(b)]
     assert b.evidence.total == before.evidence.total - 1
     assert main(["--home", str(home), "known", "Command", "--undo"]) == 0
-    assert not _view(_board(home), "Command").known
+    assert not _view(_dashboard(home), "Command").known
     capsys.readouterr()
     assert main(["--home", str(home), "known", "없는 개념"]) == 0  # 프로젝트 밖 개념도 받는다
-    assert board.HIDDEN in capsys.readouterr().out  # 다만 프로젝트 상황판에는 나오지 않는다
+    assert dashboard.HIDDEN in capsys.readouterr().out  # 다만 프로젝트 상황판에는 나오지 않는다
 
 
 def test_due_is_seven_days_after_first_use_or_unknown(home: Path) -> None:
     (p,) = load_projects(home)
     born = next(t.created for t in p.topics if t.name == "Command")
     assert born is not None
-    rows = {r["concept"]: r for r in pace.due_rows(_board(home, born))}
+    rows = {r["concept"]: r for r in pace.due_rows(_dashboard(home, born))}
     assert rows["Command"]["on"] == (born + timedelta(days=7)).isoformat()
-    late = _board(home, born + timedelta(days=9))
+    late = _dashboard(home, born + timedelta(days=9))
     assert _view(late, "Command").overdue and late.pace.walk == Walk.BEHIND
     assert "사람이 물은 것" in {r["concept"] for r in pace.due_rows(late)}  # 막힌 것도 한 표에
 
@@ -238,11 +238,11 @@ def test_due_is_seven_days_after_first_use_or_unknown(home: Path) -> None:
 def test_review_result_moves_the_evidence(home: Path) -> None:
     q = review.start_question(home, "Command", "무엇?", ["멈춤"])
     review.record_answer(home, q["id"], "모름", "wrong")
-    b = _board(home)
+    b = _dashboard(home)
     assert _view(b, "Command").result == "wrong" and b.evidence.wrong == 1
     q = review.start_question(home, "Command", "무엇?", ["멈춤"])
     review.record_answer(home, q["id"], "그래프를 멈춘다", "correct")
-    b = _board(home)
+    b = _dashboard(home)
     assert _view(b, "Command").understood and b.evidence.correct == 1
     assert "Command" not in [r["concept"] for r in pace.due_rows(b)]
 
@@ -269,25 +269,25 @@ def test_behind_needs_both_ai_work_and_missing_records(
 
 
 def test_labels_only_for_existing_topics(home: Path) -> None:
-    n, missing = board.organize(
+    n, missing = dashboard.organize(
         home,
         [{"concept": "Command", "title": "멈추고 묻기", "group": "흐름",
           "aliases": ["되돌아가기"]},
          {"concept": "지어낸 개념", "title": "x"}],
     )  # fmt: skip
     assert n == 1 and missing == ["지어낸 개념"]
-    b = _board(home)
+    b = _dashboard(home)
     v = _view(b, "Command")
     assert (
         v.title == "멈추고 묻기" and v.group == "흐름" and v.state == tp.PART
     )  # 다른 이름으로 맞음
-    assert "Command" not in board.unlabelled(home, b) and board.unlabelled(home, b)
+    assert "Command" not in dashboard.unlabelled(home, b) and dashboard.unlabelled(home, b)
     assert b.topic("지어낸 개념") is None
     assert "멈추고 묻기" in pace.render(b) and b.topics[-1].group == tp.OTHER
 
 
 def test_same_data_in_text_and_screen(home: Path) -> None:
-    b = _board(home)
+    b = _dashboard(home)
     d: dict[str, Any] = pace.to_dict(b)
     text = pace.render(b)
     for t in d["topics"]:
@@ -346,10 +346,10 @@ def test_approved_link_to_topic_draft(home: Path, tmp_path: Path) -> None:
     cfg = load_config(home)
     assert cfg.vault is not None
     index.build(home, cfg.vault, cfg.knowledge_roots)
-    (s,) = board.suggestions(home, load_graph(home))
+    (s,) = dashboard.suggestions(home, load_graph(home))
     assert s.debt_name == "노드 다시 시도와 대체 경로" and s.debt_tag == ""
-    board.decide(home, s.id, True)
-    assert _view(_board(home), s.debt_name).state == tp.PART
+    dashboard.decide(home, s.id, True)
+    assert _view(_dashboard(home), s.debt_name).state == tp.PART
 
 
 def test_current_work_topics_come_first() -> None:
@@ -359,7 +359,7 @@ def test_current_work_topics_come_first() -> None:
                 works={"W-1": "옛", "W-2": "새"},
                 tasks=[Task(id="t", work="W-2", title="t", done=False)])  # fmt: skip
     g = build_graph(build_concepts([], [a, z]), [], [a, z])
-    b = pace.board(p, g, [], [], TODAY)
+    b = pace.dashboard(p, g, [], [], TODAY)
     assert [i.concept for i in b.today] == ["Z", "A"]
     assert all(not r["on"] for r in pace.due_rows(b))  # 처음 쓴 날을 모르면 날짜 없음
 
@@ -518,28 +518,30 @@ def test_review_of_the_merged_note_counts(tmp_path: Path) -> None:
 
 
 def test_known_debt_leaves_every_place(home: Path) -> None:
-    assert "사람이 물은 것" in pace.render(_board(home))
-    board.set_known(home, "사람이 물은 것")
-    b = _board(home)
+    assert "사람이 물은 것" in pace.render(_dashboard(home))
+    dashboard.set_known(home, "사람이 물은 것")
+    b = _dashboard(home)
     assert "사람이 물은 것" not in [r["concept"] for r in pace.due_rows(b)]
     assert "사람이 물은 것" not in [i.concept for i in b.today]
     with pytest.raises(ValueError, match="아는 기술 목록") as e:
-        board.set_known(home, "SQLite", False)
+        dashboard.set_known(home, "SQLite", False)
     assert "프로젝트 쪽(LanternSpec)" in str(e.value) and "빼 주세요" in str(e.value)
-    assert _view(_board(home), "SQLite").known  # 거절했으니 그대로 "이미 앎"
+    assert _view(_dashboard(home), "SQLite").known  # 거절했으니 그대로 "이미 앎"
 
 
 def test_labels_keep_old_values_and_show_the_real_name(home: Path) -> None:
-    board.organize(home, [{"concept": "Command", "title": "멈추고 묻기", "group": "흐름"}])
-    board.organize(home, [{"concept": "Command", "title": None, "group": "새 묶음"}])
-    b = _board(home)
+    dashboard.organize(home, [{"concept": "Command", "title": "멈추고 묻기", "group": "흐름"}])
+    dashboard.organize(home, [{"concept": "Command", "title": None, "group": "새 묶음"}])
+    b = _dashboard(home)
     v = _view(b, "멈추고 묻기")  # 쉬운 제목으로도 찾는다
     assert v.title == "멈추고 묻기" and v.group == "새 묶음"
     assert "멈추고 묻기 (Command)" in pace.render(b)  # 명령에 쓸 원래 이름
-    board.organize(home, [{"concept": "Command", "aliases": ["Store"]}])  # 묶음 안 노트의 제목
-    assert _view(_board(home), "Command").state == tp.PART  # AI가 준 이름으로는 '있음'이 안 된다
-    n, _ = board.organize(home, [{"concept": "Command", "title": "x"}] * 300)
-    assert n == board.MAX_LABELS
+    dashboard.organize(home, [{"concept": "Command", "aliases": ["Store"]}])  # 묶음 안 노트의 제목
+    assert (
+        _view(_dashboard(home), "Command").state == tp.PART
+    )  # AI가 준 이름으로는 '있음'이 안 된다
+    n, _ = dashboard.organize(home, [{"concept": "Command", "title": "x"}] * 300)
+    assert n == dashboard.MAX_LABELS
 
 
 def test_approved_link_on_human_debt_with_tech(tmp_path: Path) -> None:
@@ -557,7 +559,7 @@ def test_due_title_counts_only_seven_days() -> None:
     z = Topic(ref="z", id="", name="Z", project="p", source="s")
     p = Project(root=Path("p"), name="p", source="s", topics=[a, z])
     g = build_graph(build_concepts([], [a, z]), [], [a, z])
-    b = pace.board(p, g, [], [], TODAY)
+    b = pace.dashboard(p, g, [], [], TODAY)
     assert pace.due_title(b) == "7일 안에 숙지할 개념 1개 (2026-12-02까지) · 그 밖 1개"
 
 
@@ -573,14 +575,14 @@ def test_git_history_is_read_once(home: Path, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(ls, "_git", spy)
     ls._cache.clear()  # pyright: ignore[reportPrivateUsage]
-    _board(home)
+    _dashboard(home)
     assert calls.count("log") <= 2 + len(ls.CARD_DIRS)  # 여러 번 불러도 한 번만 훑는다
 
 
-def test_unknown_outside_the_project_leaves_the_project_board_as_is(home: Path) -> None:
+def test_unknown_outside_the_project_leaves_the_project_dashboard_as_is(home: Path) -> None:
     """프로젝트가 있으면 그 밖의 개념을 모름으로 남겨도 상황판은 남기기 전과 같다."""
-    before = pace.to_dict(_board(home))
-    got = board.set_known(home, "MoE", False)
+    before = pace.to_dict(_dashboard(home))
+    got = dashboard.set_known(home, "MoE", False)
     assert got.name == "MoE" and got.hidden
-    after = _board(home)
+    after = _dashboard(home)
     assert after.learning is None and pace.to_dict(after) == before

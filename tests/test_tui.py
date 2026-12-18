@@ -45,14 +45,14 @@ def _text(app: BrainwareTUI, wid: str) -> str:
     return str(app.query_one(wid, Static).render())
 
 
-def test_board_and_review_in_terminal(home: Path, tmp_path: Path) -> None:
+def test_dashboard_and_review_in_terminal(home: Path, tmp_path: Path) -> None:
     async def go() -> None:
         app = BrainwareTUI(home)
         async with app.run_test(size=(150, 46)) as pilot:
             await pilot.pause()
-            assert app.board is not None
+            assert app.dashboard is not None
             walk = _text(app, "#walk")
-            assert app.board.pace.walk.label in walk
+            assert app.dashboard.pace.walk.label in walk
             for part in ("내 노트에 없는 개념", "내가 남긴 부채", "복습에서 맞힌 개념"):
                 assert part in walk
             trail = _text(app, "#trail")  # 고른 개념: 정리된 곳 · 지나온 길

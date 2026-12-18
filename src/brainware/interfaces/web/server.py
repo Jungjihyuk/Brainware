@@ -127,17 +127,19 @@ class _Handler(BaseHTTPRequestHandler):
                 HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": path, "Set-Cookie": cookie}
             )
             return
-        if path == "/":  # 첫 화면은 상황판 (데이터는 /api/board에서)
-            from brainware.interfaces import board
+        if path == "/":  # 첫 화면은 상황판 (데이터는 /api/dashboard에서)
+            from brainware.interfaces import dashboard
 
-            self._send(HTTPStatus.OK, board.template().encode("utf-8"), "text/html; charset=utf-8")
+            self._send(
+                HTTPStatus.OK, dashboard.template().encode("utf-8"), "text/html; charset=utf-8"
+            )
         elif path == "/deep":  # 깊이 보기: 지도 · 개념 · 복습 카드
             self._send(HTTPStatus.OK, _index_html(), "text/html; charset=utf-8")
-        elif path == "/api/board" and self.server.home is not None:
-            from brainware.interfaces import board
+        elif path == "/api/dashboard" and self.server.home is not None:
+            from brainware.interfaces import dashboard
 
-            bs, _ = board.pages(self.server.home)
-            self._json(HTTPStatus.OK, board.payload(bs))
+            bs, _ = dashboard.pages(self.server.home)
+            self._json(HTTPStatus.OK, dashboard.payload(bs))
         elif path == "/api/health":
             self._json(HTTPStatus.OK, {"ok": True})
         elif path == "/api/map" and self.server.home is not None:
@@ -147,10 +149,10 @@ class _Handler(BaseHTTPRequestHandler):
             area = parse_qs(urlsplit(self.path).query).get("area", [""])[0]
             self._json(HTTPStatus.OK, map_data(load_graph(self.server.home), area))
         elif path == "/api/concept" and self.server.home is not None:
-            from brainware.interfaces import board
+            from brainware.interfaces import dashboard
 
             name = parse_qs(urlsplit(self.path).query).get("name", [""])[0]
-            self._json(HTTPStatus.OK, {"text": board.concept_text(self.server.home, name, 12)})
+            self._json(HTTPStatus.OK, {"text": dashboard.concept_text(self.server.home, name, 12)})
         elif path == "/api/review/log" and self.server.home is not None:
             from brainware.workflows import review
 

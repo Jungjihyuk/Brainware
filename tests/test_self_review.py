@@ -213,9 +213,9 @@ def test_page_has_review_card(srv: BrainwareServer) -> None:
     assert "<script src=" not in html  # 바깥 스크립트 없음
 
 
-def test_first_page_is_board(srv: BrainwareServer) -> None:
+def test_first_page_is_dashboard(srv: BrainwareServer) -> None:
     html = _page(srv, "/")
-    assert "Brainware 상황판" in html and "/api/board" in html and 'href: "/deep"' in html
+    assert "Brainware 상황판" in html and "/api/dashboard" in html and 'href: "/deep"' in html
     assert "innerHTML" not in html and "<script src=" not in html and "@import" not in html
 
 

@@ -2,7 +2,7 @@
 
 - 앱이 창을 띄울 수 있으면: 복습은 창에서 답(또는 모르겠어요)을 받고 채점은 AI가, 💡 연결은
   사람이 예를 눌러야 승인, 미룸은 이유를 창으로 받는다
-- 앱이 창을 못 띄우면 지금처럼 대화로 (기존 시험 `test_mcp.py` · `test_board.py`가 지킨다)
+- 앱이 창을 못 띄우면 지금처럼 대화로 (기존 시험 `test_mcp.py` · `test_dashboard.py`가 지킨다)
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Any
 import mcp_types as types
 import pytest
 
-from brainware.interfaces import board
+from brainware.interfaces import dashboard
 from brainware.interfaces.load import load_graph
 from brainware.interfaces.mcp_server import build_server
 from brainware.workflows import links, review
@@ -164,7 +164,7 @@ def test_link_is_not_approved_without_dialog(world: tuple[Path, Path, Path]) -> 
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    sid = board.suggestions(home, load_graph(home))[0].id
+    sid = dashboard.suggestions(home, load_graph(home))[0].id
     res, _ = _run(home, [], lambda c: c.call_tool("checkpoint", {"link": sid}), mode="auto")
     assert links.approved(home) == {} and "brainware link --yes" in _text(res)
 
@@ -187,7 +187,7 @@ def test_link_needs_human_yes(world: tuple[Path, Path, Path]) -> None:  # noqa: 
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    sid = board.suggestions(home, load_graph(home))[0].id
+    sid = dashboard.suggestions(home, load_graph(home))[0].id
     # 사람이 아니요 → 승인되지 않는다 (AI가 link를 불러도)
     res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("checkpoint", {"link": sid}))
     assert asked[0].startswith("💡 연결할까요?") and "사용자가 연결을 승인하지 않았다" in _text(res)
@@ -205,4 +205,4 @@ def test_defer_reason_from_dialog(home: Path) -> None:
     )
     assert asked[0].startswith("⏸ 「Checkpoint」을 미룰까요?")
     assert "⏸ 미룸 기록: Checkpoint — 이번 주는 구현 먼저" in _text(res)
-    assert board.defers(home)
+    assert dashboard.defers(home)

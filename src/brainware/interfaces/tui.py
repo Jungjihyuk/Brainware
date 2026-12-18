@@ -1,6 +1,6 @@
 """터미널 상황판 `brainware tui` (상황판의 네 번째 그림): 터미널 칸 하나에 띄워 두는 상황판.
 
-판단은 `status.pace`, 데이터는 `interfaces.board.load` — 글 · `board.html` · MCP Apps가
+판단은 `status.pace`, 데이터는 `interfaces.dashboard.load` — 글 · `dashboard.html` · MCP Apps가
 같은 한 벌을 그린다.
 
 | 칸 | 보이는 것 |
@@ -41,9 +41,9 @@ from textual.widgets import (
 )
 
 from brainware.core.model import Section
-from brainware.interfaces import board as boards
+from brainware.interfaces import dashboard
 from brainware.secret import redact
-from brainware.status.pace import Board, due_rows, due_title, learning_line
+from brainware.status.pace import Dashboard, due_rows, due_title, learning_line
 from brainware.status.topics import RESULT_KO, STATE_KO
 from brainware.workflows import review
 
@@ -230,7 +230,7 @@ class ReviewScreen(ModalScreen[str]):
 class BrainwareTUI(App[None]):
     TITLE = "Brainware"
     CSS = """
-    #board { layout: grid; grid-size: 2 3; grid-rows: 12 1fr 9; grid-columns: 1fr 1fr; }
+    #dashboard { layout: grid; grid-size: 2 3; grid-rows: 12 1fr 9; grid-columns: 1fr 1fr; }
     ReviewScreen { align: center middle; }
     ReviewScreen #card { width: 88; max-width: 96%; height: auto; max-height: 96%;
                          border: round $accent; padding: 1 2; background: $surface; }
@@ -263,14 +263,14 @@ class BrainwareTUI(App[None]):
     def __init__(self, home: Path, *, on: date | None = None, roots: tuple[Path, ...] = ()) -> None:
         super().__init__()
         self.home, self.on, self.roots = home, on, roots
-        self.board: Board | None = None
+        self.dashboard: Dashboard | None = None
         self.selected: str | None = None
         self._sig: tuple[float, ...] = ()
 
     # ---- 그리기 ----
     def compose(self) -> ComposeResult:
         yield Header()
-        with Container(id="board"):
+        with Container(id="dashboard"):
             yield Static(id="walk", classes="panel")
             with VerticalScroll(id="today_box", classes="panel"):
                 yield ListView(id="today")
@@ -295,11 +295,11 @@ class BrainwareTUI(App[None]):
 
     def action_refresh(self) -> None:
         self._sig = _signature(self.home)
-        self.board, _ = boards.load(self.home, self.on)
+        self.dashboard, _ = dashboard.load(self.home, self.on)
         self._draw()
 
     def _draw(self) -> None:
-        b = self.board
+        b = self.dashboard
         walk = self.query_one("#walk", Static)
         if b is None:
             walk.update("프로젝트 기록 없음 — 노트 지도와 복습은 그대로 쓸 수 있다")
@@ -389,7 +389,7 @@ class BrainwareTUI(App[None]):
 
     def _draw_trail(self) -> None:
         """고른 개념: 쓰인 곳 · 정리된 곳 · 지난 복습 + 지나온 길."""
-        b = self.board
+        b = self.dashboard
         box = self.query_one("#trail_box")
         trail = self.query_one("#trail", Static)
         if b is None or self.selected is None:
@@ -436,13 +436,17 @@ class BrainwareTUI(App[None]):
     # ---- 고르기 · 복습 ----
     def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
         name = getattr(event.item, "data_concept", None) if event.item else None
-        if name and self.board and (self.board.topic(name) or name in self.board.timelines):
+        if (
+            name
+            and self.dashboard
+            and (self.dashboard.topic(name) or name in self.dashboard.timelines)
+        ):
             self.selected = name
             self._draw_trail()
 
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted[str]) -> None:
         name = event.node.data
-        if isinstance(name, str) and self.board and self.board.topic(name):
+        if isinstance(name, str) and self.dashboard and self.dashboard.topic(name):
             self.selected = name
             self._draw_trail()
 

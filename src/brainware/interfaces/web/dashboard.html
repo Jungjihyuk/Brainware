@@ -36,7 +36,7 @@ table { width:100%; border-collapse:collapse; margin-top:12px } td,th { text-ali
 </head>
 <body>
 <main id="app"><div class="empty">불러오는 중</div></main>
-<script id="board-data" type="application/json">/*__BOARD_DATA__*/null</script>
+<script id="dashboard-data" type="application/json">/*__DASHBOARD_DATA__*/null</script>
 <script>
 "use strict";
 const NS = "http://www.w3.org/2000/svg";
@@ -248,19 +248,19 @@ window.addEventListener("message", ev => {
     const meta = r._meta || r.meta || {};
     const sc = r.structuredContent || r.structured_content;
     if ("brainware/pages" in meta) show(meta["brainware/pages"]);
-    else if ("brainware/board" in meta) show(meta["brainware/board"]); // null이면 안내
+    else if ("brainware/dashboard" in meta) show(meta["brainware/dashboard"]); // null이면 안내
     else if (sc && "pages" in sc) show(sc.pages);
-    else if (sc && "board" in sc) show(sc.board);
+    else if (sc && "dashboard" in sc) show(sc.dashboard);
   }
 });
 
 (function start() {
-  const raw = document.getElementById("board-data").textContent.trim();
+  const raw = document.getElementById("dashboard-data").textContent.trim();
   let data = null;
-  try { data = JSON.parse(raw.replace("/*__BOARD_DATA__*/", "")); } catch (_) { data = null; }
+  try { data = JSON.parse(raw.replace("/*__DASHBOARD_DATA__*/", "")); } catch (_) { data = null; }
   if (data) { show(data); return; }
   if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && window.parent === window) {
-    fetch("/api/board", { credentials: "same-origin" }).then(r => r.json()).then(j => show(j.pages || j.board)).catch(() => {
+    fetch("/api/dashboard", { credentials: "same-origin" }).then(r => r.json()).then(j => show(j.pages || j.dashboard)).catch(() => {
       $app.textContent = ""; $app.append(el("div", { class: "empty" }, "상황판을 불러오지 못했다"));
     });
     return;
@@ -268,7 +268,7 @@ window.addEventListener("message", ev => {
   if (window.parent !== window) {
     initId = ++rpcId;
     post({ jsonrpc: "2.0", id: initId, method: "ui/initialize",
-      params: { appInfo: { name: "brainware-board", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
+      params: { appInfo: { name: "brainware-dashboard", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
     return;
   }
   $app.textContent = "";

@@ -228,7 +228,7 @@ def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
         first = text.splitlines()[0]
         assert first.startswith("⚙ 설정이 없습니다") and "brainware init" in first, name
         assert "지도: 개념" not in text and "오늘 할 것" not in text, name
-    assert not (home / "board.html").exists() and not (home / "notes.jsonl").exists()
+    assert not (home / "dashboard.html").exists() and not (home / "notes.jsonl").exists()
 
 
 def test_mcp_brain_map_without_read_folders(tmp_path: Path) -> None:

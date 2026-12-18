@@ -113,11 +113,11 @@ TODAY = date(2026, 12, 12)
 
 def test_no_project_and_three_unknowns_draw_learning_list(home: Path) -> None:
     """글 · 그림 데이터 · 채팅이 같은 학습 목록 판이고, 다섯 칸에 모름 3개가 나온다."""
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.status import pace
 
     _leave(home, (6, "양자화"), (10, "MoE"), (11, "KV 캐시"))
-    b, gaps = board.load(home, TODAY)
+    b, gaps = dashboard.load(home, TODAY)
     assert b is not None and b.project == "학습 목록"
     assert b.learning is not None and (b.learning.count, b.learning.last) == (3, "KV 캐시")
     assert b.learning.last_on == date(2026, 12, 11)
@@ -126,7 +126,7 @@ def test_no_project_and_three_unknowns_draw_learning_list(home: Path) -> None:
     assert {r["concept"] for r in pace.due_rows(b)} == names  # 7일 안에 숙지
     assert {i.concept for i in b.today} == names  # 오늘 먼저
     assert sum(b.evidence.debts.values()) == 3  # 따라가나의 근거
-    out = board.text(b, gaps)
+    out = dashboard.text(b, gaps)
     for name in names:
         assert name in out
     d = pace.to_dict(b)
@@ -136,11 +136,11 @@ def test_no_project_and_three_unknowns_draw_learning_list(home: Path) -> None:
 
 def test_due_is_seven_days_after_left(home: Path) -> None:
     """2026-12-10에 남긴 MoE는 복습이 없으면 마감이 2026-12-17이다."""
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.status import pace
 
     _leave(home, (10, "MoE"))
-    b, _ = board.load(home, TODAY)
+    b, _ = dashboard.load(home, TODAY)
     assert b is not None
     (row,) = [r for r in pace.due_rows(b) if r["concept"] == "MoE"]
     assert row["on"] == "2026-12-17"
@@ -148,11 +148,11 @@ def test_due_is_seven_days_after_left(home: Path) -> None:
 
 def test_unknowns_come_before_empty_concepts_and_islands(home: Path) -> None:
     """오늘 먼저 3가지가 모두 모름이다 (빈 개념 · 외딴 문서는 뒤)."""
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.status.gaps import Gap, Mark
 
     _leave(home, (6, "양자화"), (10, "MoE"), (11, "KV 캐시"))
-    b, gaps = board.load(home, TODAY)
+    b, gaps = dashboard.load(home, TODAY)
     marks = {g.mark for g in gaps if isinstance(g, Gap)}
     assert Mark.EMPTY in marks and Mark.ISLAND in marks  # 볼트에 있지만
     assert b is not None and len(b.today) == 3
@@ -161,33 +161,33 @@ def test_unknowns_come_before_empty_concepts_and_islands(home: Path) -> None:
 
 def test_unknowns_without_notes_count_as_asked_no_note(home: Path) -> None:
     """노트가 없는 모름 2개(로라 · KV 캐시)와 노트가 있는 양자화 → 🌱는 2개."""
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.status.gaps import Gap, Mark
 
     _leave(home, (10, "로라"), (11, "KV 캐시"), (11, "양자화"))
-    _, gaps = board.load(home, TODAY)
+    _, gaps = dashboard.load(home, TODAY)
     asked = [g.concept for g in gaps if isinstance(g, Gap) and g.mark == Mark.ASKED_NO_NOTE]
     assert sorted(asked) == ["KV 캐시", "로라"]
 
 
 def test_no_project_and_no_unknowns_is_the_gaps_summary(home: Path) -> None:
     """모름도 없으면 지금처럼 상황판 없이 부족한 곳 요약."""
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
 
-    b, gaps = board.load(home, TODAY)
+    b, gaps = dashboard.load(home, TODAY)
     assert b is None and gaps
-    assert "프로젝트 기록 없이" in board.text(b, gaps)
+    assert "프로젝트 기록 없이" in dashboard.text(b, gaps)
 
 
 def test_learning_list_speaks_of_unknowns_not_project_work(home: Path) -> None:
     """글 · 그림 데이터 · 터미널이 프로젝트 말 대신 모름 말을 쓴다."""
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.status import pace
 
     _leave(home, (6, "양자화"), (10, "MoE"), (11, "KV 캐시"), (11, "로라"))
-    b, gaps = board.load(home, TODAY)
+    b, gaps = dashboard.load(home, TODAY)
     assert b is not None
-    out = board.text(b, gaps)
+    out = dashboard.text(b, gaps)
     assert "🏗 지금: 학습 목록 · 모름 4개 · 최근 남긴 것 「로라」 (12-11)" in out
     assert "내가 남긴 모름  4개" in out and "내가 남긴 부채" not in out
     assert "개념 지도: 모름으로 남긴 개념 4개" in out and "필요한 개념" not in out
@@ -199,19 +199,19 @@ def test_learning_list_speaks_of_unknowns_not_project_work(home: Path) -> None:
     assert d["learning"] == {"count": 4, "last": "로라", "on": "2026-12-11"}
 
 
-def test_project_board_keeps_its_words(home: Path) -> None:
+def test_project_dashboard_keeps_its_words(home: Path) -> None:
     """learning 없이 그리면(프로젝트 상황판) learning이 비고 말이 그대로다."""
     from brainware.interfaces.load import load_graph
     from brainware.status import pace
 
     p = learning.project([ev(10, UNKNOWN, "MoE")])
     assert p is not None
-    b = pace.board(p, load_graph(home), [], [], TODAY)
+    b = pace.dashboard(p, load_graph(home), [], [], TODAY)
     assert b.learning is None and pace.to_dict(b)["learning"] is None
     assert "내가 남긴 부채" in pace.render(b) and "필요한 개념" in pace.render(b)
 
 
-def test_terminal_board_header_for_learning_list(home: Path) -> None:
+def test_terminal_dashboard_header_for_learning_list(home: Path) -> None:
     import asyncio
 
     from textual.widgets import Static

@@ -305,8 +305,8 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
     import tomllib
 
     import brainware
-    from brainware.interfaces import board as board_mod
     from brainware.interfaces import cli
+    from brainware.interfaces import dashboard as dashboard_mod
     from brainware.interfaces import mcp_server as mcp_mod
 
     old = re.compile(r"\b(today|start_question|record_answer)\b")
@@ -324,7 +324,7 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
 
     seen, version = run(home, body)
     # 도구가 돌려주는 안내 글은 이 세 파일의 글자열에서 나온다 (코드 안쪽 이름은 세지 않는다)
-    for mod in (mcp_mod, cli, board_mod):
+    for mod in (mcp_mod, cli, dashboard_mod):
         tree = ast.parse(Path(str(mod.__file__)).read_text(encoding="utf-8"))
         seen += "\n".join(
             n.value
@@ -333,7 +333,7 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
         )
     root = Path(__file__).parent.parent
     readme = (root / "README.md").read_text(encoding="utf-8")
-    page = (root / "src/brainware/interfaces/web/board.html").read_text(encoding="utf-8")
+    page = (root / "src/brainware/interfaces/web/dashboard.html").read_text(encoding="utf-8")
     assert not old.findall(seen)
     # README는 바뀐 이름을 알리는 한 줄에만 옛 이름이 있다
     lines = [ln for ln in readme.splitlines() if old.search(ln)]
@@ -439,5 +439,5 @@ def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> 
     assert [(u.name, u.who.startswith("mcp")) for u in got.values()] == [("MoE", True)]
     assert len(events.log_path(home).read_text(encoding="utf-8").splitlines()) == 1
     assert sorted((p, p.read_bytes()) for p in vault.rglob("*") if p.is_file()) == before
-    board = text(run(home, lambda c: c.call_tool("checkpoint", {})))
-    assert "학습 목록" in board and "MoE" in board  # 채팅에도 같은 학습 목록 판
+    out = text(run(home, lambda c: c.call_tool("checkpoint", {})))
+    assert "학습 목록" in out and "MoE" in out  # 채팅에도 같은 학습 목록 판

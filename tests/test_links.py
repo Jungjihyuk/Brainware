@@ -17,7 +17,7 @@ from brainware.config import VaultConfig, load_config
 from brainware.graph.edges import Kind
 from brainware.graph.project import classify
 from brainware.graph.show import find
-from brainware.interfaces import board
+from brainware.interfaces import dashboard
 from brainware.interfaces.cli import main
 from brainware.interfaces.load import load_graph, load_projects
 from brainware.status import pace
@@ -83,7 +83,7 @@ def test_renamed_move_is_noticed_and_one_approval_links(
 ) -> None:
     vault, proj, home = world
     _index(home)
-    assert board.suggestions(home, load_graph(home)) == []  # 아직 볼트에 없다
+    assert dashboard.suggestions(home, load_graph(home)) == []  # 아직 볼트에 없다
 
     _move_renamed(vault, proj)
     _index(home)
@@ -91,13 +91,13 @@ def test_renamed_move_is_noticed_and_one_approval_links(
     cards_before = {p: p.read_bytes() for p in (proj / "docs").rglob("*.md")}
 
     g = load_graph(home)
-    sugs = board.suggestions(home, g)
+    sugs = dashboard.suggestions(home, g)
     assert len(sugs) == 1
     s = sugs[0]
     assert (s.debt_tag, s.doc_title) == ("D-002", "구조화된 출력 정리")
     assert s.why.startswith("초안과 내용이 같다 (이름이 바뀜")
     # 상황판 오늘에 보인다: 💡 항목으로, 또는 같은 개념의 ⏳ · 🌱 이유 줄에 덧붙여 (가리지 않게)
-    b, _ = board.load(home)
+    b, _ = dashboard.load(home)
     assert b is not None
     assert any(s.id in i.action or s.id in i.reason for i in b.today)
     assert s.id in pace.render(b) and b.suggestions == [s]
@@ -115,8 +115,8 @@ def test_renamed_move_is_noticed_and_one_approval_links(
     proj_view = next(p for p in load_projects(home))
     v = next(v for v in classify(proj_view, g, []) if v.card.id == "D-002")
     assert v.stage == "📝 앎" and v.note == "구조화된 출력 정리"
-    assert board.suggestions(home, g) == []  # 다시 묻지 않는다
-    assert "👍 승인" in board.concept_text(home, "Structured Output")  # 지나온 길
+    assert dashboard.suggestions(home, g) == []  # 다시 묻지 않는다
+    assert "👍 승인" in dashboard.concept_text(home, "Structured Output")  # 지나온 길
 
     # 원천은 그대로: 볼트 지문 변경 0, 카드 · 문서 바이트 그대로, 기록은 기록 폴더에만
     after = audit.take_snapshot(VaultConfig(vault, (NOTES,), ()))
@@ -129,12 +129,12 @@ def test_reject_is_not_asked_again(world: tuple[Path, Path, Path]) -> None:
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    s = board.suggestions(home, load_graph(home))[0]
-    board.decide(home, s.id, False)
-    assert board.suggestions(home, load_graph(home)) == []
+    s = dashboard.suggestions(home, load_graph(home))[0]
+    dashboard.decide(home, s.id, False)
+    assert dashboard.suggestions(home, load_graph(home)) == []
     assert links.approved(home) == {}
     with pytest.raises(ValueError):
-        board.decide(home, "L-000000", True)
+        dashboard.decide(home, "L-000000", True)
 
 
 def test_same_title_is_already_one_point(world: tuple[Path, Path, Path]) -> None:
@@ -145,7 +145,7 @@ def test_same_title_is_already_one_point(world: tuple[Path, Path, Path]) -> None
     )
     _index(home)
     # 이름이 같으면 이미 한 점이라 제안할 것이 없다 (이미 이어짐)
-    assert board.suggestions(home, load_graph(home)) == []
+    assert dashboard.suggestions(home, load_graph(home)) == []
 
 
 def test_mcp_link_yes(world: tuple[Path, Path, Path]) -> None:
@@ -158,7 +158,7 @@ def test_mcp_link_yes(world: tuple[Path, Path, Path]) -> None:
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    sid = board.suggestions(home, load_graph(home))[0].id
+    sid = dashboard.suggestions(home, load_graph(home))[0].id
 
     async def go() -> str:
         async with Client(build_server(home)) as c:
@@ -181,7 +181,7 @@ def test_mcp_link_no(world: tuple[Path, Path, Path]) -> None:
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    sid = board.suggestions(home, load_graph(home))[0].id
+    sid = dashboard.suggestions(home, load_graph(home))[0].id
 
     async def go() -> str:
         async with Client(build_server(home)) as c:
@@ -190,7 +190,7 @@ def test_mcp_link_no(world: tuple[Path, Path, Path]) -> None:
 
     assert "✋ 연결 거절" in asyncio.run(go())
     assert links.approved(home) == {}
-    assert board.suggestions(home, load_graph(home)) == []  # 거절하면 다시 묻지 않는다
+    assert dashboard.suggestions(home, load_graph(home)) == []  # 거절하면 다시 묻지 않는다
 
 
 def test_undo_releases_link_and_asks_again(
@@ -199,15 +199,15 @@ def test_undo_releases_link_and_asks_again(
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    sid = board.suggestions(home, load_graph(home))[0].id
-    board.decide(home, sid, True)
+    sid = dashboard.suggestions(home, load_graph(home))[0].id
+    dashboard.decide(home, sid, True)
     assert links.approved(home)
     assert main(["--home", str(home), "link"]) == 0
     assert f"{sid}  👍 승인" in capsys.readouterr().out  # 정한 연결 목록
     assert main(["--home", str(home), "link", "--undo", sid]) == 0
     assert "↩ 되돌림" in capsys.readouterr().out
     assert links.approved(home) == {}
-    assert [x.id for x in board.suggestions(home, load_graph(home))] == [sid]  # 다시 제안
+    assert [x.id for x in dashboard.suggestions(home, load_graph(home))] == [sid]  # 다시 제안
 
 
 def test_nfd_file_name_is_matched(world: tuple[Path, Path, Path]) -> None:
@@ -219,13 +219,13 @@ def test_nfd_file_name_is_matched(world: tuple[Path, Path, Path]) -> None:
     name = unicodedata.normalize("NFD", "구조화된 출력.md")
     (vault / NOTES / "AI" / name).write_bytes(src.read_bytes())
     _index(home)
-    s = board.suggestions(home, load_graph(home))[0]
+    s = dashboard.suggestions(home, load_graph(home))[0]
     assert unicodedata.normalize("NFC", s.doc_title) == "구조화된 출력"
-    board.decide(home, s.id, True)
+    dashboard.decide(home, s.id, True)
     g = load_graph(home)
     v = next(v for v in classify(next(iter(load_projects(home))), g, []) if v.card.id == "D-002")
     assert v.stage == "📝 앎"
-    assert board.suggestions(home, g) == []
+    assert dashboard.suggestions(home, g) == []
 
 
 def _thumbs(home: Path) -> list[tuple[str, str, str, str, list[str]]]:
@@ -249,10 +249,10 @@ def test_timeline_thumbs_keep_their_text(world: tuple[Path, Path, Path]) -> None
     _move_renamed(vault, proj)
     _index(home)
     before = datetime.now() - timedelta(seconds=1)
-    s = board.suggestions(home, load_graph(home))[0]
-    board.decide(home, s.id, True, who="mcp")
-    board.undo(home, s.id)
-    board.decide(home, s.id, False)
+    s = dashboard.suggestions(home, load_graph(home))[0]
+    dashboard.decide(home, s.id, True, who="mcp")
+    dashboard.undo(home, s.id)
+    dashboard.decide(home, s.id, False)
     doc = f"{NOTES}/AI/구조화된 출력 정리.md"
     refs = [s.debt_ref, doc]
     assert _thumbs(home) == [
@@ -276,10 +276,10 @@ def test_decisions_live_only_in_links_log(world: tuple[Path, Path, Path]) -> Non
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    s = board.suggestions(home, load_graph(home))[0]
-    board.decide(home, s.id, True)
-    board.undo(home, s.id)
-    board.decide(home, s.id, False)
+    s = dashboard.suggestions(home, load_graph(home))[0]
+    dashboard.decide(home, s.id, True)
+    dashboard.undo(home, s.id)
+    dashboard.decide(home, s.id, False)
     kinds = [r["kind"] for r in store.read_lines(links.log_path(home))]
     assert kinds == [links.YES, links.UNDO, links.NO]
     assert store.read_lines(events.log_path(home)) == []
@@ -295,11 +295,11 @@ def test_old_thumb_rows_are_not_doubled(world: tuple[Path, Path, Path]) -> None:
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    s = board.suggestions(home, load_graph(home))[0]
-    board.decide(home, s.id, True)
+    s = dashboard.suggestions(home, load_graph(home))[0]
+    dashboard.decide(home, s.id, True)
     old = Event(datetime.now(), APPROVED, "사람", f"노트 「{s.doc_title}」 연결 승인",
                 dst=s.doc_ref, why=s.why, refs=[s.debt_ref, s.doc_ref])  # fmt: skip
     events.record(home, old)  # 예전 버전이 하던 대로
-    board.defer(home, "Checkpoint", "이번 주는 바쁨", datetime.now().date())
+    dashboard.defer(home, "Checkpoint", "이번 주는 바쁨", datetime.now().date())
     assert [t[0] for t in _thumbs(home)] == [f"노트 「{s.doc_title}」 연결 승인"]
     assert [e.kind for e in events.from_own(home)] == ["미룸"]  # 다른 사건은 그대로
