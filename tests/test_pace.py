@@ -292,3 +292,42 @@ def test_one_line() -> None:
          task("W-002-T02", "재시도 붙이기", after=["W-002-T01"])],
     )  # fmt: skip
     assert pace.line(board(p)) == "🧬 🛑 멈추고 복습할 때 · 오늘: ⏳ 노드 다시 시도 → 복습"
+
+
+def test_resolved_card_without_evidence_is_one_quiet_row() -> None:
+    """카드는 해결인데 복습 통과가 없으면 "언제까지"에 한 줄로만, 기한 · 오늘 목록 없이."""
+    p = project([debt(1, "Reducer", day(20), ["W-001"], status="resolved")],
+                [task("W-001-T01", "리듀서 쓰기")])  # fmt: skip
+    b = board(p)
+    rows = [r for r in pace.due_rows(b) if r["concept"] == "Reducer"]
+    assert len(rows) == 1 and rows[0]["why"] == pace.NO_EVIDENCE and rows[0]["on"] == ""
+    assert rows[0]["card"] == "resolved" and rows[0]["flag"] == ""
+    assert all(it.concept != "Reducer" for it in b.today)
+    text = pace.render(b)
+    assert text.count(pace.NO_EVIDENCE) == 1
+    assert not [ln for ln in text.splitlines() if "Reducer" in ln and ("지남" in ln or "⏳" in ln)]
+
+
+def test_open_card_remembered_gets_a_close_suggestion() -> None:
+    """카드는 열렸고 생긴 뒤 힌트 없이 통과했으면 💡 닫기 제안 (날짜 · 노트). 카드는 그대로."""
+    d = debt(1, "Reducer", day(10), ["W-001"])
+    p = project([d], [task("W-001-T01", "리듀서 쓰기", done_days_ago=1)])
+    doc = Doc(ref="n/Reducer.md", title="Reducer", source="노트", area="n")
+    g = graph(p, [doc])
+    reviews = [Review("Reducer", day(2), correct=True)]
+    asked, uses = project_signals(p, TODAY)
+    gaps = find_gaps(g, Signals(reviews=reviews, asked=asked, uses=uses), TODAY)
+    b = pace.board(p, g, reviews, gaps, TODAY)
+    (it,) = [i for i in b.today if i.label == "닫기 제안"]
+    assert it.tag == "D-001" and it.action == pace.CLOSE
+    assert day(2).isoformat() in it.reason and "n/Reducer.md" in it.reason
+    assert d.status == "new"  # Brainware는 카드를 바꾸지 않는다
+    p.debts[0].status = "resolved"
+    assert [i for i in pace.board(p, g, reviews, gaps, TODAY).today if i.label == "닫기 제안"] == []
+
+
+def test_practicing_card_is_tagged_on_its_row() -> None:
+    p = project([debt(1, "Reducer", day(2), ["W-001"], status="practicing")],
+                [task("W-001-T01", "리듀서 쓰기")])  # fmt: skip
+    (row,) = pace.due_rows(board(p))
+    assert row["why"].endswith("카드 연습 중") and row["card"] == "practicing"
