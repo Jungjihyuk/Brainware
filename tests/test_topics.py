@@ -522,8 +522,10 @@ def test_known_debt_leaves_every_place(home: Path) -> None:
     b = _board(home)
     assert "사람이 물은 것" not in [r["concept"] for r in pace.due_rows(b)]
     assert "사람이 물은 것" not in [i.concept for i in b.today]
-    with pytest.raises(ValueError, match="아는 기술 목록"):
+    with pytest.raises(ValueError, match="아는 기술 목록") as e:
         board.set_known(home, "SQLite", False)
+    assert "프로젝트 쪽(LanternSpec)" in str(e.value) and "빼 주세요" in str(e.value)
+    assert _view(_board(home), "SQLite").known  # 거절했으니 그대로 "이미 앎"
 
 
 def test_labels_keep_old_values_and_show_the_real_name(home: Path) -> None:
