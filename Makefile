@@ -1,9 +1,10 @@
 # Brainware 개발용 명령 — `make` 또는 `make help`로 목록을 본다.
 SHELL := /bin/bash
-.PHONY: help check release
+.PHONY: help check release mcpb
 
 help:
 	@echo "make check                   확인 네 가지 — 포맷 · 린트 · 타입 검사 · 테스트"
+	@echo "make mcpb                    Claude Desktop 묶음 만들기 → dist/brainware-<버전>.mcpb (Node.js의 npx 필요)"
 	@echo "make release VERSION=0.2.0   배포 — 안전 확인 → 확인 네 가지 → CHANGELOG에 버전 찍기 → uv version → 커밋 · 태그 → push"
 	@echo "                             (태그가 올라가면 GitHub Actions가 PyPI에 올린다. 먼저 CHANGELOG.md의 [Unreleased]에 바뀐 점을 적는다)"
 
@@ -12,6 +13,9 @@ check:
 	uv run ruff check .
 	uv run pyright
 	uv run pytest -q
+
+mcpb:
+	uv run python scripts/build_mcpb.py
 
 release:
 	@test -n "$(VERSION)" || { echo "✖ 버전을 주세요: make release VERSION=0.2.0"; exit 1; }
