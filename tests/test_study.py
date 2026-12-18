@@ -58,3 +58,14 @@ def test_cli_unknown_and_known_work_without_any_project(tmp_path: Path) -> None:
     assert main(["--home", str(home), "known", "MoE", "--undo"]) == 0
     assert now() == ["MoE"]
     assert all(e.who == "cli" for e in events.from_own(home))
+
+
+def test_timeline_shows_unknown_as_moreum() -> None:
+    """저장 값은 옛 기록과 같고, 지나온 길에는 "모름"으로 보인다."""
+    from brainware.core.model import kind_label
+    from brainware.status import events
+
+    assert UNKNOWN == "다시 배움"  # 옛 기록과 같은 저장 값
+    assert kind_label(UNKNOWN) == "🌱 모름" and kind_label(KNOWN) == "🙆 이미 앎"
+    out = events.render([ev(10, UNKNOWN, "MoE")])
+    assert "🌱 모름  MoE  (cli)" in out and "다시 배움" not in out

@@ -183,7 +183,7 @@ SUGGESTED = "제안"
 APPROVED = "승인"
 DEFERRED = "미룸"
 KNOWN = "이미 앎"  # 사람이 이미 안다고 했다
-UNKNOWN = "다시 배움"  # 이미 앎을 되돌렸다
+UNKNOWN = "다시 배움"  # 모른다고 남겼다 (저장 값은 옛 기록과 같게 둔다. 보일 때는 "모름")
 MADE = "만듦"  # 10분 만들기를 끝냈다
 PLACED = (
     "자리 바뀜"  # 안쪽에서만 쓴다: 파일이 지금 자리에 놓인 때 (옮김의 시각). 타임라인에 안 보임
@@ -192,9 +192,15 @@ PLACED = (
 ICON = {
     BORN: "🧠", ASKED: "❓", STARTED: "▶", FINISHED: "✔", DRAFTED: "✏️", DRAFT_GONE: "📤",
     DOC_BORN: "📄", MOVED: "📦", LINKED: "🔗", QUESTION: "🎯", VERDICT: "🧑", GRADE: "🤖",
-    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "↩", MADE: "🛠",
+    SUGGESTED: "💡", APPROVED: "👍", DEFERRED: "⏸", KNOWN: "🙆", UNKNOWN: "🌱", MADE: "🛠",
 }  # fmt: skip
 KINDS = tuple(ICON)
+SHOWN = {UNKNOWN: "모름"}  # 저장 값과 보이는 말이 다른 종류
+
+
+def kind_label(kind: str) -> str:
+    """사건 종류를 사람에게 보일 때의 아이콘과 말."""
+    return f"{ICON.get(kind, '·')} {SHOWN.get(kind, kind)}"
 
 
 def on_day(d: date) -> datetime:

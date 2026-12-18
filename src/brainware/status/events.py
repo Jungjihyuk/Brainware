@@ -38,7 +38,6 @@ from brainware.core.model import (
     DRAFTED,
     FINISHED,
     GRADE,
-    ICON,
     KINDS,
     LINKED,
     MADE,
@@ -49,6 +48,7 @@ from brainware.core.model import (
     VERDICT,
     Event,
     Project,
+    kind_label,
     local,
     on_day,
 )
@@ -337,9 +337,7 @@ def render(events: list[Event], limit: int = 30) -> str:
         last_day = day
         what = e.what if len(e.what) <= 60 else e.what[:59] + "…"
         tail = " · ".join(x for x in (e.why, e.who) if x)
-        lines.append(
-            f"  {stamp}  {ICON.get(e.kind, '·')} {e.kind}  {what}" + (f"  ({tail})" if tail else "")
-        )
+        lines.append(f"  {stamp}  {kind_label(e.kind)}  {what}" + (f"  ({tail})" if tail else ""))
     return "\n".join(lines)
 
 

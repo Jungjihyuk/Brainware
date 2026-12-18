@@ -407,7 +407,7 @@ class BrainwareTUI(App[None]):
             t.append(f"지난 복습  {last}\n")
         evs = b.timelines.get(self.selected, [])
         if evs:
-            from brainware.status.events import ICON
+            from brainware.status.events import kind_label
 
             t.append("\n지나온 길\n", style="bold")
             last_day = None
@@ -417,7 +417,7 @@ class BrainwareTUI(App[None]):
                 last_day = day
                 stamp = e.at.strftime("%H:%M") if e.exact else "  —  "
                 t.append(f"{head} {stamp}  ", style="dim")
-                t.append(f"{ICON.get(e.kind, '·')} {e.kind}  ", style="bold")
+                t.append(f"{kind_label(e.kind)}  ", style="bold")
                 t.append((e.what if len(e.what) <= 34 else e.what[:33] + "…") + "\n")
         near = cast("list[dict[str, Any]]", (b.maps.get(self.selected) or {}).get("near", []))
         if near:
