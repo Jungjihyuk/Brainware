@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -17,6 +18,7 @@ from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
 from brainware.graph.project import remembered_on
+from brainware.status.study import Unknown
 from brainware.status.topics import NoteRef, find_notes
 
 FIND = "brainware.find/1"
@@ -96,12 +98,15 @@ def evidence(
     reviews: list[Review],
     made: list[tuple[str, date, str]],
     cards: list[Debt],
+    unknowns: Mapping[str, Unknown] | None = None,
 ) -> dict[str, Any]:
-    """개념 하나의 이해 증거 (`brainware.evidence/1`): 노트 · 복습 · 7일 통과 · 만듦.
+    """개념 하나의 이해 증거 (`brainware.evidence/1`): 노트 · 복습 · 7일 통과 · 만듦 · 모름.
 
-    `made`는 (개념, 날, 결과 링크), `cards`는 등록한 프로젝트의 카드 · 개념이다.
+    `made`는 (개념, 날, 결과 링크), `cards`는 등록한 프로젝트의 카드 · 개념, `unknowns`는
+    Brainware에 직접 남긴 모름(개념 열쇠 → 모름)이다.
     🔁 기억함(`remembered`)은 상황판과 같은 기준이다. 생긴 날은 같은 이름 카드의 가장 이른 날,
-    카드가 없으면 첫 복습 날이다. 닫을지는 적지 않는다 (카드 주인이 정한다).
+    카드가 없으면 모름으로 남긴 날, 그것도 없으면 첫 복습 날이다. 닫을지는 적지 않는다
+    (카드 주인이 정한다).
     """
     names = names_of(concept, aliases)
     keys = concept_keys(graph, names) if names else set[str]()
@@ -116,6 +121,13 @@ def evidence(
         for c in cards
         if c.created and keys & {concept_key(n) for n in [c.name, *c.aliases]}
     ]
+    left = next(
+        (u for k in [*(concept_key(n) for n in names), *sorted(keys)]
+         if (u := (unknowns or {}).get(k)) is not None),
+        None,
+    )  # fmt: skip
+    if not born and left is not None:
+        born = [left.since]
     first = min(born) if born else (mine[0].on if mine else None)
     on = None
     if mine:
@@ -125,9 +137,10 @@ def evidence(
     return {
         "schema": EVIDENCE,
         "concept": names[0] if names else nfc(concept),
-        "found": bool(note or mine or done),
+        "found": bool(note or mine or done or left),
         "note": note,
         "reviews": [{"on": r.on.isoformat(), "result": result_of(r)} for r in mine],
         "remembered": {"passed": on is not None, "on": on.isoformat() if on else None},
         "made": [{"on": d.isoformat(), "link": link} for d, link in sorted(done)],
+        "unknown": {"since": left.since.isoformat()} if left else None,
     }

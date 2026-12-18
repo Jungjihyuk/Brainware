@@ -10,6 +10,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **`brainware find <용어> --json`** — 용어에 닿는 노트(경로 · 제목 · 원천 · 있음/일부)와 왜 이었는지 근거를 JSON으로 낸다. 다른 도구(예: LanternSpec)가 노트를 찾을 때 읽는 공개 형식이고 `schema` 값으로 형식을 지킨다. 노트가 없으면 빈 목록과 종료 코드 0
 - **`brainware evidence <개념> --json`** — 개념 하나의 이해 증거(노트 위치 · 복습 기록 · 🔁 기억함 여부와 날짜 · 10분 만들기 기록)를 JSON으로 낸다. 다른 도구가 카드를 닫기 전에 근거로 읽는다. 기록이 없는 개념이면 빈 값과 종료 코드 0
 
+- **`evidence --json`에 `unknown` 칸** — Brainware에 남긴 모름이면 `{"since": 남긴 날}`, 아니면 `null`. 모름만 있어도 `found`는 true. 칸을 더한 것이라 `brainware.evidence/1` 그대로
 - **`brainware unknown <개념>`** — 모르는 개념을 Brainware 기록(`~/.brainware`)에 남긴다. MCP는 지금의 `checkpoint(known=개념, yes=false)`를 쓰고, AI는 사용자가 남겨 달라고 할 때만 부른다
 
 ### 바뀜
