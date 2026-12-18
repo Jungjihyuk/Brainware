@@ -177,54 +177,68 @@ def organize(
 
 
 def load(home: Path, today: date | None = None) -> tuple[Board | None, list[object]]:
-    """지금 프로젝트의 상황판과 부족한 곳 목록.
+    """지금 프로젝트(1페이지)의 상황판과 부족한 곳 목록. 상황판이 없으면 None."""
+    bs, gaps = pages(home, today)
+    return (bs[0] if bs else None), gaps
 
-    지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 등록한 프로젝트가 없으면 직접 남긴
-    모름으로 만든 "내 공부"를 그리고, 그것도 없으면 상황판은 None.
+
+def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[object]]:
+    """등록한 프로젝트마다 상황판 한 장씩, 할 일이 최근에 움직인 순으로. 부족한 곳은 전체 목록.
+
+    1페이지 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 페이지마다 물음 · 씀은 그 프로젝트 것만
+    세어 다른 프로젝트에서 물은 개념이 섞이지 않는다 (복습 · 만듦은 사람 기록이라 함께 쓴다).
+    등록한 프로젝트가 없으면 직접 남긴 모름으로 만든 "내 공부" 한 장, 그것도 없으면 빈 목록.
     """
+    from brainware.core.model import Project
     from brainware.graph.project import project_signals
     from brainware.interfaces.load import load_graph, load_projects
+    from brainware.status import study
     from brainware.status.gaps import Signals, find_gaps
+    from brainware.workflows import make
 
     today = today or date.today()
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    from brainware.status import study
-    from brainware.workflows import make
-
     own = None if projects else study.project(events.from_own(home))
     if own is not None:
         projects = [own]  # 계산은 프로젝트와 같다. 모름이 🌱 물었지만 노트 없음으로도 세어진다
 
     made = make.made_on(home)
-    sig = Signals(reviews=reviews, made=set(made))
-    for p in projects:
-        asked, uses = project_signals(p, today)
-        sig.asked += asked
-        sig.uses += uses
-    gaps = find_gaps(graph, sig, today)
+
+    def signals(ps: Sequence[Project]) -> Signals:
+        sig = Signals(reviews=reviews, made=set(made))
+        for p in ps:
+            asked, uses = project_signals(p, today)
+            sig.asked += asked
+            sig.uses += uses
+        return sig
+
+    gaps = find_gaps(graph, signals(projects), today)
     if not projects:
-        return None, list(gaps)
+        return [], list(gaps)
     if own is not None:
         b = board(own, graph, reviews, gaps, today, defers(home), [], known(home), {}, made,
                   study=True)  # fmt: skip
-        return _filled(b, home, graph, own.debts), list(gaps)
+        return [_filled(b, home, graph, own.debts)], list(gaps)
 
-    def last(p: object) -> datetime:
-        from brainware.core.model import Project
-
-        assert isinstance(p, Project)
+    def last(p: Project) -> datetime:
         times = [t for x in p.tasks for t in (x.started, x.finished) if t]
         return max(times, default=datetime.min)
 
-    current = max(projects, key=last)
-    points = [*current.debts, *current.topics]
-    mine = {d.ref for d in points}  # 지금 프로젝트의 막힌 것 · 개념만
-    sugs = [x for x in suggestions(home, graph) if x.debt_ref in mine]
-    b = board(current, graph, reviews, gaps, today, defers(home), sugs,
-              known(home), labels(home, current.name), made)  # fmt: skip
-    return _filled(b, home, graph, points), list(gaps)
+    ordered = sorted(projects, key=last, reverse=True)  # 같으면 등록 순서 그대로
+    sugs_all = suggestions(home, graph)
+    is_known, ds = known(home), defers(home)
+    out: list[Board] = []
+    for p in ordered:
+        mine_gaps = gaps if len(projects) == 1 else find_gaps(graph, signals([p]), today)
+        points = [*p.debts, *p.topics]
+        mine = {d.ref for d in points}  # 이 프로젝트의 막힌 것 · 개념만
+        sugs = [x for x in sugs_all if x.debt_ref in mine]
+        b = board(p, graph, reviews, mine_gaps, today, ds, sugs, is_known, labels(home, p.name),
+                  made)  # fmt: skip
+        out.append(_filled(b, home, graph, points))
+    return out, list(gaps)
 
 
 def _filled(b: Board, home: Path, graph: Graph, points: Sequence[Debt | Topic]) -> Board:
