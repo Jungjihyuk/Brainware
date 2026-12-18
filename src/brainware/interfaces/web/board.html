@@ -30,6 +30,8 @@ table { width:100%; border-collapse:collapse; margin-top:12px } td,th { text-ali
 .maplist { display:none } .maplist h3 { margin:14px 0 4px } .maplist p { padding:5px 0 }
 @media (max-width:720px) { .map { display:none } .maplist { display:block } }
 .empty { padding:40px; text-align:center; color:var(--mute) } .late { color:var(--no); font-weight:600 }
+.head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px }
+.pager { display:flex; align-items:center; gap:6px; flex:none } .pager span { font-size:14px; color:var(--mute); min-width:3.2em; text-align:center } .pager button { padding:3px 10px; font-size:16px; line-height:1.3 } .pager button:disabled { opacity:.35; cursor:default }
 </style>
 </head>
 <body>
@@ -70,12 +72,28 @@ function card(q, n, total, parts, keys) {
     bar(parts), key(keys || parts));
 }
 
+// 프로젝트마다 한 장. 넘김은 화면 안에서만 (checkpoint를 다시 부르지 않는다)
+let PAGES = [], AT = 0;
+function show(data) {
+  PAGES = Array.isArray(data) ? data : data ? [data] : [];  // 옛 모양(객체 하나)도 한 페이지로
+  AT = 0;
+  render(PAGES[0] || null);
+}
+function pager() {
+  if (PAGES.length < 2) return null;
+  const go = (i) => { AT = i; render(PAGES[AT]); window.scrollTo(0, 0); };
+  const prev = el("button", { "aria-label": "이전 프로젝트", title: AT ? PAGES[AT - 1].project : null }, "‹");
+  const next = el("button", { "aria-label": "다음 프로젝트", title: AT < PAGES.length - 1 ? PAGES[AT + 1].project : null }, "›");
+  prev.disabled = AT === 0; next.disabled = AT === PAGES.length - 1;
+  prev.addEventListener("click", () => go(AT - 1)); next.addEventListener("click", () => go(AT + 1));
+  return el("nav", { class: "pager", "aria-label": "프로젝트 넘기기" }, prev, el("span", {}, `${AT + 1} / ${PAGES.length}`), next);
+}
 function render(d) {
   $app.textContent = "";
   if (!d) { $app.append(el("div", { class: "empty" }, "프로젝트 기록이 없어 이 칸은 비어 있습니다. 노트 지도와 복습은 그대로 쓸 수 있습니다.")); sizeChanged(); return; }
   const w = d.work || {}, p = d.pace || {}, e = d.evidence || {}, s = d.study;
   const md = (iso) => (iso || "").slice(5);  // 2026-12-11 → 12-11
-  $app.append(el("section", {}, el("h1", {}, d.project), s
+  $app.append(el("section", {}, el("div", { class: "head" }, el("h1", {}, d.project), pager()), s
     ? el("p", {}, el("b", {}, `모름 ${s.count}개`), " · 최근 남긴 것 ", el("b", {}, `「${s.last}」`), el("span", { class: "mute" }, ` (${md(s.on)})`))
     : el("p", {}, "지금 하는 작업: ", el("b", {}, w.title || "-"), el("span", { class: "mute" }, ` · 할 일 ${w.total}개 중 ${w.done}개 끝`))));
 
@@ -229,8 +247,10 @@ window.addEventListener("message", ev => {
     const r = m.params || {};
     const meta = r._meta || r.meta || {};
     const sc = r.structuredContent || r.structured_content;
-    if ("brainware/board" in meta) render(meta["brainware/board"]); // null이면 안내
-    else if (sc && "board" in sc) render(sc.board);
+    if ("brainware/pages" in meta) show(meta["brainware/pages"]);
+    else if ("brainware/board" in meta) show(meta["brainware/board"]); // null이면 안내
+    else if (sc && "pages" in sc) show(sc.pages);
+    else if (sc && "board" in sc) show(sc.board);
   }
 });
 
@@ -238,9 +258,9 @@ window.addEventListener("message", ev => {
   const raw = document.getElementById("board-data").textContent.trim();
   let data = null;
   try { data = JSON.parse(raw.replace("/*__BOARD_DATA__*/", "")); } catch (_) { data = null; }
-  if (data) { render(data); return; }
+  if (data) { show(data); return; }
   if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && window.parent === window) {
-    fetch("/api/board", { credentials: "same-origin" }).then(r => r.json()).then(j => render(j.board)).catch(() => {
+    fetch("/api/board", { credentials: "same-origin" }).then(r => r.json()).then(j => show(j.pages || j.board)).catch(() => {
       $app.textContent = ""; $app.append(el("div", { class: "empty" }, "상황판을 불러오지 못했다"));
     });
     return;

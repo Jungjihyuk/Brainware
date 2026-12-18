@@ -126,3 +126,11 @@ def test_mcp_checkpoint_carries_every_page(two: Path) -> None:
     meta: dict[str, Any] = dict(asyncio.run(go()).meta or {})
     assert [x["project"] for x in meta["brainware/pages"]] == ["other", "proj"]
     assert meta["brainware/board"]["project"] == "other"  # 옛 화면은 1페이지를 그린다
+
+
+def test_template_pages_inside_the_screen() -> None:
+    html = board.template()
+    assert 'aria-label": "다음 프로젝트"' in html and 'aria-label": "이전 프로젝트"' in html
+    assert "brainware/pages" in html  # MCP 화면은 페이지 목록을 받는다
+    assert "PAGES.length < 2) return null" in html  # 한 장이면 단추가 없다
+    assert "tools/call" not in html.split("function pager", 1)[1].split("function render", 1)[0]
