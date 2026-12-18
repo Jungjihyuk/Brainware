@@ -583,4 +583,4 @@ def test_unknown_outside_the_project_leaves_the_project_board_as_is(home: Path) 
     got = board.set_known(home, "MoE", False)
     assert got.name == "MoE" and got.hidden
     after = _board(home)
-    assert after.study is None and pace.to_dict(after) == before
+    assert after.learning is None and pace.to_dict(after) == before

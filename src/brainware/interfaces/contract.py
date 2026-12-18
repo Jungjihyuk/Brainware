@@ -18,7 +18,7 @@ from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
 from brainware.graph.project import remembered_on
-from brainware.status.study import Unknown
+from brainware.status.learning import Unknown
 from brainware.status.topics import NoteRef, find_notes
 
 FIND = "brainware.find/1"

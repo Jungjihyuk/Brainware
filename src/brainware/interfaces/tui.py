@@ -43,7 +43,7 @@ from textual.widgets import (
 from brainware.core.model import Section
 from brainware.interfaces import board as boards
 from brainware.secret import redact
-from brainware.status.pace import Board, due_rows, due_title, study_line
+from brainware.status.pace import Board, due_rows, due_title, learning_line
 from brainware.status.topics import RESULT_KO, STATE_KO
 from brainware.workflows import review
 
@@ -305,8 +305,8 @@ class BrainwareTUI(App[None]):
             walk.update("프로젝트 기록 없음 — 노트 지도와 복습은 그대로 쓸 수 있다")
             return
         self.sub_title = (
-            f"{b.project} · {study_line(b.study)}"
-            if b.study
+            f"{b.project} · {learning_line(b.learning)}"
+            if b.learning
             else f"{b.project} · 지금 「{b.work}」 할 일 {b.work_done}/{b.work_total}"
         )
         p, e = b.pace, b.evidence
@@ -319,9 +319,9 @@ class BrainwareTUI(App[None]):
             _bar(((e.ok, "green", "있음"), (e.part, "yellow", "일부"), (e.no, "red", "없음")))
         )
         kinds = " · ".join(f"{k} {n}" for k, n in e.debts.items())
-        t.append("내가 남긴 모름  " if b.study else "내가 남긴 부채  ")
+        t.append("내가 남긴 모름  " if b.learning else "내가 남긴 부채  ")
         t.append(f"{sum(e.debts.values())}개", style="bold")
-        t.append(f"  {'' if b.study else kinds}\n", style="dim")
+        t.append(f"  {'' if b.learning else kinds}\n", style="dim")
         t.append("복습에서 맞힌 개념  ")
         t.append(f"{e.correct} / {e.reviewed}\n", style="bold")
         t.append_text(
@@ -348,7 +348,7 @@ class BrainwareTUI(App[None]):
 
         tree = cast("Tree[str]", self.query_one("#flow", Tree))
         tree.clear()
-        tree.root.set_label(f"{'모름으로 남긴' if b.study else '필요한'} 개념 {len(b.topics)}개")
+        tree.root.set_label(f"{'모름으로 남긴' if b.learning else '필요한'} 개념 {len(b.topics)}개")
         groups: dict[str, Any] = {}
         for v in b.topics:
             if v.group not in groups:

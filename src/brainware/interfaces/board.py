@@ -107,7 +107,7 @@ def set_known(
 
     프로젝트의 아는 기술 목록에 있는 것을 모름으로 바꾸려 하면 ValueError (주인은 프로젝트 쪽).
     """
-    from brainware.status.study import STUDY
+    from brainware.status.learning import LEARNING
 
     b, _ = load(home)
     v = b.topic(concept) if b else None
@@ -121,7 +121,7 @@ def set_known(
         )
     kind = KNOWN if yes else UNKNOWN
     events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
-    return Marked(name, hidden=b is not None and b.project != STUDY and v is None)
+    return Marked(name, hidden=b is not None and b.project != LEARNING and v is None)
 
 
 def labels(home: Path, project: str) -> dict[str, Label]:
@@ -187,12 +187,12 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[obje
 
     1페이지 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 페이지마다 물음 · 씀은 그 프로젝트 것만
     세어 다른 프로젝트에서 물은 개념이 섞이지 않는다 (복습 · 만듦은 사람 기록이라 함께 쓴다).
-    등록한 프로젝트가 없으면 직접 남긴 모름으로 만든 "내 공부" 한 장, 그것도 없으면 빈 목록.
+    등록한 프로젝트가 없으면 직접 남긴 모름으로 만든 "학습 목록" 한 장, 그것도 없으면 빈 목록.
     """
     from brainware.core.model import Project
     from brainware.graph.project import project_signals
     from brainware.interfaces.load import load_graph, load_projects
-    from brainware.status import study
+    from brainware.status import learning
     from brainware.status.gaps import Signals, find_gaps
     from brainware.workflows import make
 
@@ -200,7 +200,7 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[obje
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    own = None if projects else study.project(events.from_own(home))
+    own = None if projects else learning.project(events.from_own(home))
     if own is not None:
         projects = [own]  # 계산은 프로젝트와 같다. 모름이 🌱 물었지만 노트 없음으로도 세어진다
 
@@ -219,7 +219,7 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[obje
         return [], list(gaps)
     if own is not None:
         b = board(own, graph, reviews, gaps, today, defers(home), [], known(home), {}, made,
-                  study=True)  # fmt: skip
+                  learning=True)  # fmt: skip
         return [_filled(b, home, graph, own.debts)], list(gaps)
 
     def last(p: Project) -> datetime:

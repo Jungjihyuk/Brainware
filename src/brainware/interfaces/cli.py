@@ -501,7 +501,7 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
     """개념 하나의 이해 증거: 노트 · 복습 · 7일 통과 · 만듦 (--json: 다른 도구용)."""
     from brainware.interfaces import contract
     from brainware.interfaces.load import load_graph, load_projects
-    from brainware.status import events, study
+    from brainware.status import events, learning
     from brainware.workflows import make
     from brainware.workflows.review import signals_reviews
 
@@ -512,7 +512,7 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
         reviews=signals_reviews(cfg.home),
         made=[(m.concept, m.on, m.link) for m in make.made(cfg.home)],
         cards=cards,
-        unknowns=study.unknowns(events.from_own(cfg.home)),
+        unknowns=learning.unknowns(events.from_own(cfg.home)),
     )  # fmt: skip
     if args.json:
         _print_json(data)
