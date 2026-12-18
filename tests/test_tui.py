@@ -1,4 +1,4 @@
-"""터미널 상황판 `brainware tui` (상황판의 네 번째 그림).
+"""터미널 대시보드 `brainware tui` (학습 대시보드의 네 번째 그림).
 
 - 같은 데이터 한 벌: 따라가나 · 오늘 · 흐름도 · 지나온 길 · 언제까지가 그려진다
 - 고르면 지나온 길이 바뀐다, `v`로 그 자리에서 복습 → 내 판정(채점 대기)이 기록에 남는다
@@ -45,14 +45,14 @@ def _text(app: BrainwareTUI, wid: str) -> str:
     return str(app.query_one(wid, Static).render())
 
 
-def test_board_and_review_in_terminal(home: Path, tmp_path: Path) -> None:
+def test_dashboard_and_review_in_terminal(home: Path, tmp_path: Path) -> None:
     async def go() -> None:
         app = BrainwareTUI(home)
         async with app.run_test(size=(150, 46)) as pilot:
             await pilot.pause()
-            assert app.board is not None
+            assert app.dashboard is not None
             walk = _text(app, "#walk")
-            assert app.board.pace.walk.label in walk
+            assert app.dashboard.pace.walk.label in walk
             for part in ("내 노트에 없는 개념", "내가 남긴 부채", "복습에서 맞힌 개념"):
                 assert part in walk
             trail = _text(app, "#trail")  # 고른 개념: 정리된 곳 · 지나온 길

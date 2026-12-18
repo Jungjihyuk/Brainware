@@ -1,4 +1,4 @@
-"""이해 페이스와 마감, 글 상황판.
+"""이해 페이스와 마감, 글 대시보드.
 
 - 세 상황(나란히 · 뒤처짐 · 멈춤)에서 맞는 판정과 이유 한 줄. 점수 없이 사실 숫자만
 - 열린 막힌 것마다 마감과 이유. 사람이 적은 예정일이 없으면 지어낸 날짜 0
@@ -52,12 +52,12 @@ def graph(p: Project, docs: list[Doc] | None = None) -> Graph:
     return build_graph(build_concepts(docs, p.debts), docs, p.debts)
 
 
-def board(p: Project, reviews: list[Review] | None = None) -> pace.Board:
+def dashboard(p: Project, reviews: list[Review] | None = None) -> pace.Dashboard:
     g = graph(p)
     reviews = reviews or []
     asked, uses = project_signals(p, TODAY)
     gaps = find_gaps(g, Signals(reviews=reviews, asked=asked, uses=uses), TODAY)
-    return pace.board(p, g, reviews, gaps, TODAY)
+    return pace.dashboard(p, g, reviews, gaps, TODAY)
 
 
 # --- 세 상황 ----------------------------------------------------------------------
@@ -72,7 +72,7 @@ def test_together_when_understanding_keeps_up() -> None:
         ],
     )
     # 생긴 다음 날 이후 힌트 없이 맞혔다 → 🔁 기억함
-    b = board(p, [Review("체크포인터", day(1), correct=True)])
+    b = dashboard(p, [Review("체크포인터", day(1), correct=True)])
     assert b.pace.walk == Walk.TOGETHER
     assert (b.pace.done, b.pace.understood, b.pace.opened) == (2, 1, 1)
     assert b.pace.reason == "열린 막힌 것이 없다"
@@ -84,7 +84,7 @@ def test_behind_when_debts_pile_up() -> None:
         [debt(1, "체크포인터", day(3), ["W-001"]), debt(2, "리듀서", day(2), ["W-001"])],
         [task("W-001-T01", "저장", done_days_ago=2)],
     )
-    b = board(p)
+    b = dashboard(p)
     assert b.pace.walk == Walk.BEHIND
     assert (b.pace.balance_before, b.pace.balance_now) == (0, 2)
     assert "막힌 것 2개 생김 · 이해 0개" in b.pace.reason and "0 → 2" in b.pace.reason
@@ -93,7 +93,7 @@ def test_behind_when_debts_pile_up() -> None:
 def test_behind_when_same_day_hint_does_not_count() -> None:
     # 생긴 날 바로 맞힌 것 · 힌트를 쓴 것은 기억함이 아니다
     p = project([debt(1, "체크포인터", day(3), ["W-001"])], [task("W-001-T01", "저장")])
-    b = board(p, [Review("체크포인터", day(3), correct=True),
+    b = dashboard(p, [Review("체크포인터", day(3), correct=True),
                   Review("체크포인터", day(1), correct=True, hint_used=True)])  # fmt: skip
     assert b.pace.understood == 0 and b.pace.walk == Walk.BEHIND
 
@@ -106,7 +106,7 @@ def test_stop_when_overdue_and_used_soon() -> None:
             task("W-002-T02", "재시도 붙이기", after=["W-002-T01"]),  # 먼저 할 일이 끝나 곧 시작
         ],
     )
-    b = board(p)
+    b = dashboard(p)
     assert b.pace.walk == Walk.STOP
     assert "「노드 다시 시도」 확인 기한이 지났고" in b.pace.reason
     # 오늘 맨 위는 ⏳ 확인할 때
@@ -122,7 +122,7 @@ def test_overdue_but_not_used_soon_is_behind_not_stop() -> None:
             task("W-005-T01", "먼저 할 일"),  # 이 막힌 것과 상관없는 작업
         ],
     )
-    b = board(p)
+    b = dashboard(p)
     assert b.pace.walk == Walk.BEHIND and "확인 기한이 지났다" in b.pace.reason
 
 
@@ -142,7 +142,7 @@ def test_deadline_uses_only_written_dates() -> None:
             task("W-004-T01", "사람 확인", planned_start=day(-1), due=day(-3)),  # 사람이 적은 날짜
         ],
     )
-    dls = {d.debt.id: d for d in board(p).deadlines}
+    dls = {d.debt.id: d for d in dashboard(p).deadlines}
     assert dls["D-001"].on == day(2) + timedelta(days=CHECK_DAYS)
     assert dls["D-001"].why == f"생긴 지 {CHECK_DAYS}일 안에 확인"
     assert dls["D-001"].before == "「남은 일」 시작 전"  # 날짜 없는 기한은 글로만
@@ -157,7 +157,7 @@ def test_deadline_uses_only_written_dates() -> None:
 
 def test_known_debts_have_no_deadline() -> None:
     p = project([debt(1, "체크포인터", day(5), ["W-001"])], [task("W-001-T02", "남은 일")])
-    b = board(p, [Review("체크포인터", day(1), correct=True)])
+    b = dashboard(p, [Review("체크포인터", day(1), correct=True)])
     assert b.deadlines == []
 
 
@@ -174,20 +174,20 @@ def test_ahead_marks_guesses() -> None:
             task("W-002-T01", "끝난 일", done_days_ago=1),  # 끝난 것은 아니다
         ],
     )
-    ahead = {(u.task.id, u.guess) for u in board(p).ahead}
+    ahead = {(u.task.id, u.guess) for u in dashboard(p).ahead}
     assert ahead == {("W-002-T03", False), ("W-007-T01", True)}
 
 
-# --- 글 상황판: 네 가지가 한 판에 -----------------------------------------------
+# --- 글 대시보드: 네 가지가 한 판에 -----------------------------------------------
 
 
-def test_text_board_has_four_parts() -> None:
+def test_text_dashboard_has_four_parts() -> None:
     p = project(
         [debt(1, "노드 다시 시도", day(CHECK_DAYS + 3), ["W-002"])],
         [task("W-002-T01", "가격 읽기", done_days_ago=9, started=at(9, 9)),
          task("W-002-T02", "재시도 붙이기", after=["W-002-T01"])],
     )  # fmt: skip
-    text = pace.render(board(p))
+    text = pace.render(dashboard(p))
     assert text.startswith("🏗 지금: p · 「작업 W-002」 [W-002] (할 일 1/2)")
     for part in ("따라가나  🛑 멈추고 복습할 때", "오늘 먼저 이해할", "언제까지", "앞으로 막힐 곳"):
         assert part in text
@@ -199,14 +199,14 @@ def test_text_board_has_four_parts() -> None:
 
 def test_known_debt_is_not_ahead() -> None:
     p = project([debt(1, "체크포인터", day(5), ["W-001"])], [task("W-001-T02", "남은 일")])
-    b = board(p, [Review("체크포인터", day(1), correct=True)])
+    b = dashboard(p, [Review("체크포인터", day(1), correct=True)])
     assert b.views[0].stage == "🔁 기억함" and b.ahead == []
 
 
 def test_same_day_correct_is_not_remembered_anywhere() -> None:
     # 생긴 날 바로 맞힘: 프로젝트 보기도 페이스도 기억함이 아니다 (정의가 한 곳)
     p = project([debt(1, "체크포인터", day(3), ["W-001"])], [task("W-001-T02", "남은 일")])
-    b = board(p, [Review("체크포인터", day(3), correct=True)])
+    b = dashboard(p, [Review("체크포인터", day(3), correct=True)])
     assert b.views[0].stage != "🔁 기억함"
     assert b.pace.understood == 0 and b.pace.balance_now == 1
     assert [d.debt.id for d in b.deadlines] == ["D-001"]
@@ -215,7 +215,7 @@ def test_same_day_correct_is_not_remembered_anywhere() -> None:
 def test_forgotten_debt_reopens() -> None:
     # 다음 날 맞혔다가 그 뒤 틀렸다 → 잊었다: 다시 열리고 기한이 다시 보인다
     p = project([debt(1, "체크포인터", day(6), ["W-001"])], [task("W-001-T02", "남은 일")])
-    b = board(p, [Review("체크포인터", day(4), correct=True),
+    b = dashboard(p, [Review("체크포인터", day(4), correct=True),
                   Review("체크포인터", day(1), correct=False)])  # fmt: skip
     assert b.views[0].stage != "🔁 기억함"
     assert b.pace.balance_now == 1 and b.deadlines
@@ -226,7 +226,7 @@ def test_undated_open_debt_counts_in_balance() -> None:
     p = project([debt(1, "리듀서", None, ["W-003"])], [task("W-003-T01", "주간 합치기",
                                                             after=["W-009-T01"]),
                                                        task("W-009-T01", "먼저")])  # fmt: skip
-    b = board(p)
+    b = dashboard(p)
     assert b.pace.balance_now == 1 and b.pace.walk == Walk.TOGETHER
     assert b.pace.reason != "열린 막힌 것이 없다"
     assert "열린 막힌 것 1개" in b.pace.reason
@@ -243,7 +243,7 @@ def test_today_puts_current_work_first() -> None:
             task("W-002-T01", "지금 일", started=at(0, 9)),
         ],
     )
-    b = board(p)
+    b = dashboard(p)
     assert b.work_tag == "W-002"
     assert [i.concept for i in b.today[:2]] == ["지금 쓰는 것", "오래된 것"]
     assert b.today[1].label == "확인할 때"
@@ -266,7 +266,7 @@ def test_current_work_non_urgent_marks_do_not_push_out_overdue() -> None:
     asked, uses = project_signals(p, TODAY)
     gaps = find_gaps(g, Signals(asked=asked, uses=uses), TODAY)
     assert any(x.concept == "지금 쓰는 것" and x.mark.name == "AI_ONLY" for x in gaps)
-    b = pace.board(p, g, [], gaps, TODAY)
+    b = pace.dashboard(p, g, [], gaps, TODAY)
     assert b.work_tag == "W-002"
     assert b.today[0].concept == "오래된 것" and b.today[0].label == "확인할 때"
 
@@ -280,7 +280,7 @@ def test_defer_by_alias_hides_every_name() -> None:
     asked, uses = project_signals(p, TODAY)
     gaps = find_gaps(g, Signals(asked=asked, uses=uses), TODAY)
     defers = {"RetryPolicy": pace.Defer("이번 주는 구현", TODAY + timedelta(days=1))}
-    b = pace.board(p, g, [], gaps, TODAY, defers)
+    b = pace.dashboard(p, g, [], gaps, TODAY, defers)
     assert all(i.concept != "노드 다시 시도" for i in b.today)  # ⏳도 🌱도 빠진다
     assert b.deadlines[0].deferred is not None
 
@@ -291,14 +291,14 @@ def test_one_line() -> None:
         [task("W-002-T01", "가격 읽기", done_days_ago=9),
          task("W-002-T02", "재시도 붙이기", after=["W-002-T01"])],
     )  # fmt: skip
-    assert pace.line(board(p)) == "🧬 🛑 멈추고 복습할 때 · 오늘: ⏳ 노드 다시 시도 → 복습"
+    assert pace.line(dashboard(p)) == "🧬 🛑 멈추고 복습할 때 · 오늘: ⏳ 노드 다시 시도 → 복습"
 
 
 def test_resolved_card_without_evidence_is_one_quiet_row() -> None:
     """카드는 해결인데 복습 통과가 없으면 "언제까지"에 한 줄로만, 기한 · 오늘 목록 없이."""
     p = project([debt(1, "Reducer", day(20), ["W-001"], status="resolved")],
                 [task("W-001-T01", "리듀서 쓰기")])  # fmt: skip
-    b = board(p)
+    b = dashboard(p)
     rows = [r for r in pace.due_rows(b) if r["concept"] == "Reducer"]
     assert len(rows) == 1 and rows[0]["why"] == pace.NO_EVIDENCE and rows[0]["on"] == ""
     assert rows[0]["card"] == "resolved" and rows[0]["flag"] == ""
@@ -317,17 +317,19 @@ def test_open_card_remembered_gets_a_close_suggestion() -> None:
     reviews = [Review("Reducer", day(2), correct=True)]
     asked, uses = project_signals(p, TODAY)
     gaps = find_gaps(g, Signals(reviews=reviews, asked=asked, uses=uses), TODAY)
-    b = pace.board(p, g, reviews, gaps, TODAY)
+    b = pace.dashboard(p, g, reviews, gaps, TODAY)
     (it,) = [i for i in b.today if i.label == "닫기 제안"]
     assert it.tag == "D-001" and it.action == pace.CLOSE
     assert day(2).isoformat() in it.reason and "n/Reducer.md" in it.reason
     assert d.status == "new"  # Brainware는 카드를 바꾸지 않는다
     p.debts[0].status = "resolved"
-    assert [i for i in pace.board(p, g, reviews, gaps, TODAY).today if i.label == "닫기 제안"] == []
+    assert [
+        i for i in pace.dashboard(p, g, reviews, gaps, TODAY).today if i.label == "닫기 제안"
+    ] == []
 
 
 def test_practicing_card_is_tagged_on_its_row() -> None:
     p = project([debt(1, "Reducer", day(2), ["W-001"], status="practicing")],
                 [task("W-001-T01", "리듀서 쓰기")])  # fmt: skip
-    (row,) = pace.due_rows(board(p))
+    (row,) = pace.due_rows(dashboard(p))
     assert row["why"].endswith("카드 연습 중") and row["card"] == "practicing"

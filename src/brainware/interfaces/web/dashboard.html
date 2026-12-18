@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Brainware 상황판</title>
+<title>Brainware 학습 대시보드</title>
 <style>
 /* 이야기 순서: 지금 무엇을 → 이해가 따라가나(근거) → 오늘 먼저 3가지 → 개념 지도 → 7일 안에 숙지 */
 :root { --bg:#f3f5f6; --card:#fff; --ink:#17212a; --mute:#5a6874; --line:#d8dfe4; --ok:#1f7a6d; --okbg:#dff1ed; --part:#a86a12; --partbg:#fbeed6; --no:#b4412f; --nobg:#f9e3de; color-scheme:light; }
@@ -36,7 +36,7 @@ table { width:100%; border-collapse:collapse; margin-top:12px } td,th { text-ali
 </head>
 <body>
 <main id="app"><div class="empty">불러오는 중</div></main>
-<script id="board-data" type="application/json">/*__BOARD_DATA__*/null</script>
+<script id="dashboard-data" type="application/json">/*__DASHBOARD_DATA__*/null</script>
 <script>
 "use strict";
 const NS = "http://www.w3.org/2000/svg";
@@ -91,7 +91,7 @@ function pager() {
 function render(d) {
   $app.textContent = "";
   if (!d) { $app.append(el("div", { class: "empty" }, "프로젝트 기록이 없어 이 칸은 비어 있습니다. 노트 지도와 복습은 그대로 쓸 수 있습니다.")); sizeChanged(); return; }
-  const w = d.work || {}, p = d.pace || {}, e = d.evidence || {}, s = d.study;
+  const w = d.work || {}, p = d.pace || {}, e = d.evidence || {}, s = d.learning;
   const md = (iso) => (iso || "").slice(5);  // 2026-12-11 → 12-11
   $app.append(el("section", {}, el("div", { class: "head" }, el("h1", {}, d.project), pager()), s
     ? el("p", {}, el("b", {}, `모름 ${s.count}개`), " · 최근 남긴 것 ", el("b", {}, `「${s.last}」`), el("span", { class: "mute" }, ` (${md(s.on)})`))
@@ -151,7 +151,7 @@ function today(d) {
 function conceptMap(d) {
   const ts = d.topics || [], sec = el("section", {});
   if (!ts.length) { sec.append(el("h2", {}, "개념 지도"), el("p", { class: "mute" }, "프로젝트 문서에서 개념을 찾지 못했습니다.")); return sec; }
-  sec.append(el("h2", {}, `${d.study ? "모름으로 남긴" : "이 프로젝트에 필요한"} 개념 ${ts.length}개와, 어디에 정리돼 있는지`),
+  sec.append(el("h2", {}, `${d.learning ? "모름으로 남긴" : "이 프로젝트에 필요한"} 개념 ${ts.length}개와, 어디에 정리돼 있는지`),
     el("p", { class: "mute" }, "개념마다 정리된 노트를 이었습니다. 누르면 그것만 남습니다."),
     el("div", { style: "margin-top:10px" }, key([["ok", null, "전용 노트 있음"], ["part", null, "다른 노트에 일부만"], ["no", null, "노트 없음"]])));
   const notes = new Map();
@@ -216,7 +216,7 @@ function conceptMap(d) {
 function dues(d) {
   const rows = d.dues || [], sec = el("section", {}, el("h2", {}, d.due_title || "언제까지"));
   if (!rows.length) { sec.append(el("p", { class: "mute" }, "숙지할 것이 없습니다.")); return sec; }
-  sec.append(el("p", { class: "mute" }, `노트가 없거나 복습에서 못 맞힌 것, 내가 남긴 ${d.study ? "모름" : "부채"}입니다.`));
+  sec.append(el("p", { class: "mute" }, `노트가 없거나 복습에서 못 맞힌 것, 내가 남긴 ${d.learning ? "모름" : "부채"}입니다.`));
   const body = el("tbody", {});
   for (const r of rows) body.append(el("tr", {}, el("td", {}, r.title, CARD[r.card] ? [" ", el("span", { class: "tag p" }, CARD[r.card])] : null), el("td", {}, r.state ? chip(r.state) : "-"), el("td", {}, RESULT[r.review] || "-"),
     el("td", { class: r.flag === "지남" ? "late" : null, title: r.why }, (r.on || "날짜 모름") + (r.flag ? " " + r.flag : ""))));
@@ -248,27 +248,27 @@ window.addEventListener("message", ev => {
     const meta = r._meta || r.meta || {};
     const sc = r.structuredContent || r.structured_content;
     if ("brainware/pages" in meta) show(meta["brainware/pages"]);
-    else if ("brainware/board" in meta) show(meta["brainware/board"]); // null이면 안내
+    else if ("brainware/dashboard" in meta) show(meta["brainware/dashboard"]); // null이면 안내
     else if (sc && "pages" in sc) show(sc.pages);
-    else if (sc && "board" in sc) show(sc.board);
+    else if (sc && "dashboard" in sc) show(sc.dashboard);
   }
 });
 
 (function start() {
-  const raw = document.getElementById("board-data").textContent.trim();
+  const raw = document.getElementById("dashboard-data").textContent.trim();
   let data = null;
-  try { data = JSON.parse(raw.replace("/*__BOARD_DATA__*/", "")); } catch (_) { data = null; }
+  try { data = JSON.parse(raw.replace("/*__DASHBOARD_DATA__*/", "")); } catch (_) { data = null; }
   if (data) { show(data); return; }
   if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && window.parent === window) {
-    fetch("/api/board", { credentials: "same-origin" }).then(r => r.json()).then(j => show(j.pages || j.board)).catch(() => {
-      $app.textContent = ""; $app.append(el("div", { class: "empty" }, "상황판을 불러오지 못했다"));
+    fetch("/api/dashboard", { credentials: "same-origin" }).then(r => r.json()).then(j => show(j.pages || j.dashboard)).catch(() => {
+      $app.textContent = ""; $app.append(el("div", { class: "empty" }, "학습 대시보드를 불러오지 못했다"));
     });
     return;
   }
   if (window.parent !== window) {
     initId = ++rpcId;
     post({ jsonrpc: "2.0", id: initId, method: "ui/initialize",
-      params: { appInfo: { name: "brainware-board", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
+      params: { appInfo: { name: "brainware-dashboard", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
     return;
   }
   $app.textContent = "";

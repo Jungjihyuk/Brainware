@@ -3,7 +3,7 @@
 | 도구 | 하는 일 |
 |---|---|
 | `brain_map` | 뇌 지도: 이름 없음 → 지도, 개념 → 확대, 분야 → 좁힘. 화면 `ui://…/map.html` |
-| `checkpoint` | 상황판 (따라가나 · 오늘 · 언제까지) · 미룸 · 연결 · 앎. 화면 `ui://…/board.html` |
+| `checkpoint` | 학습 대시보드 · 미룸 · 연결 · 앎. 화면 `ui://…/dashboard.html` |
 | `review` | 노트의 그 절 → 질문 · 기준 고정. `make=true`면 10분 만들기 과제 |
 | `grade` | 답 · 판정 기록 · 대기 목록 · AI 채점. `m-` id면 만들기 끝냄 (결과 링크) |
 | `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 사람이 승인할 때만 노트가 생긴다 |
@@ -34,14 +34,14 @@ from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
-from brainware.interfaces import board
+from brainware.interfaces import dashboard
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
 from brainware.workflows import make, material, notes, review
 
 MAP_URI = "ui://brainware/map.html"
-BOARD_URI = "ui://brainware/board.html"
-BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 열쇠 (1페이지)
+DASHBOARD_URI = "ui://brainware/dashboard.html"
+DASHBOARD_META = "brainware/dashboard"  # 도구 결과 _meta 안의 화면 데이터 열쇠 (1페이지)
 PAGES_META = "brainware/pages"  # 프로젝트마다 한 장씩 전체 페이지
 MAP_META = "brainware/map"
 TOOL_NAMES = ("brain_map", "checkpoint", "review", "grade", "document")
@@ -312,7 +312,7 @@ def map_text(graph: Graph, area: str = "", limit: int = 10) -> str:
 
 def concept_result_text(home: Path, graph: Graph, c: Concept) -> str:
     """개념 하나의 글: 이어진 것과 근거 · 지나온 길 · 복습 횟수 (옛 show_concept와 같은 내용)."""
-    out = board.concept_text(home, c.names[0], limit=15, graph=graph)
+    out = dashboard.concept_text(home, c.names[0], limit=15, graph=graph)
     views = review.history(home, c.names[0])
     out += f"\n복습 {len(views)}번"
     if views:
@@ -405,14 +405,14 @@ def build_server(home: Path | None = None) -> MCPServer:
             return _text_result(need)
         return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
-    apps.add_html_resource(BOARD_URI, board.template(), name="Brainware 상황판")
+    apps.add_html_resource(DASHBOARD_URI, dashboard.template(), name="Brainware 학습 대시보드")
 
     @apps.tool(
-        resource_uri=BOARD_URI,
+        resource_uri=DASHBOARD_URI,
         name="checkpoint",
-        title="체크포인트 · 상황판",
+        title="체크포인트 · 학습 대시보드",
         description=(
-            "상황판: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
+            "학습 대시보드: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
             "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
             "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
             "known은 모름으로 남김(사용자가 남겨 달라고 할 때만, 설명만 했으면 남기지 않는다) · "
@@ -436,7 +436,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         link_yes, link_no = (link, "") if yes else ("", link)
         known_concept, unknown_concept = (known, "") if yes else ("", known)
         if link_yes.strip() and ctx is not None and can_ask(ctx):  # 사람이 창에서 예를 눌러야 승인
-            found = next((x for x in board.suggestions(cfg.home, load_graph(cfg.home))
+            found = next((x for x in dashboard.suggestions(cfg.home, load_graph(cfg.home))
                           if x.id == link_yes.strip()), None)  # fmt: skip
             if found is not None:
                 pair = f"{found.debt_name} [{found.debt_tag}] ↔ 노트 「{found.doc_title}」"
@@ -466,7 +466,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         for sid, ok in ((link_yes, True), (link_no, False)):
             if sid.strip():
                 try:
-                    x = board.decide(cfg.home, sid, ok, who=_client(ctx),
+                    x = dashboard.decide(cfg.home, sid, ok, who=_client(ctx),
                                      knowledge_roots=cfg.knowledge_roots)  # fmt: skip
                     done = "👍 연결 승인" if ok else "✋ 연결 거절"
                     note += f"{done}: {x.debt_name} ↔ 노트 「{x.doc_title}」\n\n"
@@ -475,14 +475,14 @@ def build_server(home: Path | None = None) -> MCPServer:
         for name, ok in ((known_concept, True), (unknown_concept, False)):
             if name.strip():
                 try:
-                    got = board.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
+                    got = dashboard.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
                                           knowledge_roots=cfg.knowledge_roots)  # fmt: skip
                     note += f"{'🙆 이미 아는 것으로' if ok else '🌱 모름으로 남김'}: {got.name}"
-                    note += f" ({board.HIDDEN})\n\n" if got.hidden else "\n\n"
+                    note += f" ({dashboard.HIDDEN})\n\n" if got.hidden else "\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
         if organize:
-            n_done, missing = board.organize(cfg.home, organize, who=_client(ctx),
+            n_done, missing = dashboard.organize(cfg.home, organize, who=_client(ctx),
                                              knowledge_roots=cfg.knowledge_roots)  # fmt: skip
             note += f"🗂 개념 {n_done}개에 제목 · 묶음을 붙였다" + (
                 f" (모르는 이름: {', '.join(missing)})\n\n" if missing else "\n\n"
@@ -494,7 +494,7 @@ def build_server(home: Path | None = None) -> MCPServer:
                     if defer_until
                     else date.today() + timedelta(days=1)
                 )
-                board.defer(cfg.home, defer_concept.strip(), defer_why, day, who=_client(ctx),
+                dashboard.defer(cfg.home, defer_concept.strip(), defer_why, day, who=_client(ctx),
                             knowledge_roots=cfg.knowledge_roots)  # fmt: skip
                 note += f"⏸ 미룸 기록: {defer_concept.strip()} — {defer_why.strip()} (~{day})\n\n"
             except ValueError as e:
@@ -504,31 +504,31 @@ def build_server(home: Path | None = None) -> MCPServer:
                 f"📝 AI 채점 대기 {n}개 (사용자가 채점해 달라고 하면 "
                 "grade를 비워 불러 목록을 받는다)\n\n"
             )
-        bs, gaps = board.pages(cfg.home)
+        bs, gaps = dashboard.pages(cfg.home)
         b = bs[0] if bs else None
-        if b and (todo := board.unlabelled(cfg.home, b)):
+        if b and (todo := dashboard.unlabelled(cfg.home, b)):
             note += (
                 "🗂 (AI에게) 쉬운 제목 · 묶음이 없는 개념: " + ", ".join(todo[:20])
                 + " — checkpoint(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
             )  # fmt: skip
-        path = board.write(cfg.home, bs, cfg.knowledge_roots)
+        path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
         text = redact(
             note
-            + board.text(b, gaps, [x.project for x in bs[1:]])
-            + f"\n\n🖼 그림 상황판 파일: {path}"
+            + dashboard.text(b, gaps, [x.project for x in bs[1:]])
+            + f"\n\n🖼 화면 대시보드 파일: {path}"
         )
-        data: dict[str, Any] = board.payload(bs)
+        data: dict[str, Any] = dashboard.payload(bs)
         content = [TextContent(type="text", text=text)]
         # 화면 데이터는 _meta로 화면에만 (모델은 글을 읽는다). MCP Apps를 협상한 앱에는
         # structuredContent로도 준다 — 그렇지 않은 앱(터미널)은 structuredContent를 모델에 넘긴다
-        meta = {BOARD_META: data["board"], PAGES_META: data["pages"]}
+        meta = {DASHBOARD_META: data["dashboard"], PAGES_META: data["pages"]}
         result: dict[str, Any] = {"content": content, "_meta": meta}
         if ctx is not None and client_supports_apps(ctx):
             result["structuredContent"] = data
-            # 화면에 상황판 그림이 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
+            # 화면 대시보드가 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
             lead = (
-                "(사용자 화면에 이 상황판이 그림으로 떠 있다. 표 · 목록으로 다시 옮겨 적지 말고, "
-                "판정 한 줄과 '오늘' 첫 항목을 지금 할지만 물어라.)\n\n"
+                "(사용자 화면에 이 학습 대시보드가 그림으로 떠 있다. 표 · 목록으로 다시 "
+                "옮겨 적지 말고, 판정 한 줄과 '오늘' 첫 항목을 지금 할지만 물어라.)\n\n"
             )
             content = [TextContent(type="text", text=lead + text)]
             result["content"] = content
@@ -637,16 +637,16 @@ def build_server(home: Path | None = None) -> MCPServer:
     # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__bw__checkpoint 등), 도구 수에 안 듦 ----
     @server.prompt(
         name="checkpoint",
-        title="체크포인트 · 상황판",
-        description="상황판: 따라가나 · 오늘 · 언제까지",
+        title="체크포인트 · 학습 대시보드",
+        description="학습 대시보드: 따라가나 · 오늘 · 언제까지",
     )
     def checkpoint_prompt() -> str:
         return (
-            "Brainware의 checkpoint 도구를 불러 상황판을 받아.\n"
-            "- 화면에 상황판 그림(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
-            "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '그림 상황판 파일'을 옆에 열어 줘 — "
+            "Brainware의 checkpoint 도구를 불러 학습 대시보드를 받아.\n"
+            "- 화면에 화면 대시보드(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
+            "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '화면 대시보드 파일'을 옆에 열어 줘 — "
             "지금 쓰는 ADE에 브라우저 탭을 여는 명령이 있으면 그것으로, "
-            "없으면 기본 브라우저로(macOS `open <경로>`). 열었으면 글 상황판을 다시 쓰지 말고 "
+            "없으면 기본 브라우저로(macOS `open <경로>`). 열었으면 글 대시보드를 다시 쓰지 말고 "
             "판정 한 줄(예: 🐢 이해가 뒤처지는 중 — 이유)과 '오늘' 첫 항목만 말해. "
             "열지 못했을 때만 결과 글을 고치지 말고 그대로 보여 줘.\n"
             "그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
@@ -665,7 +665,7 @@ def build_server(home: Path | None = None) -> MCPServer:
     ) -> str:
         # 슬래시 명령은 띄어쓰기마다 인자를 나눠 주므로 (이름이 여러 낱말이면) 다시 잇는다
         concept = " ".join(w for w in (concept, w2, w3, w4, w5, w6, w7, w8) if w).strip("\"'「」 ")
-        target = f"「{concept}」" if concept.strip() else "상황판 '오늘'의 첫 항목"
+        target = f"「{concept}」" if concept.strip() else "학습 대시보드 '오늘'의 첫 항목"
         return (
             f"{target}을 복습하자. Brainware의 review 도구로 내 노트의 그 부분을 받아 "
             "구체적인 질문과 채점 기준을 만들고, 다시 불러 고정한 뒤 나에게는 질문만 보여 줘. "
@@ -681,7 +681,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         when = f", until={until}" if until.strip() else ""
         return (
             f"Brainware의 checkpoint를 defer={concept}, why={why}{when}로 불러 "
-            "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
+            "미룸을 기록하고, 결과 학습 대시보드를 그대로 보여 줘."
         )
 
     @server.tool(

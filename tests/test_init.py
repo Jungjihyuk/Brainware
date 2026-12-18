@@ -221,14 +221,14 @@ def _mcp_texts(home: Path) -> dict[str, str]:
 
 
 def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
-    """설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 상황판은 없다."""
+    """설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 학습 대시보드는 없다."""
     home = tmp_path / "home"
     home.mkdir()
     for name, text in _mcp_texts(home).items():
         first = text.splitlines()[0]
         assert first.startswith("⚙ 설정이 없습니다") and "brainware init" in first, name
         assert "지도: 개념" not in text and "오늘 할 것" not in text, name
-    assert not (home / "board.html").exists() and not (home / "notes.jsonl").exists()
+    assert not (home / "dashboard.html").exists() and not (home / "notes.jsonl").exists()
 
 
 def test_mcp_brain_map_without_read_folders(tmp_path: Path) -> None:

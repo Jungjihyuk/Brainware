@@ -113,33 +113,33 @@ def _cmd_notion(args: argparse.Namespace) -> int:
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    print(board.concept_text(cfg.home, " ".join(args.concept), limit=args.limit))
+    print(dashboard.concept_text(cfg.home, " ".join(args.concept), limit=args.limit))
     return 0
 
 
 def _cmd_checkpoint(args: argparse.Namespace) -> int:
     from datetime import date
 
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.status.gaps import Gap, Mark
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
-    bs, gaps = board.pages(cfg.home, on)
+    bs, gaps = dashboard.pages(cfg.home, on)
     b = bs[0] if bs else None
     if args.command == "checkpoint" and getattr(args, "line", False):
         from brainware.status.pace import line
 
-        board.write(cfg.home, bs, cfg.knowledge_roots)
+        dashboard.write(cfg.home, bs, cfg.knowledge_roots)
         print(line(b) if b else "🧬 프로젝트 기록 없음 — 노트 · 복습으로 본다")
         return 0
     if args.command == "checkpoint":
-        print(board.text(b, gaps, [x.project for x in bs[1:]]))
-        path = board.write(cfg.home, bs, cfg.knowledge_roots)
-        print(f"\n🖼 상황판: {path}")
+        print(dashboard.text(b, gaps, [x.project for x in bs[1:]]))
+        path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
+        print(f"\n🖼 학습 대시보드: {path}")
         return 0
     gs = [g for g in gaps if isinstance(g, Gap)]
     for m in Mark:
@@ -153,13 +153,13 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
 
 
 def _cmd_link(args: argparse.Namespace) -> int:
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
     from brainware.interfaces.load import load_graph
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     if args.undo:
         try:
-            s = board.undo(cfg.home, args.undo, who="cli", knowledge_roots=cfg.knowledge_roots)
+            s = dashboard.undo(cfg.home, args.undo, who="cli", knowledge_roots=cfg.knowledge_roots)
         except ValueError as e:
             print(e)
             return 4
@@ -168,7 +168,7 @@ def _cmd_link(args: argparse.Namespace) -> int:
     sid = args.yes or args.no
     if sid:
         try:
-            s = board.decide(cfg.home, sid, bool(args.yes), who="cli",
+            s = dashboard.decide(cfg.home, sid, bool(args.yes), who="cli",
                              knowledge_roots=cfg.knowledge_roots)  # fmt: skip
         except ValueError as e:
             print(e)
@@ -179,7 +179,7 @@ def _cmd_link(args: argparse.Namespace) -> int:
     from brainware.workflows import links
 
     graph = load_graph(cfg.home)
-    items = board.suggestions(cfg.home, graph)
+    items = dashboard.suggestions(cfg.home, graph)
     if not items:
         print("💡 연결 제안이 없다")
     else:
@@ -208,13 +208,15 @@ def _cmd_tui(args: argparse.Namespace) -> int:
 def _cmd_defer(args: argparse.Namespace) -> int:
     from datetime import date, timedelta
 
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     until = date.fromisoformat(args.until) if args.until else date.today() + timedelta(days=1)
     name = " ".join(args.concept)
     try:
-        board.defer(cfg.home, name, args.why, until, who="cli", knowledge_roots=cfg.knowledge_roots)
+        dashboard.defer(
+            cfg.home, name, args.why, until, who="cli", knowledge_roots=cfg.knowledge_roots
+        )
     except ValueError as e:
         print(e)
         return 4
@@ -225,19 +227,19 @@ def _cmd_defer(args: argparse.Namespace) -> int:
 
 
 def _cmd_known(args: argparse.Namespace) -> int:
-    from brainware.interfaces import board
+    from brainware.interfaces import dashboard
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
     undo = args.undo or args.command == "unknown"
     try:
-        got = board.set_known(cfg.home, " ".join(args.concept), not undo, who="cli",
+        got = dashboard.set_known(cfg.home, " ".join(args.concept), not undo, who="cli",
                               knowledge_roots=cfg.knowledge_roots)  # fmt: skip
     except ValueError as e:
         print(e)
         return 4
     print(f"{'🌱 모름으로 남김' if undo else '🙆 이미 아는 것으로'}: {redact(got.name)}")
     if got.hidden:
-        print(f"  ({board.HIDDEN})")
+        print(f"  ({dashboard.HIDDEN})")
     return 0
 
 
@@ -501,7 +503,7 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
     """개념 하나의 이해 증거: 노트 · 복습 · 7일 통과 · 만듦 (--json: 다른 도구용)."""
     from brainware.interfaces import contract
     from brainware.interfaces.load import load_graph, load_projects
-    from brainware.status import events, study
+    from brainware.status import events, learning
     from brainware.workflows import make
     from brainware.workflows.review import signals_reviews
 
@@ -512,7 +514,7 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
         reviews=signals_reviews(cfg.home),
         made=[(m.concept, m.on, m.link) for m in make.made(cfg.home)],
         cards=cards,
-        unknowns=study.unknowns(events.from_own(cfg.home)),
+        unknowns=learning.unknowns(events.from_own(cfg.home)),
     )  # fmt: skip
     if args.json:
         _print_json(data)
@@ -572,7 +574,10 @@ def main(argv: list[str] | None = None) -> int:
     p_show.set_defaults(func=_cmd_show)
     p_checkpoint = sub.add_parser(
         "checkpoint",
-        help="상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 (~/.brainware/board.html도)",
+        help=(
+            "학습 대시보드: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 "
+            "(~/.brainware/dashboard.html도)"
+        ),
     )
     p_checkpoint.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
     p_checkpoint.add_argument(
@@ -580,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_checkpoint.set_defaults(func=_cmd_checkpoint)
     p_tui = sub.add_parser(
-        "tui", help="터미널 상황판: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
+        "tui", help="터미널 대시보드: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
     )
     p_tui.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
     p_tui.set_defaults(func=_cmd_tui)
@@ -603,7 +608,7 @@ def main(argv: list[str] | None = None) -> int:
     p_known.add_argument("--undo", action="store_true", help="되돌린다")
     p_known.set_defaults(func=_cmd_known)
     p_unknown = sub.add_parser(
-        "unknown", help="모름으로 남긴다 (기록에만): 상황판 · 복습 마감은 남긴 날 + 7일"
+        "unknown", help="모름으로 남긴다 (기록에만): 학습 대시보드 · 복습 마감은 남긴 날 + 7일"
     )
     p_unknown.add_argument("concept", nargs="+")
     p_unknown.set_defaults(func=_cmd_known, undo=False)

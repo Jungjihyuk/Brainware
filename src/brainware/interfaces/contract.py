@@ -18,7 +18,7 @@ from brainware.core.text import concept_key, nfc
 from brainware.graph.concepts import DOC
 from brainware.graph.edges import Graph
 from brainware.graph.project import remembered_on
-from brainware.status.study import Unknown
+from brainware.status.learning import Unknown
 from brainware.status.topics import NoteRef, find_notes
 
 FIND = "brainware.find/1"
@@ -104,9 +104,9 @@ def evidence(
 
     `made`는 (개념, 날, 결과 링크), `cards`는 등록한 프로젝트의 카드 · 개념, `unknowns`는
     Brainware에 직접 남긴 모름(개념 열쇠 → 모름)이다.
-    🔁 기억함(`remembered`)은 상황판과 같은 기준이다. 생긴 날은 같은 이름 카드의 가장 이른 날,
-    카드가 없으면 모름으로 남긴 날, 그것도 없으면 첫 복습 날이다. 닫을지는 적지 않는다
-    (카드 주인이 정한다).
+    🔁 기억함(`remembered`)은 학습 대시보드와 같은 기준이다.
+    생긴 날은 같은 이름 카드의 가장 이른 날, 카드가 없으면 모름으로 남긴 날,
+    그것도 없으면 첫 복습 날이다. 닫을지는 적지 않는다 (카드 주인이 정한다).
     """
     names = names_of(concept, aliases)
     keys = concept_keys(graph, names) if names else set[str]()

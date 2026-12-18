@@ -16,7 +16,7 @@ import pytest
 
 from brainware import index
 from brainware.config import load_config
-from brainware.interfaces import board
+from brainware.interfaces import dashboard
 from brainware.interfaces.cli import main
 from brainware.interfaces.mcp_server import build_server
 from fake_lantern import make_project
@@ -77,7 +77,7 @@ def test_every_entry_leaves_the_project_as_it_was(
         ["make", "Checkpoint"], ["link"], ["note"],
     ):  # fmt: skip
         main([*h, *args])
-    board.write(home, board.pages(home)[0])
+    dashboard.write(home, dashboard.pages(home)[0])
 
     async def mcp() -> None:
         from mcp import Client
@@ -91,7 +91,7 @@ def test_every_entry_leaves_the_project_as_it_was(
     asyncio.run(mcp())
     capsys.readouterr()
     assert fingerprint(proj) == before
-    assert (home / "board.html").is_file()  # 기록은 Brainware 쪽에만 생겼다
+    assert (home / "dashboard.html").is_file()  # 기록은 Brainware 쪽에만 생겼다
 
 
 def test_fingerprint_sees_a_change(tmp_path: Path) -> None:

@@ -1,10 +1,10 @@
-"""상황판: 데이터 한 벌을 세 가지로 그린다.
+"""학습 대시보드: 데이터 한 벌을 세 가지로 그린다.
 
 | 그림 | 어디서 |
 |---|---|
 | 글 | `brainware checkpoint` · MCP `checkpoint`의 글 결과 |
-| 파일 | `~/.brainware/board.html` — 돌 때마다 다시 쓴다. 서버 없이 브라우저 · ADE 탭에서 |
-| 채팅 화면 | MCP Apps (`ui://brainware/board.html`) — 같은 HTML이 도구 결과를 그린다 |
+| 파일 | `~/.brainware/dashboard.html` — 돌 때마다 다시 쓴다. 서버 없이 브라우저 · ADE 탭에서 |
+| 채팅 화면 | MCP Apps (`ui://brainware/dashboard.html`) — 같은 HTML이 도구 결과를 그린다 |
 
 판단은 `pace`가 하고, 여기서는 불러 모으고 · 그리고 · 쓰기만 한다. 파일 쓰기는 `store`로만.
 """
@@ -24,7 +24,7 @@ from brainware.core.text import concept_key, nfc
 from brainware.graph.edges import Graph
 from brainware.secret import redact
 from brainware.status import events
-from brainware.status.pace import Board, Defer, board, render, to_dict
+from brainware.status.pace import Dashboard, Defer, dashboard, render, to_dict
 from brainware.status.topics import Label
 from brainware.workflows import links, review
 from brainware.workflows.links import Suggestion
@@ -33,13 +33,17 @@ TIMELINE_LIMIT = 30  # 개념 하나의 타임라인에 보이는 사건 수 (�
 
 LABELS_REL = "topics.jsonl"  # 사람 · AI가 붙인 쉬운 제목과 묶음 (원천은 그대로)
 MAX_LABELS = 100
-BOARD_REL = "board.html"
-DATA_MARK = "/*__BOARD_DATA__*/null"
+DASHBOARD_REL = "dashboard.html"
+OLD_REL = "board.html"  # 바꾸기 전의 이름. 새 파일을 쓸 때 지운다
+DATA_MARK = "/*__DASHBOARD_DATA__*/null"
 
 
 def template() -> str:
-    """상황판 HTML (바깥 스크립트 · 글꼴 없음). 데이터가 없으면 MCP Apps · 로컬 서버에서 받는다."""
-    return resources.files("brainware.interfaces.web").joinpath("board.html").read_text("utf-8")
+    """학습 대시보드 HTML (바깥 스크립트 · 글꼴 없음).
+
+    데이터가 없으면 MCP Apps · 로컬 서버에서 받는다.
+    """
+    return resources.files("brainware.interfaces.web").joinpath("dashboard.html").read_text("utf-8")
 
 
 def defers(home: Path) -> dict[str, Defer]:
@@ -84,15 +88,15 @@ def known(home: Path) -> set[str]:
     return out
 
 
-HIDDEN = "프로젝트 상황판에는 나오지 않고 `brainware evidence`로 읽힌다"
+HIDDEN = "프로젝트 대시보드에는 나오지 않고 `brainware evidence`로 읽힌다"
 
 
 @dataclass
 class Marked:
-    """이미 앎 · 모름을 남긴 결과: 남긴 이름과, 지금 상황판에 보이지 않는지."""
+    """이미 앎 · 모름을 남긴 결과: 남긴 이름과, 지금 학습 대시보드에 보이지 않는지."""
 
     name: str
-    hidden: bool = False  # 프로젝트 상황판인데 그 프로젝트의 개념이 아니다
+    hidden: bool = False  # 프로젝트 대시보드인데 그 프로젝트의 개념이 아니다
 
 
 def set_known(
@@ -107,7 +111,7 @@ def set_known(
 
     프로젝트의 아는 기술 목록에 있는 것을 모름으로 바꾸려 하면 ValueError (주인은 프로젝트 쪽).
     """
-    from brainware.status.study import STUDY
+    from brainware.status.learning import LEARNING
 
     b, _ = load(home)
     v = b.topic(concept) if b else None
@@ -121,7 +125,7 @@ def set_known(
         )
     kind = KNOWN if yes else UNKNOWN
     events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
-    return Marked(name, hidden=b is not None and b.project != STUDY and v is None)
+    return Marked(name, hidden=b is not None and b.project != LEARNING and v is None)
 
 
 def labels(home: Path, project: str) -> dict[str, Label]:
@@ -139,7 +143,7 @@ def labels(home: Path, project: str) -> dict[str, Label]:
     return out
 
 
-def unlabelled(home: Path, b: Board) -> list[str]:
+def unlabelled(home: Path, b: Dashboard) -> list[str]:
     """쉬운 제목 · 묶음이 아직 없는 개념의 이름."""
     got = {k for k, v in labels(home, b.project).items() if v.title or v.group}
     return [v.item.name for v in b.topics if not got & v.keys]
@@ -176,23 +180,23 @@ def organize(
     return n, unknown
 
 
-def load(home: Path, today: date | None = None) -> tuple[Board | None, list[object]]:
-    """지금 프로젝트(1페이지)의 상황판과 부족한 곳 목록. 상황판이 없으면 None."""
+def load(home: Path, today: date | None = None) -> tuple[Dashboard | None, list[object]]:
+    """지금 프로젝트(1페이지)의 학습 대시보드와 부족한 곳 목록. 학습 대시보드가 없으면 None."""
     bs, gaps = pages(home, today)
     return (bs[0] if bs else None), gaps
 
 
-def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[object]]:
-    """등록한 프로젝트마다 상황판 한 장씩, 할 일이 최근에 움직인 순으로. 부족한 곳은 전체 목록.
+def pages(home: Path, today: date | None = None) -> tuple[list[Dashboard], list[object]]:
+    """등록한 프로젝트마다 학습 대시보드 한 장씩, 할 일이 최근에 움직인 순. 부족한 곳은 전체.
 
     1페이지 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 페이지마다 물음 · 씀은 그 프로젝트 것만
     세어 다른 프로젝트에서 물은 개념이 섞이지 않는다 (복습 · 만듦은 사람 기록이라 함께 쓴다).
-    등록한 프로젝트가 없으면 직접 남긴 모름으로 만든 "내 공부" 한 장, 그것도 없으면 빈 목록.
+    등록한 프로젝트가 없으면 직접 남긴 모름으로 만든 "학습 목록" 한 장, 그것도 없으면 빈 목록.
     """
     from brainware.core.model import Project
     from brainware.graph.project import project_signals
     from brainware.interfaces.load import load_graph, load_projects
-    from brainware.status import study
+    from brainware.status import learning
     from brainware.status.gaps import Signals, find_gaps
     from brainware.workflows import make
 
@@ -200,7 +204,7 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[obje
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    own = None if projects else study.project(events.from_own(home))
+    own = None if projects else learning.project(events.from_own(home))
     if own is not None:
         projects = [own]  # 계산은 프로젝트와 같다. 모름이 🌱 물었지만 노트 없음으로도 세어진다
 
@@ -218,8 +222,8 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[obje
     if not projects:
         return [], list(gaps)
     if own is not None:
-        b = board(own, graph, reviews, gaps, today, defers(home), [], known(home), {}, made,
-                  study=True)  # fmt: skip
+        b = dashboard(own, graph, reviews, gaps, today, defers(home), [], known(home), {}, made,
+                  learning=True)  # fmt: skip
         return [_filled(b, home, graph, own.debts)], list(gaps)
 
     def last(p: Project) -> datetime:
@@ -229,19 +233,19 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Board], list[obje
     ordered = sorted(projects, key=last, reverse=True)  # 같으면 등록 순서 그대로
     sugs_all = suggestions(home, graph)
     is_known, ds = known(home), defers(home)
-    out: list[Board] = []
+    out: list[Dashboard] = []
     for p in ordered:
         mine_gaps = gaps if len(projects) == 1 else find_gaps(graph, signals([p]), today)
         points = [*p.debts, *p.topics]
         mine = {d.ref for d in points}  # 이 프로젝트의 막힌 것 · 개념만
         sugs = [x for x in sugs_all if x.debt_ref in mine]
-        b = board(p, graph, reviews, mine_gaps, today, ds, sugs, is_known, labels(home, p.name),
+        b = dashboard(p, graph, reviews, mine_gaps, today, ds, sugs, is_known, labels(home, p.name),
                   made)  # fmt: skip
         out.append(_filled(b, home, graph, points))
     return out, list(gaps)
 
 
-def _filled(b: Board, home: Path, graph: Graph, points: Sequence[Debt | Topic]) -> Board:
+def _filled(b: Dashboard, home: Path, graph: Graph, points: Sequence[Debt | Topic]) -> Dashboard:
     """그리는 쪽이 채우는 칸: 연결 전 저장소 · 지나온 길 · 주변 지도."""
     from brainware.adapters import SOURCES
 
@@ -341,26 +345,26 @@ def concept_text(home: Path, name: str, limit: int = 15, graph: Graph | None = N
     return redact(out)
 
 
-def data_json(b: Board) -> str:
+def data_json(b: Dashboard) -> str:
     """HTML 안에 넣을 데이터. `</script>`가 끊지 못하게 `<`를 바꾼다. 토큰은 가린다."""
     text = redact(json.dumps(to_dict(b), ensure_ascii=False))
     return text.translate({ord("<"): "\\u003c"})
 
 
-def pages_json(bs: Sequence[Board]) -> str:
+def pages_json(bs: Sequence[Dashboard]) -> str:
     """HTML 안에 넣을 페이지 목록 (프로젝트마다 한 장, 1페이지가 먼저). 비면 `null`."""
     if not bs:
         return "null"
     return "[" + ",".join(data_json(b) for b in bs) + "]"
 
 
-def payload(bs: Sequence[Board]) -> dict[str, object]:
-    """화면에 넘길 데이터: `board`는 1페이지(옛 화면도 그린다), `pages`는 전체 목록."""
+def payload(bs: Sequence[Dashboard]) -> dict[str, object]:
+    """화면에 넘길 데이터: `dashboard`는 1페이지, `pages`는 전체 목록."""
     ps = [json.loads(data_json(b)) for b in bs]
-    return {"board": ps[0] if ps else None, "pages": ps}
+    return {"dashboard": ps[0] if ps else None, "pages": ps}
 
 
-def html(bs: Sequence[Board]) -> str:
+def html(bs: Sequence[Dashboard]) -> str:
     out = template()
     if not bs:
         return out
@@ -368,13 +372,18 @@ def html(bs: Sequence[Board]) -> str:
     return head + pages_json(bs) + tail if mark else out
 
 
-def write(home: Path, bs: Sequence[Board], knowledge_roots: tuple[Path, ...] = ()) -> Path:
-    """`~/.brainware/board.html`을 다시 쓴다 (store를 거쳐 기록 폴더에만). 페이지 전부를 넣는다."""
-    return store.save_record(home, BOARD_REL, html(bs), knowledge_roots)
+def write(home: Path, bs: Sequence[Dashboard], knowledge_roots: tuple[Path, ...] = ()) -> Path:
+    """`~/.brainware/dashboard.html`을 다시 쓴다 (store를 거쳐 기록 폴더에만). 페이지 전부를 넣는다.
+
+    옛 이름 `board.html`이 남아 있으면 지운다 (멈춘 옛 화면을 열지 않게).
+    """
+    path = store.save_record(home, DASHBOARD_REL, html(bs), knowledge_roots)
+    store.drop_record(home, OLD_REL, knowledge_roots)
+    return path
 
 
-def text(b: Board | None, gaps: list[object], others: Sequence[str] = ()) -> str:
-    """글 상황판 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
+def text(b: Dashboard | None, gaps: list[object], others: Sequence[str] = ()) -> str:
+    """글 대시보드 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
     from brainware.status.gaps import Gap, Mark
 
     gs = [g for g in gaps if isinstance(g, Gap)]
@@ -386,5 +395,7 @@ def text(b: Board | None, gaps: list[object], others: Sequence[str] = ()) -> str
             summary(gs, today_list(gs)) + "\n(프로젝트 기록 없이 노트 · 복습 기록으로 본다. "
             "따라가나 · 마감은 프로젝트 기록이 있을 때 나온다)"
         )
-    more = f"\n\n다른 프로젝트: {' · '.join(others)} (그림 상황판에서 넘겨 본다)" if others else ""
+    more = (
+        f"\n\n다른 프로젝트: {' · '.join(others)} (화면 대시보드에서 넘겨 본다)" if others else ""
+    )
     return render(b) + more + f"\n\n부족한 곳: {counts}"

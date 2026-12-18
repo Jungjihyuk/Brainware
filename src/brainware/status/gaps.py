@@ -26,7 +26,7 @@ from enum import Enum
 from brainware.core.model import Asked, Review, TaskUse
 from brainware.graph.concepts import concept_key
 from brainware.graph.edges import Graph
-from brainware.status.study import STUDY
+from brainware.status.learning import LEARNING
 
 RECENT_DAYS = 14
 TODAY_MAX = 3
@@ -138,7 +138,7 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
                     Mark.ASKED_NO_NOTE,
                     a.concept,
                     "모름으로 남겼지만 노트가 없다"
-                    if a.where == STUDY
+                    if a.where == LEARNING
                     else f"{a.where}에서 물었지만 노트가 없다",
                     on=a.on,
                     tag=a.tag,
