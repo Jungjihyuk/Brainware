@@ -12,13 +12,15 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from importlib import resources
 from pathlib import Path
 
 from brainware import store
-from brainware.core.model import DEFERRED, KNOWN, UNKNOWN, Event, Topic
-from brainware.core.text import concept_key
+from brainware.core.model import DEFERRED, KNOWN, UNKNOWN, Debt, Event, Topic
+from brainware.core.text import concept_key, nfc
 from brainware.graph.edges import Graph
 from brainware.secret import redact
 from brainware.status import events
@@ -82,6 +84,17 @@ def known(home: Path) -> set[str]:
     return out
 
 
+HIDDEN = "프로젝트 상황판에는 나오지 않고 `brainware evidence`로 읽힌다"
+
+
+@dataclass
+class Marked:
+    """이미 앎 · 모름을 남긴 결과: 남긴 이름과, 지금 상황판에 보이지 않는지."""
+
+    name: str
+    hidden: bool = False  # 프로젝트 상황판인데 그 프로젝트의 개념이 아니다
+
+
 def set_known(
     home: Path,
     concept: str,
@@ -89,21 +102,26 @@ def set_known(
     *,
     who: str = "사람",
     knowledge_roots: tuple[Path, ...] = (),
-) -> str:
-    """이미 안다고 남기거나 되돌린다. 프로젝트의 개념이 아니면 ValueError. 돌려주는 값은 이름."""
+) -> Marked:
+    """이미 앎(`yes`) 또는 모름(다시 배울 것)을 남긴다. 어느 개념이든 받는다.
+
+    프로젝트의 아는 기술 목록에 있는 것을 모름으로 바꾸려 하면 ValueError (주인은 프로젝트 쪽).
+    """
+    from brainware.status.study import STUDY
+
     b, _ = load(home)
     v = b.topic(concept) if b else None
-    if v is None:
-        raise ValueError(f"이 프로젝트의 개념이 아니다: {concept}")
-    name = v.item.name
-    if not yes and isinstance(v.item, Topic) and v.item.known:  # 주인은 프로젝트 쪽
+    name = v.item.name if v else " ".join(nfc(concept).split())
+    if not name:
+        raise ValueError("개념 이름이 비었다")
+    if v is not None and not yes and isinstance(v.item, Topic) and v.item.known:
         raise ValueError(
             f"「{name}」은 프로젝트 쪽({v.item.source})의 아는 기술 목록에 있어 여기서는 "
             "되돌리지 않는다. 모르는 것으로 바꾸려면 그 목록에서 빼 주세요"
         )
     kind = KNOWN if yes else UNKNOWN
     events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
-    return name
+    return Marked(name, hidden=b is not None and b.project != STUDY and v is None)
 
 
 def labels(home: Path, project: str) -> dict[str, Label]:
@@ -159,11 +177,11 @@ def organize(
 
 
 def load(home: Path, today: date | None = None) -> tuple[Board | None, list[object]]:
-    """지금 프로젝트의 상황판과 부족한 곳 목록. 등록한 프로젝트가 없으면 상황판은 None.
+    """지금 프로젝트의 상황판과 부족한 곳 목록.
 
-    지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트.
+    지금 프로젝트 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 등록한 프로젝트가 없으면 직접 남긴
+    모름으로 만든 "내 공부"를 그리고, 그것도 없으면 상황판은 None.
     """
-    from brainware.adapters import SOURCES
     from brainware.graph.project import project_signals
     from brainware.interfaces.load import load_graph, load_projects
     from brainware.status.gaps import Signals, find_gaps
@@ -172,7 +190,12 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
+    from brainware.status import study
     from brainware.workflows import make
+
+    own = None if projects else study.project(events.from_own(home))
+    if own is not None:
+        projects = [own]  # 계산은 프로젝트와 같다. 모름이 🌱 물었지만 노트 없음으로도 세어진다
 
     made = make.made_on(home)
     sig = Signals(reviews=reviews, made=set(made))
@@ -183,6 +206,10 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     gaps = find_gaps(graph, sig, today)
     if not projects:
         return None, list(gaps)
+    if own is not None:
+        b = board(own, graph, reviews, gaps, today, defers(home), [], known(home), {}, made,
+                  study=True)  # fmt: skip
+        return _filled(b, home, graph, own.debts), list(gaps)
 
     def last(p: object) -> datetime:
         from brainware.core.model import Project
@@ -197,11 +224,18 @@ def load(home: Path, today: date | None = None) -> tuple[Board | None, list[obje
     sugs = [x for x in suggestions(home, graph) if x.debt_ref in mine]
     b = board(current, graph, reviews, gaps, today, defers(home), sugs,
               known(home), labels(home, current.name), made)  # fmt: skip
+    return _filled(b, home, graph, points), list(gaps)
+
+
+def _filled(b: Board, home: Path, graph: Graph, points: Sequence[Debt | Topic]) -> Board:
+    """그리는 쪽이 채우는 칸: 연결 전 저장소 · 지나온 길 · 주변 지도."""
+    from brainware.adapters import SOURCES
+
     have = {d.source for d in graph.docs.values()}
     b.missing = [s for s in SOURCES if s not in have]
     b.timelines = timelines(home, graph, [d.ref for d in points])
     b.maps = maps(graph, [d.ref for d in points])
-    return b, list(gaps)
+    return b
 
 
 def maps(graph: Graph, refs: list[str]) -> dict[str, dict[str, object]]:

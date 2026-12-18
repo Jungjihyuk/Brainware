@@ -73,9 +73,11 @@ function card(q, n, total, parts, keys) {
 function render(d) {
   $app.textContent = "";
   if (!d) { $app.append(el("div", { class: "empty" }, "프로젝트 기록이 없어 이 칸은 비어 있습니다. 노트 지도와 복습은 그대로 쓸 수 있습니다.")); sizeChanged(); return; }
-  const w = d.work || {}, p = d.pace || {}, e = d.evidence || {};
-  $app.append(el("section", {}, el("h1", {}, d.project),
-    el("p", {}, "지금 하는 작업: ", el("b", {}, w.title || "-"), el("span", { class: "mute" }, ` · 할 일 ${w.total}개 중 ${w.done}개 끝`))));
+  const w = d.work || {}, p = d.pace || {}, e = d.evidence || {}, s = d.study;
+  const md = (iso) => (iso || "").slice(5);  // 2026-12-11 → 12-11
+  $app.append(el("section", {}, el("h1", {}, d.project), s
+    ? el("p", {}, el("b", {}, `모름 ${s.count}개`), " · 최근 남긴 것 ", el("b", {}, `「${s.last}」`), el("span", { class: "mute" }, ` (${md(s.on)})`))
+    : el("p", {}, "지금 하는 작업: ", el("b", {}, w.title || "-"), el("span", { class: "mute" }, ` · 할 일 ${w.total}개 중 ${w.done}개 끝`))));
 
   const debts = Object.entries(e.debts || {}), nDebt = debts.reduce((a, x) => a + x[1], 0);
   const notes = [["ok", e.ok, "있음"], ["part", e.part, "일부"], ["no", e.no, "없음"]];
@@ -85,7 +87,8 @@ function render(d) {
       el("div", {}, el("b", { class: "big" }, p.label), el("p", {}, p.reason))),
     el("div", { class: "ev" },
       card("내 노트에 없는 개념", e.no, e.ok + e.part + e.no, notes),
-      card("내가 남긴 부채", nDebt, null, [["no", nDebt, "부채"]], debts.map(([k, n]) => ["", n, k])),
+      s ? card("내가 남긴 모름", nDebt, null, [["no", nDebt, "모름"]], [])
+        : card("내가 남긴 부채", nDebt, null, [["no", nDebt, "부채"]], debts.map(([k, n]) => ["", n, k])),
       card("복습에서 맞힌 개념", e.correct, e.correct + e.partial + e.wrong, revs)),
     el("p", { class: "sm mute", style: "margin-top:12px" }, "실력이 아니라 남은 기록으로 판단합니다."
       + ((e.missing || []).length ? ` ${e.missing.join(" · ")}은 연결 전입니다.` : "")
@@ -130,7 +133,7 @@ function today(d) {
 function conceptMap(d) {
   const ts = d.topics || [], sec = el("section", {});
   if (!ts.length) { sec.append(el("h2", {}, "개념 지도"), el("p", { class: "mute" }, "프로젝트 문서에서 개념을 찾지 못했습니다.")); return sec; }
-  sec.append(el("h2", {}, `이 프로젝트에 필요한 개념 ${ts.length}개와, 어디에 정리돼 있는지`),
+  sec.append(el("h2", {}, `${d.study ? "모름으로 남긴" : "이 프로젝트에 필요한"} 개념 ${ts.length}개와, 어디에 정리돼 있는지`),
     el("p", { class: "mute" }, "개념마다 정리된 노트를 이었습니다. 누르면 그것만 남습니다."),
     el("div", { style: "margin-top:10px" }, key([["ok", null, "전용 노트 있음"], ["part", null, "다른 노트에 일부만"], ["no", null, "노트 없음"]])));
   const notes = new Map();
@@ -195,7 +198,7 @@ function conceptMap(d) {
 function dues(d) {
   const rows = d.dues || [], sec = el("section", {}, el("h2", {}, d.due_title || "언제까지"));
   if (!rows.length) { sec.append(el("p", { class: "mute" }, "숙지할 것이 없습니다.")); return sec; }
-  sec.append(el("p", { class: "mute" }, "노트가 없거나 복습에서 못 맞힌 것, 내가 남긴 부채입니다."));
+  sec.append(el("p", { class: "mute" }, `노트가 없거나 복습에서 못 맞힌 것, 내가 남긴 ${d.study ? "모름" : "부채"}입니다.`));
   const body = el("tbody", {});
   for (const r of rows) body.append(el("tr", {}, el("td", {}, r.title, CARD[r.card] ? [" ", el("span", { class: "tag p" }, CARD[r.card])] : null), el("td", {}, r.state ? chip(r.state) : "-"), el("td", {}, RESULT[r.review] || "-"),
     el("td", { class: r.flag === "지남" ? "late" : null, title: r.why }, (r.on || "날짜 모름") + (r.flag ? " " + r.flag : ""))));

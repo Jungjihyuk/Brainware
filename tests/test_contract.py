@@ -117,6 +117,32 @@ def test_evidence_nothing_is_empty_and_ok(home: Path, capsys: pytest.CaptureFixt
     data = _json(home, capsys, "evidence", "없는 말")
     assert data == {"schema": "brainware.evidence/1", "concept": "없는 말", "found": False,
                     "note": None, "reviews": [], "remembered": {"passed": False, "on": None},
-                    "made": []}  # fmt: skip
+                    "made": [], "unknown": None}  # fmt: skip
     assert main(["--home", str(home), "evidence", "MoE"]) == 0
     assert "MoE" in capsys.readouterr().out
+
+
+def test_evidence_has_unknown_left_in_brainware(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """프로젝트가 있어도 Brainware에 남긴 모름은 evidence에서 읽힌다 (칸만 더해서 같은 schema)."""
+    from fake_lantern import make_project
+
+    proj = make_project(tmp_path / "proj")
+    cfg = home / "config.toml"
+    cfg.write_text(cfg.read_text(encoding="utf-8") + f'\n[projects]\npaths = ["{proj}"]\n',
+                   encoding="utf-8")  # fmt: skip
+    assert main(["--home", str(home), "unknown", "로라"]) == 0
+    capsys.readouterr()
+    data = _json(home, capsys, "evidence", "로라")  # 노트도 복습도 없는 모름
+    assert data["schema"] == "brainware.evidence/1" and data["found"] is True
+    assert data["note"] is None and data["unknown"]["since"] == date.today().isoformat()
+    assert main(["--home", str(home), "known", "로라"]) == 0
+    capsys.readouterr()
+    assert _json(home, capsys, "evidence", "로라")["unknown"] is None
+    assert main(["--home", str(home), "unknown", "MoE"]) == 0
+    capsys.readouterr()
+    moe = _json(home, capsys, "evidence", "MoE")
+    assert moe["found"] is True and moe["unknown"] is not None
+    assert main(["--home", str(home), "evidence", "MoE"]) == 0
+    assert "🌱 모름:" in capsys.readouterr().out

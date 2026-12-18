@@ -227,13 +227,16 @@ def _cmd_known(args: argparse.Namespace) -> int:
     from brainware.interfaces import board
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
+    undo = args.undo or args.command == "unknown"
     try:
-        name = board.set_known(cfg.home, " ".join(args.concept), not args.undo,
-                               knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+        got = board.set_known(cfg.home, " ".join(args.concept), not undo, who="cli",
+                              knowledge_roots=cfg.knowledge_roots)  # fmt: skip
     except ValueError as e:
         print(e)
         return 4
-    print(f"{'↩ 다시 배울 것으로' if args.undo else '🙆 이미 아는 것으로'}: {redact(name)}")
+    print(f"{'🌱 모름으로 남김' if undo else '🙆 이미 아는 것으로'}: {redact(got.name)}")
+    if got.hidden:
+        print(f"  ({board.HIDDEN})")
     return 0
 
 
@@ -497,6 +500,7 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
     """개념 하나의 이해 증거: 노트 · 복습 · 7일 통과 · 만듦 (--json: 다른 도구용)."""
     from brainware.interfaces import contract
     from brainware.interfaces.load import load_graph, load_projects
+    from brainware.status import events, study
     from brainware.workflows import make
     from brainware.workflows.review import signals_reviews
 
@@ -507,6 +511,7 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
         reviews=signals_reviews(cfg.home),
         made=[(m.concept, m.on, m.link) for m in make.made(cfg.home)],
         cards=cards,
+        unknowns=study.unknowns(events.from_own(cfg.home)),
     )  # fmt: skip
     if args.json:
         _print_json(data)
@@ -522,6 +527,8 @@ def _cmd_evidence(args: argparse.Namespace) -> int:
     print(f"🔁 기억함: {rem['on']}부터" if rem["passed"] else "🔁 기억함: 아직")
     for m in data["made"]:
         print(redact(f"🛠 만듦: {m['on']} · {m['link']}"))
+    if data["unknown"]:
+        print(f"🌱 모름: {data['unknown']['since']}에 남김")
     return 0
 
 
@@ -594,6 +601,11 @@ def main(argv: list[str] | None = None) -> int:
     p_known.add_argument("concept", nargs="+")
     p_known.add_argument("--undo", action="store_true", help="되돌린다")
     p_known.set_defaults(func=_cmd_known)
+    p_unknown = sub.add_parser(
+        "unknown", help="모름으로 남긴다 (기록에만): 상황판 · 복습 마감은 남긴 날 + 7일"
+    )
+    p_unknown.add_argument("concept", nargs="+")
+    p_unknown.set_defaults(func=_cmd_known, undo=False)
 
     p_make = sub.add_parser("make", help="10분 만들기: 과제 보기 · 끝내기(--done) · 기록(--log)")
     p_make.add_argument("concept", nargs="*", help="개념 이름")
