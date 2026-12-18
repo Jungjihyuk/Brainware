@@ -122,7 +122,22 @@ args = ["--from", "brainware", "brainware-mcp"]
 ```
 
 ### 3. Claude Desktop
-`~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 더한다 (이름은 `bw`). **채팅**에서 쓴다 — Desktop의 Code 탭은 Claude Code와 같아 글만 나온다.
+**채팅**에서 쓴다 — Desktop의 Code 탭은 Claude Code와 같아 위 1번 설정을 쓰고 글만 나온다.
+
+**묶음(.mcpb)으로 설치 (추천)** — 플러그인 화면에 이름 "Brainware" · 설명 · 아이콘이 보인다.
+받은 저장소에서 묶음을 만들고 (Node.js의 `npx`가 필요하다. 묶음을 만들 때만):
+```sh
+make mcpb        # → dist/brainware-<버전>.mcpb
+```
+만든 파일을 Finder에서 열거나, Desktop **설정 → 확장 프로그램**에 끌어다 놓고 설치한다.
+Python과 의존성은 Desktop이 uv로 알아서 준비한다 (처음 켤 때 몇십 초 걸릴 수 있다).
+- 채팅에서는 "Brainware로 체크포인트 보여 줘"처럼 말로 부른다 (Desktop 안에서 서버 이름은 `Brainware`).
+- 설명은 영어로 보인다 — 묶음에 한국어 설명도 넣었지만 Desktop이 아직 언어별 설명을 읽지 않는다.
+- 제작자는 "알 수 없는 개발자"로 보인다 — 서명하지 않은 묶음이라서다 (지금 Desktop은 서명한 묶음을 열지 못한다).
+- 아래 설정 파일로 `bw`를 더해 둔 적이 있으면 그 항목을 지운다. 둘 다 있으면 같은 서버가 두 번 뜬다.
+- 새 버전은 `make mcpb`로 다시 만들어 같은 방법으로 설치한다.
+
+**설정 파일로** — `~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 더한다 (이름은 `bw`).
 Desktop은 셸의 PATH를 모를 수 있어 `uvx`를 **절대 경로**로 적는다 (`which uvx`):
 ```json
 {
