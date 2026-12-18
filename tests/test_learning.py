@@ -74,7 +74,7 @@ def test_timeline_shows_unknown_as_moreum() -> None:
     assert "🌱 모름  MoE  (cli)" in out and "다시 배움" not in out
 
 
-# --- 프로젝트가 없을 때의 "학습 목록" 상황판 --------------------------------------------
+# --- 프로젝트가 없을 때의 "학습 목록" 페이지 --------------------------------------------
 
 
 @pytest.fixture
@@ -171,7 +171,7 @@ def test_unknowns_without_notes_count_as_asked_no_note(home: Path) -> None:
 
 
 def test_no_project_and_no_unknowns_is_the_gaps_summary(home: Path) -> None:
-    """모름도 없으면 지금처럼 상황판 없이 부족한 곳 요약."""
+    """모름도 없으면 지금처럼 학습 대시보드 없이 부족한 곳 요약."""
     from brainware.interfaces import dashboard
 
     b, gaps = dashboard.load(home, TODAY)
@@ -200,7 +200,7 @@ def test_learning_list_speaks_of_unknowns_not_project_work(home: Path) -> None:
 
 
 def test_project_dashboard_keeps_its_words(home: Path) -> None:
-    """learning 없이 그리면(프로젝트 상황판) learning이 비고 말이 그대로다."""
+    """learning 없이 그리면(프로젝트 대시보드) learning이 비고 말이 그대로다."""
     from brainware.interfaces.load import load_graph
     from brainware.status import pace
 

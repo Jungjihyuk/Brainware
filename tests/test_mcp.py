@@ -299,7 +299,7 @@ def test_no_old_names_in_guides(home: Path) -> None:
 
 
 def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
-    """안내 글 · 프롬프트 · README · 상황판에 옛 이름이 없고, 버전은 pyproject.toml과 같다."""
+    """안내 글 · 프롬프트 · README · 대시보드에 옛 이름이 없고, 버전은 pyproject.toml과 같다."""
     import ast
     import re
     import tomllib

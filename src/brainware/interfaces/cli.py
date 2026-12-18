@@ -139,7 +139,7 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
     if args.command == "checkpoint":
         print(dashboard.text(b, gaps, [x.project for x in bs[1:]]))
         path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
-        print(f"\n🖼 상황판: {path}")
+        print(f"\n🖼 학습 대시보드: {path}")
         return 0
     gs = [g for g in gaps if isinstance(g, Gap)]
     for m in Mark:
@@ -574,7 +574,10 @@ def main(argv: list[str] | None = None) -> int:
     p_show.set_defaults(func=_cmd_show)
     p_checkpoint = sub.add_parser(
         "checkpoint",
-        help="상황판: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 (~/.brainware/dashboard.html도)",
+        help=(
+            "학습 대시보드: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 "
+            "(~/.brainware/dashboard.html도)"
+        ),
     )
     p_checkpoint.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
     p_checkpoint.add_argument(
@@ -582,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_checkpoint.set_defaults(func=_cmd_checkpoint)
     p_tui = sub.add_parser(
-        "tui", help="터미널 상황판: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
+        "tui", help="터미널 대시보드: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
     )
     p_tui.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
     p_tui.set_defaults(func=_cmd_tui)
@@ -605,7 +608,7 @@ def main(argv: list[str] | None = None) -> int:
     p_known.add_argument("--undo", action="store_true", help="되돌린다")
     p_known.set_defaults(func=_cmd_known)
     p_unknown = sub.add_parser(
-        "unknown", help="모름으로 남긴다 (기록에만): 상황판 · 복습 마감은 남긴 날 + 7일"
+        "unknown", help="모름으로 남긴다 (기록에만): 학습 대시보드 · 복습 마감은 남긴 날 + 7일"
     )
     p_unknown.add_argument("concept", nargs="+")
     p_unknown.set_defaults(func=_cmd_known, undo=False)

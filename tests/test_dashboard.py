@@ -1,12 +1,12 @@
-"""상황판: 데이터 한 벌을 글 · 파일 · 채팅 화면(MCP Apps)에 똑같이.
+"""학습 대시보드: 데이터 한 벌을 글 · 파일 · 채팅 화면(MCP Apps)에 똑같이.
 
 - 글과 그림용 데이터에 네 가지(지금 · 따라가나 · 오늘 ≤3 · 언제까지)가 같은 내용으로
 - `dashboard.html`은 기록 폴더에만, 바깥 스크립트 · 글꼴 없음, 데이터가 스크립트를 끊지 않음,
   토큰 · 닫힌 범위 없음
-- MCP `today`는 글 + `structuredContent.dashboard`, `_meta.ui.resourceUri` = 상황판,
+- MCP `today`는 글 + `structuredContent.dashboard`, `_meta.ui.resourceUri` = 학습 대시보드,
   도구는 다섯 개
 - 미룸(이유): 판정은 그대로, 그날까지 오늘 목록에서만 빠지고 마감 옆에 이유가 보인다
-- 가짜 어댑터(마크다운 할 일 목록)만으로 상황판이 돈다
+- 가짜 어댑터(마크다운 할 일 목록)만으로 학습 대시보드가 돈다
 """
 
 from __future__ import annotations
@@ -140,7 +140,7 @@ def test_cli_checkpoint_writes_board_and_defer(
 ) -> None:
     assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
     out = capsys.readouterr().out
-    assert "따라가나" in out and f"🖼 상황판: {home / 'dashboard.html'}" in out
+    assert "따라가나" in out and f"🖼 학습 대시보드: {home / 'dashboard.html'}" in out
     # 옛 명령 이름은 없다 (별칭 없음)
     with pytest.raises(SystemExit) as gone:
         main(["--home", str(home), "today"])
@@ -182,7 +182,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
     assert data["dashboard"]["project"] == "proj"
     assert meta["brainware/pages"] == [data["dashboard"]]  # 프로젝트 하나면 한 페이지
     page = ui.contents[0]
-    assert "text/html" in page.mime_type and "Brainware 상황판" in page.text
+    assert "text/html" in page.mime_type and "Brainware 학습 대시보드" in page.text
     assert find_leaks(text) == [] and find_leaks(data) == []
     assert (home / "dashboard.html").is_file()
 
@@ -198,7 +198,7 @@ def test_mcp_defer(home: Path) -> None:
 
 
 def test_fake_adapter_drives_board() -> None:
-    """어느 도구도 아닌 마크다운 할 일 목록만으로 상황판 데이터와 그림이 나온다."""
+    """어느 도구도 아닌 마크다운 할 일 목록만으로 학습 대시보드 데이터와 그림이 나온다."""
     docs, proj = plain_adapter(PLAIN_TODO, PLAIN_NOTES)
     g = build_graph(build_concepts(docs, proj.debts), docs, proj.debts)
     b = pace.dashboard(proj, g, [], [], date(2026, 11, 25))
@@ -239,7 +239,7 @@ def test_apps_host_gets_structured_and_no_repeat(
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)
-    assert text.startswith("(사용자 화면에 이 상황판이 그림으로 떠 있다.")
+    assert text.startswith("(사용자 화면에 이 학습 대시보드가 그림으로 떠 있다.")
     sc: dict[str, Any] = dict(res.structured_content or {})
     assert sc["dashboard"]["project"] == "proj"
 

@@ -221,7 +221,7 @@ def _mcp_texts(home: Path) -> dict[str, str]:
 
 
 def test_mcp_tools_point_to_init_without_config(tmp_path: Path) -> None:
-    """설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 상황판은 없다."""
+    """설정이 없으면 다섯 도구 모두 첫 줄에 init 안내만, 빈 지도 · 학습 대시보드는 없다."""
     home = tmp_path / "home"
     home.mkdir()
     for name, text in _mcp_texts(home).items():

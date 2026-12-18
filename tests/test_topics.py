@@ -1,4 +1,4 @@
-"""새 상황판: 필요한 개념과 정리된 노트, AI가 막힌 것은 보이지 않는다."""
+"""새 학습 대시보드: 필요한 개념과 정리된 노트, AI가 막힌 것은 보이지 않는다."""
 
 from __future__ import annotations
 
@@ -221,7 +221,7 @@ def test_known_is_taken_out_and_can_be_undone(
     assert not _view(_dashboard(home), "Command").known
     capsys.readouterr()
     assert main(["--home", str(home), "known", "없는 개념"]) == 0  # 프로젝트 밖 개념도 받는다
-    assert dashboard.HIDDEN in capsys.readouterr().out  # 다만 프로젝트 상황판에는 나오지 않는다
+    assert dashboard.HIDDEN in capsys.readouterr().out  # 다만 프로젝트 대시보드에는 나오지 않는다
 
 
 def test_due_is_seven_days_after_first_use_or_unknown(home: Path) -> None:
@@ -580,7 +580,7 @@ def test_git_history_is_read_once(home: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_unknown_outside_the_project_leaves_the_project_dashboard_as_is(home: Path) -> None:
-    """프로젝트가 있으면 그 밖의 개념을 모름으로 남겨도 상황판은 남기기 전과 같다."""
+    """프로젝트가 있으면 그 밖의 개념을 모름으로 남겨도 학습 대시보드는 남기기 전과 같다."""
     before = pace.to_dict(_dashboard(home))
     got = dashboard.set_known(home, "MoE", False)
     assert got.name == "MoE" and got.hidden

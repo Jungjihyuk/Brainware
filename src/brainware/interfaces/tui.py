@@ -1,4 +1,4 @@
-"""터미널 상황판 `brainware tui` (상황판의 네 번째 그림): 터미널 칸 하나에 띄워 두는 상황판.
+"""터미널 대시보드 `brainware tui` (학습 대시보드의 네 번째 그림): 터미널 칸 하나에 띄워 둔다.
 
 판단은 `status.pace`, 데이터는 `interfaces.dashboard.load` — 글 · `dashboard.html` · MCP Apps가
 같은 한 벌을 그린다.

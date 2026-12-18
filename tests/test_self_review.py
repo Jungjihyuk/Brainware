@@ -207,7 +207,7 @@ def _page(srv: BrainwareServer, path: str) -> str:
 
 
 def test_page_has_review_card(srv: BrainwareServer) -> None:
-    html = _page(srv, "/deep")  # 깊이 보기: 지도 · 복습 카드 (첫 화면은 상황판)
+    html = _page(srv, "/deep")  # 깊이 보기: 지도 · 복습 카드 (첫 화면은 학습 대시보드)
     assert "내 판정" in html and "/api/review/answer" in html
     assert "innerHTML" not in html  # 글은 모두 textContent로 넣는다
     assert "<script src=" not in html  # 바깥 스크립트 없음
@@ -215,7 +215,9 @@ def test_page_has_review_card(srv: BrainwareServer) -> None:
 
 def test_first_page_is_dashboard(srv: BrainwareServer) -> None:
     html = _page(srv, "/")
-    assert "Brainware 상황판" in html and "/api/dashboard" in html and 'href: "/deep"' in html
+    assert (
+        "Brainware 학습 대시보드" in html and "/api/dashboard" in html and 'href: "/deep"' in html
+    )
     assert "innerHTML" not in html and "<script src=" not in html and "@import" not in html
 
 

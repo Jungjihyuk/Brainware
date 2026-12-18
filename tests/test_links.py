@@ -96,7 +96,8 @@ def test_renamed_move_is_noticed_and_one_approval_links(
     s = sugs[0]
     assert (s.debt_tag, s.doc_title) == ("D-002", "구조화된 출력 정리")
     assert s.why.startswith("초안과 내용이 같다 (이름이 바뀜")
-    # 상황판 오늘에 보인다: 💡 항목으로, 또는 같은 개념의 ⏳ · 🌱 이유 줄에 덧붙여 (가리지 않게)
+    # 학습 대시보드 오늘에 보인다: 💡 항목으로, 또는 같은 개념의 ⏳ · 🌱 이유 줄에 덧붙여
+    # (가리지 않게)
     b, _ = dashboard.load(home)
     assert b is not None
     assert any(s.id in i.action or s.id in i.reason for i in b.today)

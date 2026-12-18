@@ -127,7 +127,7 @@ class _Handler(BaseHTTPRequestHandler):
                 HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": path, "Set-Cookie": cookie}
             )
             return
-        if path == "/":  # 첫 화면은 상황판 (데이터는 /api/dashboard에서)
+        if path == "/":  # 첫 화면은 학습 대시보드 (데이터는 /api/dashboard에서)
             from brainware.interfaces import dashboard
 
             self._send(

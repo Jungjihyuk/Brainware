@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Brainware 상황판</title>
+<title>Brainware 학습 대시보드</title>
 <style>
 /* 이야기 순서: 지금 무엇을 → 이해가 따라가나(근거) → 오늘 먼저 3가지 → 개념 지도 → 7일 안에 숙지 */
 :root { --bg:#f3f5f6; --card:#fff; --ink:#17212a; --mute:#5a6874; --line:#d8dfe4; --ok:#1f7a6d; --okbg:#dff1ed; --part:#a86a12; --partbg:#fbeed6; --no:#b4412f; --nobg:#f9e3de; color-scheme:light; }
@@ -261,7 +261,7 @@ window.addEventListener("message", ev => {
   if (data) { show(data); return; }
   if (location.protocol.startsWith("http") && location.hostname === "127.0.0.1" && window.parent === window) {
     fetch("/api/dashboard", { credentials: "same-origin" }).then(r => r.json()).then(j => show(j.pages || j.dashboard)).catch(() => {
-      $app.textContent = ""; $app.append(el("div", { class: "empty" }, "상황판을 불러오지 못했다"));
+      $app.textContent = ""; $app.append(el("div", { class: "empty" }, "학습 대시보드를 불러오지 못했다"));
     });
     return;
   }

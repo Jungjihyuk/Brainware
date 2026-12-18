@@ -3,7 +3,7 @@
 | 도구 | 하는 일 |
 |---|---|
 | `brain_map` | 뇌 지도: 이름 없음 → 지도, 개념 → 확대, 분야 → 좁힘. 화면 `ui://…/map.html` |
-| `checkpoint` | 상황판(따라가나 · 오늘 · 언제까지) · 미룸 · 연결 · 앎. 화면 `…/dashboard.html` |
+| `checkpoint` | 학습 대시보드 · 미룸 · 연결 · 앎. 화면 `ui://…/dashboard.html` |
 | `review` | 노트의 그 절 → 질문 · 기준 고정. `make=true`면 10분 만들기 과제 |
 | `grade` | 답 · 판정 기록 · 대기 목록 · AI 채점. `m-` id면 만들기 끝냄 (결과 링크) |
 | `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 사람이 승인할 때만 노트가 생긴다 |
@@ -405,14 +405,14 @@ def build_server(home: Path | None = None) -> MCPServer:
             return _text_result(need)
         return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
-    apps.add_html_resource(DASHBOARD_URI, dashboard.template(), name="Brainware 상황판")
+    apps.add_html_resource(DASHBOARD_URI, dashboard.template(), name="Brainware 학습 대시보드")
 
     @apps.tool(
         resource_uri=DASHBOARD_URI,
         name="checkpoint",
-        title="체크포인트 · 상황판",
+        title="체크포인트 · 학습 대시보드",
         description=(
-            "상황판: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
+            "학습 대시보드: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
             "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
             "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
             "known은 모름으로 남김(사용자가 남겨 달라고 할 때만, 설명만 했으면 남기지 않는다) · "
@@ -515,7 +515,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         text = redact(
             note
             + dashboard.text(b, gaps, [x.project for x in bs[1:]])
-            + f"\n\n🖼 그림 상황판 파일: {path}"
+            + f"\n\n🖼 화면 대시보드 파일: {path}"
         )
         data: dict[str, Any] = dashboard.payload(bs)
         content = [TextContent(type="text", text=text)]
@@ -525,10 +525,10 @@ def build_server(home: Path | None = None) -> MCPServer:
         result: dict[str, Any] = {"content": content, "_meta": meta}
         if ctx is not None and client_supports_apps(ctx):
             result["structuredContent"] = data
-            # 화면에 상황판 그림이 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
+            # 화면 대시보드가 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
             lead = (
-                "(사용자 화면에 이 상황판이 그림으로 떠 있다. 표 · 목록으로 다시 옮겨 적지 말고, "
-                "판정 한 줄과 '오늘' 첫 항목을 지금 할지만 물어라.)\n\n"
+                "(사용자 화면에 이 학습 대시보드가 그림으로 떠 있다. 표 · 목록으로 다시 "
+                "옮겨 적지 말고, 판정 한 줄과 '오늘' 첫 항목을 지금 할지만 물어라.)\n\n"
             )
             content = [TextContent(type="text", text=lead + text)]
             result["content"] = content
@@ -637,16 +637,16 @@ def build_server(home: Path | None = None) -> MCPServer:
     # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__bw__checkpoint 등), 도구 수에 안 듦 ----
     @server.prompt(
         name="checkpoint",
-        title="체크포인트 · 상황판",
-        description="상황판: 따라가나 · 오늘 · 언제까지",
+        title="체크포인트 · 학습 대시보드",
+        description="학습 대시보드: 따라가나 · 오늘 · 언제까지",
     )
     def checkpoint_prompt() -> str:
         return (
-            "Brainware의 checkpoint 도구를 불러 상황판을 받아.\n"
-            "- 화면에 상황판 그림(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
-            "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '그림 상황판 파일'을 옆에 열어 줘 — "
+            "Brainware의 checkpoint 도구를 불러 학습 대시보드를 받아.\n"
+            "- 화면에 화면 대시보드(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
+            "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '화면 대시보드 파일'을 옆에 열어 줘 — "
             "지금 쓰는 ADE에 브라우저 탭을 여는 명령이 있으면 그것으로, "
-            "없으면 기본 브라우저로(macOS `open <경로>`). 열었으면 글 상황판을 다시 쓰지 말고 "
+            "없으면 기본 브라우저로(macOS `open <경로>`). 열었으면 글 대시보드를 다시 쓰지 말고 "
             "판정 한 줄(예: 🐢 이해가 뒤처지는 중 — 이유)과 '오늘' 첫 항목만 말해. "
             "열지 못했을 때만 결과 글을 고치지 말고 그대로 보여 줘.\n"
             "그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
@@ -665,7 +665,7 @@ def build_server(home: Path | None = None) -> MCPServer:
     ) -> str:
         # 슬래시 명령은 띄어쓰기마다 인자를 나눠 주므로 (이름이 여러 낱말이면) 다시 잇는다
         concept = " ".join(w for w in (concept, w2, w3, w4, w5, w6, w7, w8) if w).strip("\"'「」 ")
-        target = f"「{concept}」" if concept.strip() else "상황판 '오늘'의 첫 항목"
+        target = f"「{concept}」" if concept.strip() else "학습 대시보드 '오늘'의 첫 항목"
         return (
             f"{target}을 복습하자. Brainware의 review 도구로 내 노트의 그 부분을 받아 "
             "구체적인 질문과 채점 기준을 만들고, 다시 불러 고정한 뒤 나에게는 질문만 보여 줘. "
@@ -681,7 +681,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         when = f", until={until}" if until.strip() else ""
         return (
             f"Brainware의 checkpoint를 defer={concept}, why={why}{when}로 불러 "
-            "미룸을 기록하고, 결과 상황판을 그대로 보여 줘."
+            "미룸을 기록하고, 결과 학습 대시보드를 그대로 보여 줘."
         )
 
     @server.tool(

@@ -1,4 +1,4 @@
-"""이해 페이스와 마감, 상황판 데이터.
+"""이해 페이스와 마감, 학습 대시보드 데이터.
 
 - **진행 속도:** 최근 7일에 끝난 할 일 수 (그중 AI만 한 수)
 - **이해 속도:** 최근 7일에 🔁 기억함에 닿은 막힌 것 수. 기억함은 `graph.project.remembered_on`
@@ -10,7 +10,7 @@
   ②③은 **사람이 적은 날짜만** 쓴다. 날짜가 없으면 "「할 일」 시작 전"이라고 글로만 (지어내지 않는다)
 - **앞으로 막힐 곳:** 아직 안 끝난 할 일이 **아직 모르는**(🔁 · 🚀가 아닌) 막힌 것을 쓰면.
   같은 작업이면 확실, 제목에 이름 · 별칭이 보이면 **추정**
-- 상황판(`Dashboard`)은 세 그림(글 · 파일 · 채팅 화면)이 똑같이 쓰는 데이터 한 벌이다.
+- 학습 대시보드(`Dashboard`)은 세 그림(글 · 파일 · 채팅 화면)이 똑같이 쓰는 데이터 한 벌이다.
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ class WorkView:
 
 @dataclass
 class Learning:
-    """학습 목록 상황판(프로젝트 없이 직접 남긴 모름)의 맨 위: 모름 수 · 최근 남긴 것."""
+    """학습 목록 페이지(프로젝트 없이 직접 남긴 모름)의 맨 위: 모름 수 · 최근 남긴 것."""
 
     count: int
     last: str
@@ -141,7 +141,7 @@ class Dashboard:
     topics: list[tp.TopicView] = field(default_factory=list[tp.TopicView])  # 개념 지도
     evidence: tp.Evidence = field(default_factory=tp.Evidence)
     missing: list[str] = field(default_factory=list[str])  # 아직 연결하지 않은 지식 저장소
-    learning: Learning | None = None  # 프로젝트 대신 직접 남긴 모름으로 그린 상황판이면 채운다
+    learning: Learning | None = None  # 프로젝트 대신 직접 남긴 모름으로 그린 학습 대시보드면 채운다
 
     def topic(self, concept: str) -> tp.TopicView | None:
         k = concept_key(concept)
@@ -296,7 +296,7 @@ def pace(
     return Pace(WINDOW_DAYS, len(done), done_ai, opened, understood, before, now, walk, reason)
 
 
-# --- 상황판 -----------------------------------------------------------------------
+# --- 학습 대시보드 -----------------------------------------------------------------------
 
 
 def current_work(project: Project) -> str:
@@ -323,7 +323,7 @@ def dashboard(
     made: dict[str, date] | None = None,
     learning: bool = False,
 ) -> Dashboard:
-    """상황판 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸.
+    """학습 대시보드 데이터 한 벌. `defers`는 개념 이름 열쇠(`concept_key`) → 미룸.
 
     `learning`이면 프로젝트가 직접 남긴 모름의 가상 프로젝트다: 모든 모름을 지금 작업처럼 앞에 둔다.
     """
@@ -531,7 +531,7 @@ def _alt(title: str, name: str) -> str:
 
 
 def render(b: Dashboard) -> str:
-    """상황판의 글 그림: 지금 → 따라가나와 근거 → 오늘 → 개념 지도 → 언제까지."""
+    """학습 대시보드의 글 그림: 지금 → 따라가나와 근거 → 오늘 → 개념 지도 → 언제까지."""
     p = b.pace
     tag = f" [{b.work_tag}]" if b.work_tag else ""
     lines = [
@@ -590,7 +590,7 @@ def render(b: Dashboard) -> str:
 
 
 def to_dict(b: Dashboard) -> dict[str, object]:
-    """상황판을 그림용 데이터로 (이름 · 숫자 · 날짜 · 단계만, 노트 본문 없음).
+    """학습 대시보드를 그림용 데이터로 (이름 · 숫자 · 날짜 · 단계만, 노트 본문 없음).
 
     글 · 파일(`dashboard.html`) · 채팅 화면(MCP Apps)이 모두 이것 하나를 그린다.
     """

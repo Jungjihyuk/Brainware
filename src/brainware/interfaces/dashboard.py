@@ -1,4 +1,4 @@
-"""상황판: 데이터 한 벌을 세 가지로 그린다.
+"""학습 대시보드: 데이터 한 벌을 세 가지로 그린다.
 
 | 그림 | 어디서 |
 |---|---|
@@ -39,7 +39,10 @@ DATA_MARK = "/*__DASHBOARD_DATA__*/null"
 
 
 def template() -> str:
-    """상황판 HTML (바깥 스크립트 · 글꼴 없음). 데이터가 없으면 MCP Apps · 로컬 서버에서 받는다."""
+    """학습 대시보드 HTML (바깥 스크립트 · 글꼴 없음).
+
+    데이터가 없으면 MCP Apps · 로컬 서버에서 받는다.
+    """
     return resources.files("brainware.interfaces.web").joinpath("dashboard.html").read_text("utf-8")
 
 
@@ -85,15 +88,15 @@ def known(home: Path) -> set[str]:
     return out
 
 
-HIDDEN = "프로젝트 상황판에는 나오지 않고 `brainware evidence`로 읽힌다"
+HIDDEN = "프로젝트 대시보드에는 나오지 않고 `brainware evidence`로 읽힌다"
 
 
 @dataclass
 class Marked:
-    """이미 앎 · 모름을 남긴 결과: 남긴 이름과, 지금 상황판에 보이지 않는지."""
+    """이미 앎 · 모름을 남긴 결과: 남긴 이름과, 지금 학습 대시보드에 보이지 않는지."""
 
     name: str
-    hidden: bool = False  # 프로젝트 상황판인데 그 프로젝트의 개념이 아니다
+    hidden: bool = False  # 프로젝트 대시보드인데 그 프로젝트의 개념이 아니다
 
 
 def set_known(
@@ -178,13 +181,13 @@ def organize(
 
 
 def load(home: Path, today: date | None = None) -> tuple[Dashboard | None, list[object]]:
-    """지금 프로젝트(1페이지)의 상황판과 부족한 곳 목록. 상황판이 없으면 None."""
+    """지금 프로젝트(1페이지)의 학습 대시보드와 부족한 곳 목록. 학습 대시보드가 없으면 None."""
     bs, gaps = pages(home, today)
     return (bs[0] if bs else None), gaps
 
 
 def pages(home: Path, today: date | None = None) -> tuple[list[Dashboard], list[object]]:
-    """등록한 프로젝트마다 상황판 한 장씩, 할 일이 최근에 움직인 순으로. 부족한 곳은 전체 목록.
+    """등록한 프로젝트마다 학습 대시보드 한 장씩, 할 일이 최근에 움직인 순. 부족한 곳은 전체.
 
     1페이지 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 페이지마다 물음 · 씀은 그 프로젝트 것만
     세어 다른 프로젝트에서 물은 개념이 섞이지 않는다 (복습 · 만듦은 사람 기록이라 함께 쓴다).
@@ -380,7 +383,7 @@ def write(home: Path, bs: Sequence[Dashboard], knowledge_roots: tuple[Path, ...]
 
 
 def text(b: Dashboard | None, gaps: list[object], others: Sequence[str] = ()) -> str:
-    """글 상황판 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
+    """글 대시보드 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
     from brainware.status.gaps import Gap, Mark
 
     gs = [g for g in gaps if isinstance(g, Gap)]
@@ -392,5 +395,7 @@ def text(b: Dashboard | None, gaps: list[object], others: Sequence[str] = ()) ->
             summary(gs, today_list(gs)) + "\n(프로젝트 기록 없이 노트 · 복습 기록으로 본다. "
             "따라가나 · 마감은 프로젝트 기록이 있을 때 나온다)"
         )
-    more = f"\n\n다른 프로젝트: {' · '.join(others)} (그림 상황판에서 넘겨 본다)" if others else ""
+    more = (
+        f"\n\n다른 프로젝트: {' · '.join(others)} (화면 대시보드에서 넘겨 본다)" if others else ""
+    )
     return render(b) + more + f"\n\n부족한 곳: {counts}"
