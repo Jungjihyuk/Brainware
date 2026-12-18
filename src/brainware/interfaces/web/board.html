@@ -72,7 +72,7 @@ function card(q, n, total, parts, keys) {
 
 function render(d) {
   $app.textContent = "";
-  if (!d) { $app.append(el("div", { class: "empty" }, "등록한 프로젝트가 없습니다 (~/.brainware/config.toml 의 [projects] paths)")); sizeChanged(); return; }
+  if (!d) { $app.append(el("div", { class: "empty" }, "프로젝트 기록이 없어 이 칸은 비어 있습니다. 노트 지도와 복습은 그대로 쓸 수 있습니다.")); sizeChanged(); return; }
   const w = d.work || {}, p = d.pace || {}, e = d.evidence || {};
   $app.append(el("section", {}, el("h1", {}, d.project),
     el("p", {}, "지금 하는 작업: ", el("b", {}, w.title || "-"), el("span", { class: "mute" }, ` · 할 일 ${w.total}개 중 ${w.done}개 끝`))));

@@ -45,7 +45,7 @@ BOARD_META = "brainware/board"  # 도구 결과 _meta 안의 화면 데이터 �
 MAP_META = "brainware/map"
 TOOL_NAMES = ("brain_map", "checkpoint", "review", "grade", "document")
 
-INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 LanternSpec 기록을 읽기만 해서
+INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으면) 프로젝트 기록을 읽기만 해서
 뇌 지도(brain_map) · 부족한 곳(checkpoint) · 복습을 돕는다. 노트를 고치지 않는다.
 사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 노트는 사용자가
 승인 창이나 터미널에서 승인할 때만 생긴다.

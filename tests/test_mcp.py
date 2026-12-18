@@ -391,3 +391,25 @@ def test_make_without_material_asks_user() -> None:
 
     t = make_prepare_text("Serde", [])
     assert "재료가 없다" in t and "무엇을 만들어 보고 싶은지 물어" in t
+
+
+def test_four_tools_work_without_any_project(home: Path) -> None:
+    """프로젝트가 없어도 네 도구가 오류 없이 답하고, 도구를 깔라 · 등록하라고 하지 않는다."""
+
+    async def body(c: Any) -> list[Any]:
+        return [
+            await c.call_tool("checkpoint", {}),
+            await c.call_tool("review", {"concept": "Checkpoint"}),
+            await c.call_tool("brain_map", {"name": "Checkpoint"}),
+            await c.call_tool(
+                "document", {"title": "State 정리", "body": "# State\n상태를 담는다\n"}
+            ),
+        ]
+
+    results = run(home, body)
+    for r in results:
+        assert not r.is_error, text(r)
+        out = text(r)
+        assert out.strip()
+        assert "LanternSpec" not in out and "lantern" not in out.casefold()
+        assert "[projects]" not in out and "등록" not in out, out

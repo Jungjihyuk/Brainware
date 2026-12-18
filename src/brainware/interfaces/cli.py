@@ -133,7 +133,7 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
         from brainware.status.pace import line
 
         board.write(cfg.home, b, cfg.knowledge_roots)
-        print(line(b) if b else "🧬 등록한 프로젝트가 없다")
+        print(line(b) if b else "🧬 프로젝트 기록 없음 — 노트 · 복습으로 본다")
         return 0
     if args.command == "checkpoint":
         print(board.text(b, gaps))

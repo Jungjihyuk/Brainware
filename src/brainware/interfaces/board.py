@@ -321,5 +321,8 @@ def text(b: Board | None, gaps: list[object]) -> str:
     if b is None:
         from brainware.status.gaps import summary, today_list
 
-        return summary(gs, today_list(gs)) + "\n(등록한 프로젝트가 없어 따라가나 · 마감은 없다)"
+        return (
+            summary(gs, today_list(gs)) + "\n(프로젝트 기록 없이 노트 · 복습 기록으로 본다. "
+            "따라가나 · 마감은 프로젝트 기록이 있을 때 나온다)"
+        )
     return render(b) + f"\n\n부족한 곳: {counts}"
