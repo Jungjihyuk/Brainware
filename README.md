@@ -193,6 +193,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware tui [--on 날짜]` | 터미널 상황판 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
+| `brainware find <용어> [--alias <별칭> …] [--json]` | 용어에 닿는 노트와 이은 근거 (`same_title` · `same_concept` · `linked` · `title_has` · `heading_has`). `--json`은 다른 도구가 읽는 형식이고 `schema` 값(`brainware.find/1`)이 붙는다 — 칸을 더할 때는 번호가 그대로, 빼거나 뜻을 바꾸면 큰 번호가 오른다 |
 | `brainware show <개념>` | 이어진 것과 근거 (🔗 링크 · 🗂 같은 묶음 · 👻 드문 말 = 추정) + 지나온 길 (생김 · 물음 · 초안 · 옮김 · 연결 · 복습 · 🛠 만듦) |
 | `brainware make <개념> · --done m-… --link <결과> [--note 소감] · --log` | 10분 만들기: 고정된 과제 보기(없으면 노트 절과 AI에게 붙여 넣을 부탁) · 끝내기 · 끝낸 기록 |
 | `brainware review <개념>` | 질문 고정 → 답(힌트 h · 모르면 ?) → 노트와 견주어 말한 항목 표시 → 1 · 7 · 30일 |

@@ -469,6 +469,30 @@ def _cmd_project(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_json(data: object) -> None:
+    import json
+
+    print(redact(json.dumps(data, ensure_ascii=False, indent=2)))
+
+
+def _cmd_find(args: argparse.Namespace) -> int:
+    """용어 하나에 닿는 노트: 사람에게는 글로, 다른 도구에는 --json으로."""
+    from brainware.interfaces import contract
+    from brainware.interfaces.load import load_graph
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    data = contract.find(cfg, load_graph(cfg.home), " ".join(args.term), args.alias)
+    if args.json:
+        _print_json(data)
+        return 0
+    if not data["notes"]:
+        print(f"「{data['query']}」 노트가 없다")
+    for n in data["notes"]:
+        where = n.get("file") or n.get("url") or n["ref"]
+        print(redact(f"{n['title']}  ({n['state']} · {n['basis']})  {where}"))
+    return 0
+
+
 def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.interfaces.web.server import BrainwareServer
 
@@ -570,6 +594,11 @@ def main(argv: list[str] | None = None) -> int:
     p_project = sub.add_parser("project", help="프로젝트 보기: 아는 것 / 자라는 중 / 모르는 것")
     p_project.add_argument("path", nargs="?", help="LanternSpec 프로젝트 폴더 (기본: config.toml)")
     p_project.set_defaults(func=_cmd_project)
+    p_find = sub.add_parser("find", help="용어에 닿는 노트와 이은 근거 (--json: 다른 도구용)")
+    p_find.add_argument("term", nargs="+", help="찾을 용어")
+    p_find.add_argument("--alias", action="append", help="다른 이름 (여러 번)")
+    p_find.add_argument("--json", action="store_true", help="JSON으로 (schema 값이 붙는다)")
+    p_find.set_defaults(func=_cmd_find)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
