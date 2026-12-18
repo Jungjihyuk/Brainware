@@ -413,3 +413,28 @@ def test_four_tools_work_without_any_project(home: Path) -> None:
         assert out.strip()
         assert "LanternSpec" not in out and "lantern" not in out.casefold()
         assert "[projects]" not in out and "등록" not in out, out
+
+
+def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> None:
+    """프로젝트가 없어도 known + yes=false가 모름 한 줄을 남기고, 인자 없는 부름은 남기지 않는다."""
+    from brainware.status import events, study
+
+    vault = home.parent / "vault"
+    before = sorted((p, p.read_bytes()) for p in vault.rglob("*") if p.is_file())
+
+    async def body(c: Any) -> list[Any]:
+        return [
+            await c.call_tool("checkpoint", {}),
+            await c.call_tool("review", {"concept": "MoE"}),
+            await c.call_tool("brain_map", {"name": "MoE"}),
+        ]
+
+    run(home, body)
+    assert not events.log_path(home).exists()  # 말하지 않았으면 아무것도 남기지 않는다
+
+    r = run(home, lambda c: c.call_tool("checkpoint", {"known": "MoE", "yes": False}))
+    assert not r.is_error and "🌱 모름으로 남김: MoE" in text(r)
+    got = study.unknowns(events.from_own(home))
+    assert [(u.name, u.who.startswith("mcp")) for u in got.values()] == [("MoE", True)]
+    assert len(events.log_path(home).read_text(encoding="utf-8").splitlines()) == 1
+    assert sorted((p, p.read_bytes()) for p in vault.rglob("*") if p.is_file()) == before

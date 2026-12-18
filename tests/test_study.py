@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from pathlib import Path
 
 from brainware.core.model import KNOWN, UNKNOWN, Event
 from brainware.status import study
@@ -36,3 +37,24 @@ def test_project_from_unknowns() -> None:
     assert p.tasks == [] and p.works == {}
     assert study.project([ev(1, UNKNOWN, "MoE"), ev(2, KNOWN, "MoE")]) is None
     assert study.project([]) is None
+
+
+def test_cli_unknown_and_known_work_without_any_project(tmp_path: Path) -> None:
+    """프로젝트가 없어도 `brainware unknown` · `known` · `known --undo`가 기록만 바꾼다."""
+    from brainware.interfaces.cli import main
+    from brainware.status import events
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text("", encoding="utf-8")
+
+    def now() -> list[str]:
+        return [u.name for u in study.unknowns(events.from_own(home)).values()]
+
+    assert main(["--home", str(home), "unknown", "MoE"]) == 0
+    assert now() == ["MoE"]
+    assert main(["--home", str(home), "known", "MoE"]) == 0
+    assert now() == []
+    assert main(["--home", str(home), "known", "MoE", "--undo"]) == 0
+    assert now() == ["MoE"]
+    assert all(e.who == "cli" for e in events.from_own(home))

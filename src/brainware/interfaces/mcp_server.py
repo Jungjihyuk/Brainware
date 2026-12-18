@@ -54,6 +54,8 @@ question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **�
 받은 다음에) 답을 받아 grade로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
 10분 만들기(사용자가 만들어 보자고 할 때): review(concept, make=true)로 과제를 고정하고,
 사용자가 AI 없이 만든 뒤 grade(id=m-…, answer=결과 링크, note=소감)로 끝낸다.
+모름: 사용자가 "모름으로 남겨 줘"처럼 말할 때만 checkpoint(known=개념, yes=false)로 남긴다.
+개념을 설명했다고 스스로 남기지 않는다.
 노트 내용 · 질문 · 답이 이 AI 회사로 간다는 것을 처음 한 번 사용자에게 알린다."""
 
 
@@ -411,7 +413,8 @@ def build_server(home: Path | None = None) -> MCPServer:
         description=(
             "상황판: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
             "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
-            "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 거절 · 되돌리기 · "
+            "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
+            "known은 모름으로 남김(사용자가 남겨 달라고 할 때만, 설명만 했으면 남기지 않는다) · "
             "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
     )
@@ -473,7 +476,8 @@ def build_server(home: Path | None = None) -> MCPServer:
                 try:
                     got = board.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
                                           knowledge_roots=cfg.knowledge_roots)  # fmt: skip
-                    note += f"{'🙆 이미 아는 것으로' if ok else '↩ 다시 배울 것으로'}: {got}\n\n"
+                    note += f"{'🙆 이미 아는 것으로' if ok else '🌱 모름으로 남김'}: {got.name}"
+                    note += f" ({board.HIDDEN})\n\n" if got.hidden else "\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"
         if organize:

@@ -219,8 +219,9 @@ def test_known_is_taken_out_and_can_be_undone(
     assert b.evidence.total == before.evidence.total - 1
     assert main(["--home", str(home), "known", "Command", "--undo"]) == 0
     assert not _view(_board(home), "Command").known
-    assert main(["--home", str(home), "known", "없는 개념"]) == 4
     capsys.readouterr()
+    assert main(["--home", str(home), "known", "없는 개념"]) == 0  # 프로젝트 밖 개념도 받는다
+    assert board.HIDDEN in capsys.readouterr().out  # 다만 프로젝트 상황판에는 나오지 않는다
 
 
 def test_due_is_seven_days_after_first_use_or_unknown(home: Path) -> None:
@@ -310,7 +311,7 @@ def test_mcp_known_organize_and_review_with_spaces(home: Path) -> None:
         async with Client(build_server(home)) as c:
             a = await c.call_tool("checkpoint", {"known": "Command"})
             u = await c.call_tool("checkpoint", {"known": "Command", "yes": False})
-            assert "↩ 다시 배울 것으로: Command" in "\n".join(
+            assert "🌱 모름으로 남김: Command" in "\n".join(
                 getattr(y, "text", "") for y in u.content
             )
             rows = [{"concept": "LangGraph StateGraph", "title": "그래프 뼈대", "group": "흐름"}]

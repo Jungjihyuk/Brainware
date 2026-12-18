@@ -164,7 +164,7 @@ Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은
 - **개념**은 프로젝트 문서의 `시스템 구조` 표 "기술" 칸에서 뽑는다. 처음 쓴 날과 작업은 git 기록에서 (코드 위치의 첫 커밋).
 - **AI가 막힌 것은 보이지 않는다.** 물은 대화가 모두 무인 반복(`loop-`)인 카드는 부채로 세지 않는다. 기술 칸의 기술과 짝이 맞으면 그 이름만 빌려 쓰고, 짝이 없으면 어디에도 나오지 않는다. 사람이 한 번이라도 물었거나 애매하면 사람의 것으로 남긴다.
 - 쉬운 제목과 묶음은 AI가 `checkpoint(organize=…)`로 붙인다 (`~/.brainware/topics.jsonl`에만, 개념을 새로 만들지 못함).
-- 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (되돌리기 `--undo`, MCP `checkpoint`의 `known`, 되돌리기는 `known` + `yes=false`).
+- 이미 아는 개념은 `brainware known <개념>`으로 뺀다 (MCP `checkpoint`의 `known`). 모르는 개념은 `brainware unknown <개념>`으로 남긴다 (`known --undo`와 같다, MCP는 `known` + `yes=false` — AI는 사용자가 남겨 달라고 할 때만 부른다). 프로젝트에 없는 개념도 받고, 기록은 `~/.brainware`에만 남는다.
 
 할 일이 끝날 때 한 줄만 보려면 `brainware checkpoint --line` (예: `🧬 🐢 이해가 뒤처지는 중 · 오늘: 🌱 … → 정리하기`). hook이나 자동화에서 부르면 된다.
 
@@ -192,6 +192,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
 | `brainware tui [--on 날짜]` | 터미널 상황판 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
+| `brainware unknown <개념>` | 모르는 개념을 남긴다: 남긴 날 + 7일이 마감 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware find <용어> [--alias <별칭> …] [--json]` | 용어에 닿는 노트와 이은 근거 (`same_title` · `same_concept` · `linked` · `title_has` · `heading_has`). `--json`은 다른 도구가 읽는 형식이고 `schema` 값(`brainware.find/1`)이 붙는다 — 칸을 더할 때는 번호가 그대로, 빼거나 뜻을 바꾸면 큰 번호가 오른다 |
 | `brainware evidence <개념> [--alias <별칭> …] [--json]` | 개념의 이해 증거: 노트 · 복습 기록(날짜 · 결과) · 🔁 기억함(생긴 다음 날 이후 힌트 없이 맞힘)과 그날 · 10분 만들기 기록. `--json`은 `brainware.evidence/1`. 카드를 닫을지는 적지 않는다 — 카드 주인(사람 · LanternSpec)이 정한다 |
