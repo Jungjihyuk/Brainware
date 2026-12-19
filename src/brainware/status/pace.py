@@ -39,6 +39,11 @@ from brainware.workflows.links import Suggestion
 KNOWN = ("🚀 씀", "🔁 기억함")
 NO_EVIDENCE = "카드는 해결 · 복습 증거 없음"  # 카드 주인은 닫았지만 Brainware 복습 증거는 아직
 CLOSE = "프로젝트 쪽에서 닫기"  # 닫기 제안의 할 일 (Brainware는 카드를 고치지 않는다)
+EMPTY_REASON = "이 프로젝트에서 남긴 모르는 개념이 없다"
+EMPTY_HINT = (
+    "아직 비어 있어요 — 구현하다 모르거나 막힌 개념이 나오면 AI가 남길지 묻고, "
+    "남긴 것이 여기에 쌓여요"
+)
 STAGES = ("🌱 물음", "📝 앎", "🔁 기억함", "🛠 만듦", "🚀 씀")  # 자라는 순서 (덜 자란 것부터)
 
 
@@ -143,6 +148,7 @@ class Dashboard:
     evidence: tp.Evidence = field(default_factory=tp.Evidence)
     missing: list[str] = field(default_factory=list[str])  # 아직 연결하지 않은 지식 저장소
     learning: Learning | None = None  # 프로젝트 대신 직접 남긴 모름으로 그린 학습 대시보드면 채운다
+    empty: bool = False  # 프로젝트에 카드 · 할 일 · 개념 · 남긴 모름이 하나도 없다 (처음 안내)
 
     def topic(self, concept: str) -> tp.TopicView | None:
         k = concept_key(concept)
@@ -347,6 +353,9 @@ def dashboard(
     done_with = {v.item.ref for v in vs if v.known}  # 사람이 이미 안다고 한 막힌 것은 뺀다
     dls = [x for x in dls if x.debt.ref not in done_with]
     p = pace(project, views, reviews, dls, today, vs)
+    empty = not learning and not (project.debts or project.tasks or project.topics)
+    if empty:
+        p.walk, p.reason = Walk.TOGETHER, EMPTY_REASON
     n_def = sum(1 for x in dls if x.deferred and (x.overdue or x.soon))
     if n_def:
         p.reason += f" · ⏸ 미룸 {n_def}개"
@@ -451,6 +460,7 @@ def dashboard(
         topics=vs,
         evidence=tp.evidence(project, vs, project.debt_kinds),
         learning=_learning(project) if learning else None,
+        empty=empty,
     )
 
 
@@ -551,13 +561,19 @@ def render(b: Dashboard) -> str:
         f"  {p.reason}",
         *_evidence_lines(b),
         "",
-        f"오늘 먼저 이해할 {len(b.today)}가지" if b.today else "오늘: 없음",
+        f"오늘 먼저 이해할 {len(b.today)}가지"
+        if b.today
+        else f"오늘: {EMPTY_HINT}"
+        if b.empty
+        else "오늘: 없음",
     ]
     for n, it in enumerate(b.today, 1):
         t = f" [{it.tag}]" if it.tag else ""
         alt = _alt(it.title, it.concept)
+        has, where = note_of(b, it.concept)
+        note = "" if has is None else f" ({'노트 있음' if has else '노트 없음'}{where})"
         lines.append(
-            f"  {n}. {it.icon} {it.title or it.concept}{alt}{t} — {it.reason} → {it.action}"
+            f"  {n}. {it.icon} {it.title or it.concept}{alt}{t}{note} — {it.reason} → {it.action}"
         )
     if b.topics:
         what = "모름으로 남긴" if b.learning else "필요한"
@@ -595,6 +611,15 @@ def render(b: Dashboard) -> str:
             g = " (추정)" if u.guess else ""
             lines.append(f"  「{u.task.title}」 [{u.task.id}] 가 「{u.debt.name}」를 씀{g}")
     return "\n".join(lines)
+
+
+def note_of(b: Dashboard, concept: str) -> tuple[bool | None, str]:
+    """오늘 항목의 노트: (있나, 위치 글). 개념 지도에 없는 개념이면 (None, "")."""
+    v = b.topic(concept)
+    if v is None:
+        return None, ""
+    where = " · ".join(f"「{n.title}」" for n in v.notes[:2])
+    return bool(v.notes), (f": {where}" if where else "")
 
 
 def to_dict(b: Dashboard) -> dict[str, object]:
@@ -639,6 +664,7 @@ def to_dict(b: Dashboard) -> dict[str, object]:
             "wrong": b.evidence.wrong,
             "missing": b.missing,
         },
+        "empty": EMPTY_HINT if b.empty else "",
         "items": [_item(b, i) for i in b.today],
         "topics": [_topic(v) for v in b.topics],
         "dues": due_rows(b),
@@ -696,6 +722,7 @@ def _item(b: Dashboard, i: TodayItem) -> dict[str, object]:
         "state": v.state if v else "",
         "draft": v.draft if v else False,
         "notes": [n.title for n in v.notes] if v else [],
+        "has_note": None if v is None else bool(v.notes),
         "last": f"{last.on.isoformat()} {tp.RESULT_KO[v.result]}" if v and last else "",
     }
 

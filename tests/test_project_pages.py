@@ -88,3 +88,38 @@ def test_known_clears_unknown_in_every_project(home: Path) -> None:
     dashboard.set_known(home, "MoE", True)
     bs, _ = dashboard.pages(home, DAY)
     assert [b.project for b in bs] == ["app"] and bs[0].today == []
+
+
+def test_empty_page_says_how_it_fills(home: Path) -> None:
+    """처음 빈 페이지: 🤝 나란히 · 이유 한 줄 · 글과 화면 모두 채우는 방법 안내."""
+    from brainware.status import pace
+
+    (b,) = dashboard.pages(home, DAY)[0]
+    assert b.empty and b.pace.walk.icon == "🤝" and b.pace.reason == pace.EMPTY_REASON
+    assert pace.EMPTY_HINT in pace.render(b)
+    assert pace.to_dict(b)["empty"] == pace.EMPTY_HINT
+
+
+def test_items_say_whether_a_note_exists(home: Path) -> None:
+    """오늘 항목 이름 옆에 노트 있음(위치) · 노트 없음. 빈 안내는 사라진다."""
+    from brainware.status import pace
+
+    dashboard.set_known(home, "Checkpoint", False, where=app(home))
+    dashboard.set_known(home, "MoE", False, where=app(home))
+    (b,) = dashboard.pages(home, DAY)[0]
+    assert not b.empty
+    out = pace.render(b)
+    assert "Checkpoint (노트 있음: 「Checkpoint」)" in out and "MoE (노트 없음)" in out
+    items = {i["concept"]: i for i in pace.to_dict(b)["items"]}  # type: ignore[union-attr]
+    assert items["Checkpoint"]["has_note"] is True and items["MoE"]["has_note"] is False
+
+
+def test_defer_works_for_project_unknown(home: Path) -> None:
+    """남긴 모름도 미룸은 오늘에서만 빼고 판정 · 언제까지는 그대로 둔다 (review · document는
+    개념 이름으로만 일해 프로젝트와 상관없다 — test_mcp가 본다)."""
+    dashboard.set_known(home, "MoE", False, where=app(home))
+    dashboard.set_known(home, "Checkpoint", False, where=app(home))
+    dashboard.defer(home, "MoE", "이번 주는 다른 것", date(2099, 1, 1))
+    (b,) = dashboard.pages(home, DAY)[0]
+    assert [x.concept for x in b.today] == ["Checkpoint"]
+    assert "MoE" in {d.debt.name for d in b.deadlines}  # 판정 · 언제까지는 그대로
