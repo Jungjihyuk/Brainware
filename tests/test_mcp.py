@@ -476,3 +476,14 @@ def test_ai_asks_in_one_line_before_recording_unknown() -> None:
 
     assert "이 프로젝트의 모름으로" in INSTRUCTIONS and "남길까요?" in INSTRUCTIONS
     assert "where=" in INSTRUCTIONS and "묻지 않고 남기지 않는다" in INSTRUCTIONS
+
+
+def test_ai_asks_after_answering_a_concept_question() -> None:
+    """안내문: 개념 질문에 답한 끝에 꼭 묻고, 도구를 안 부른 답에도 적용하며, 앞쪽에 둔다."""
+    from brainware.interfaces.mcp_server import INSTRUCTIONS
+
+    assert "무엇인지" in INSTRUCTIONS and "어떻게 동작하는지" in INSTRUCTIONS
+    assert "맨 끝에 한 줄로 꼭" in INSTRUCTIONS
+    assert "도구를 부르지 않은 답에도" in INSTRUCTIONS
+    assert "한 번만 묻고" in INSTRUCTIONS
+    assert INSTRUCTIONS.index("모름 —") < INSTRUCTIONS.index("복습할 때")
