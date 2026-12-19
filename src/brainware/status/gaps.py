@@ -30,6 +30,7 @@ from brainware.status.learning import LEARNING
 
 RECENT_DAYS = 14
 TODAY_MAX = 3
+TIDY_MAX = 10  # 뇌 지도의 노트 정리 거리
 EMPTY_MIN_DOCS = 2
 _ATTACHMENT = re.compile(
     r"\.(png|jpe?g|gif|svg|webp|pdf|xlsx?|csv|mp4|mov|canvas|excalidraw)$", re.I
@@ -75,6 +76,8 @@ class Gap:
     current: bool = False
     on: date | None = None  # 최근에 틀린 날 · 복습 예정일 등 순서를 정하는 날짜
     tag: str = ""  # 도구의 번호 (작은 꼬리표)
+    near: list[str] = field(default_factory=list[str])  # 닿는 개념 열쇠 (빈 개념: 말하는 쪽)
+    weight: int = 0  # 노트 정리 거리의 순서: 말하는 문서 수
 
     def line(self) -> str:
         m = self.mark
@@ -162,10 +165,10 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
         linked.update((a, b))
     for key, c in graph.concepts.items():
         if key not in linked and c.has_doc:
-            gaps.append(Gap(Mark.ISLAND, c.names[0], "이어진 문서가 하나도 없다"))
+            gaps.append(Gap(Mark.ISLAND, c.names[0], "이어진 문서가 하나도 없다", near=[key]))
 
     # 🕳 빈 개념: 여러 문서가 링크하지만 자기 문서가 없다
-    mentions: dict[str, set[str]] = defaultdict(set)
+    mentions: dict[str, dict[str, str]] = defaultdict(dict)  # 빈 이름 → 말하는 개념 열쇠 → 이름
     shown: dict[str, str] = {}
     for key, c in graph.concepts.items():
         for target in graph.unresolved.get(key, []):
@@ -173,14 +176,14 @@ def find_gaps(graph: Graph, signals: Signals | None = None, today: date | None =
                 continue
             tk = _k(target)
             if tk and tk not in has_doc:
-                mentions[tk].add(c.names[0])
+                mentions[tk][key] = c.names[0]
                 shown.setdefault(tk, target)
-    for tk, docs in sorted(mentions.items()):
+    for tk, by in sorted(mentions.items()):
+        docs = sorted(by.values())
         if len(docs) >= EMPTY_MIN_DOCS:
-            ex = ", ".join(sorted(docs)[:3]) + (" 등" if len(docs) > 3 else "")
-            gaps.append(
-                Gap(Mark.EMPTY, shown[tk], f"문서 {len(docs)}개가 말하지만({ex}) 자기 문서가 없다")
-            )
+            ex = ", ".join(docs[:3]) + (" 등" if len(docs) > 3 else "")
+            why = f"문서 {len(docs)}개가 말하지만({ex}) 자기 문서가 없다"
+            gaps.append(Gap(Mark.EMPTY, shown[tk], why, near=sorted(by), weight=len(docs)))
 
     for g in gaps:
         g.current = _k(g.concept) in current
@@ -215,6 +218,36 @@ def today_list(gaps: list[Gap], limit: int = TODAY_MAX) -> list[Gap]:
     return out
 
 
+def tidy(graph: Graph, area: str = "", focus: str = "", limit: int = TIDY_MAX) -> list[Gap]:
+    """노트 정리 거리: 🕳 빈 개념 · 🏝 외딴 문서, 많이 이어진 순 최대 `limit`개.
+
+    `area`(분야 · 폴더 이름)나 `focus`(개념 열쇠)를 주면 그 범위에 닿는 것만 — 분야는 그 분야
+    문서가 말하는 것, 개념은 그 개념과 이웃이 말하는 것.
+    """
+    found = [g for g in find_gaps(graph) if g.mark in (Mark.EMPTY, Mark.ISLAND)]
+    if focus and focus in graph.concepts:
+        keys = {focus, *(e.other(focus) for e in graph.neighbors(focus))}
+        found = [g for g in found if keys & set(g.near)]
+    elif area:
+        a = area.casefold()
+
+        def inside(k: str) -> bool:
+            return any(a in m.ref.casefold() for m in graph.concepts[k].members)
+
+        found = [g for g in found if any(inside(k) for k in g.near if k in graph.concepts)]
+    found.sort(key=lambda g: (g.mark != Mark.EMPTY, -g.weight, g.concept))
+    return found[:limit]
+
+
+def tidy_text(items: list[Gap]) -> str:
+    """노트 정리 거리 글. 없으면 빈 글."""
+    if not items:
+        return ""
+    lines = ["노트 정리 거리 (볼트 정리, 많이 이어진 순):"]
+    lines += [f"  {g.line()}" for g in items]
+    return "\n".join(lines)
+
+
 def summary(gaps: list[Gap], today_items: list[Gap]) -> str:
     lines = ["오늘 할 것" + ("" if today_items else ": 없음")]
     lines += [f"  {i}. {g.line()}" for i, g in enumerate(today_items, 1)]
@@ -232,5 +265,7 @@ __all__ = [
     "TaskUse",
     "find_gaps",
     "summary",
+    "tidy",
+    "tidy_text",
     "today_list",
 ]

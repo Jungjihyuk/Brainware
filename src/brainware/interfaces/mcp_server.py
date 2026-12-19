@@ -37,6 +37,8 @@ from brainware.graph.show import find, map_view
 from brainware.interfaces import dashboard
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
+from brainware.status.gaps import tidy as tidy_items
+from brainware.status.gaps import tidy_text
 from brainware.workflows import make, material, notes, review
 
 MAP_URI = "ui://brainware/map.html"
@@ -355,6 +357,11 @@ def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult
             return CallToolResult.model_validate({"content": [{"type": "text", "text": miss}]})
     text = concept_result_text(home, graph, c) if c else map_text(graph, area)
     view = map_view(graph, area=area, focus=c.key if c else "")
+    tidy = tidy_items(graph, area=area, focus=c.key if c else "")
+    if more := tidy_text(tidy):
+        text += "\n\n" + more
+    view["tidy"] = [{"icon": g.mark.icon, "label": g.mark.label, "concept": g.concept,
+                     "reason": g.reason, "action": g.mark.action} for g in tidy]  # fmt: skip
     details = cast(dict[str, dict[str, object]], view["details"])
     for key, d in details.items():
         d["review"] = review_summary(home, key)

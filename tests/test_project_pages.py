@@ -123,3 +123,17 @@ def test_defer_works_for_project_unknown(home: Path) -> None:
     (b,) = dashboard.pages(home, DAY)[0]
     assert [x.concept for x in b.today] == ["Checkpoint"]
     assert "MoE" in {d.debt.name for d in b.deadlines}  # 판정 · 언제까지는 그대로
+
+
+def test_brain_map_lists_tidy_items(home: Path) -> None:
+    """brain_map 글 · 지도 데이터에 노트 정리 거리 — 빈 개념이 먼저, 좁힌 지도는 그 범위만."""
+    from brainware.interfaces.mcp_server import MAP_META, map_result
+
+    r = map_result(home)
+    out = "".join(getattr(c, "text", "") for c in r.content)
+    assert "노트 정리 거리" in out and f"🕳 빈 개념 · {EMPTY}" in out and "🏝 외딴 문서 · 외딴" in out
+    tidy = (r.meta or {})[MAP_META]["tidy"]
+    assert [t["icon"] for t in tidy][:1] == ["🕳"] and len(tidy) <= 10
+    near = map_result(home, "Checkpoint")
+    shown = [t["concept"] for t in (near.meta or {})[MAP_META]["tidy"]]
+    assert EMPTY in shown and "외딴" not in shown  # Checkpoint 이웃(A · B)이 말하는 것만

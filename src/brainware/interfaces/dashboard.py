@@ -440,10 +440,10 @@ def write(home: Path, bs: Sequence[Dashboard], knowledge_roots: tuple[Path, ...]
 
 def text(b: Dashboard | None, gaps: list[object], others: Sequence[str] = ()) -> str:
     """글 대시보드 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
-    from brainware.status.gaps import Gap, Mark
-
     gs = [g for g in gaps if isinstance(g, Gap)]
-    counts = " · ".join(f"{m.icon} {m.label} {sum(1 for g in gs if g.mark == m)}" for m in Mark)
+    shown = [m for m in Mark if m not in _MAP_ONLY]  # 빈 개념 · 외딴 문서는 뇌 지도에서
+    counts = " · ".join(f"{m.icon} {m.label} {sum(1 for g in gs if g.mark == m)}" for m in shown)
+    counts += " (🕳 빈 개념 · 🏝 외딴 문서는 brain_map의 노트 정리 거리)"
     if b is None:
         from brainware.status.gaps import summary, today_list
 
