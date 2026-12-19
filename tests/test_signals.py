@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 
 from brainware.core.model import UNKNOWN, Event
 from brainware.status import events, signal_log, signal_rules, signals
-from brainware.status.signal_log import ASKED, JUDGED, Signal
+from brainware.status.signal_log import ASKED, DECLINED, JUDGED, MISSED, Signal
 from signal_cases import ANSWER_TERMS, CASES, CODE_NAMES, VAULT
 
 
@@ -81,3 +82,59 @@ def test_directive_names_concept_and_place() -> None:
     )
     assert "학습 목록에 남길까요?" in signals.directive(j, in_project=False)
     assert signals.directive(signals.judge("오늘 날씨 좋다"), in_project=True) == ""
+
+
+# --- 기록 판정 · 뺄 것 · 거절 · 놓침 ---------------------------------------------
+
+
+def _sig(session: str, kind: str, names: tuple[str, ...] = (), ask: bool = False,
+         h: str = "") -> Signal:  # fmt: skip
+    return Signal(datetime(2026, 12, 20, 10), session, kind, list(names), ask, prompt_hash=h)
+
+
+def test_same_concept_asked_again_is_a6_and_review_confusion_is_c1() -> None:
+    """다른 때에 묻기로 판정한 개념을 또 물으면 A6(강), 복습이 헷갈림이면 C1이 더해진다."""
+    old = [_sig("s0", JUDGED, ("KV 캐시",), ask=True)]
+    ctx = signals.session_facts(old, "s1", _ctx())
+    j = signals.judge("근데 KV 캐시가 뭐야", ctx)
+    assert j.rules == ("A1", "A6") and j.strength == signal_rules.STRONG and j.ask
+    c1 = signals.judge("MoE는 어떻게 동작해?", replace(_ctx(), confused=frozenset({"moe"})))
+    assert c1.rules == ("A1", "C1") and c1.ask
+
+
+def test_known_asked_and_declined_are_not_asked_again() -> None:
+    """이미 앎 · 이 세션에서 이미 물음 · 거절한 개념은 묻지 않고, 이유를 남긴다."""
+    known = replace(_ctx(), known=frozenset({"kv 캐시"}))
+    assert signals.judge("KV 캐시가 뭐야", known).reason == "이미 앎"
+    sigs = [_sig("s1", ASKED, ("양자화",)), _sig("s1", DECLINED, ("MoE",))]
+    ctx = signals.session_facts(sigs, "s1", _ctx())
+    assert (
+        signals.judge("양자화가 뭐야", ctx).ask,
+        signals.judge("양자화가 뭐야", ctx).reason,
+    ) == (
+        False,
+        "이미 물음",
+    )
+    assert signals.judge("MoE가 뭐야", ctx).reason == "거절함"
+    other = signals.session_facts(sigs, "s2", _ctx())  # 다른 세션에서는 다시 묻는다
+    assert signals.judge("양자화가 뭐야", other).ask
+
+
+def test_decline_after_asking_is_recorded_as_declined() -> None:
+    sigs = [_sig("s1", JUDGED, ("MCP Apps",), ask=True), _sig("s1", ASKED, ("MCP Apps",))]
+    j = signals.judge("아니 괜찮아", signals.session_facts(sigs, "s1", _ctx()))
+    assert (j.event, j.ask, j.concepts) == (DECLINED, False, ("MCP Apps",))
+    assert signals.judge("아니 괜찮아", _ctx()).event == JUDGED  # 묻지 않았으면 거절이 아님
+
+
+def test_missed_report_then_same_sentence_is_caught() -> None:
+    """신호 없던 문장 뒤 "왜 안 물어봐?" → 놓침으로 돌려주고, 기록되면 같은 문장을 잡는다."""
+    quiet = "Rust의 소유권 개념 정리 좀"
+    assert not signals.judge(quiet, _ctx()).ask
+    h = signal_log.fingerprint(quiet)
+    sigs = [_sig("s1", JUDGED, h=h)]
+    rep = signals.judge("왜 안 물어봐?", signals.session_facts(sigs, "s1", _ctx()))
+    assert (rep.event, rep.about, rep.rules) == (MISSED, h, ("M",))
+    sigs.append(Signal(datetime(2026, 12, 20, 11), "s1", MISSED, prompt_hash=h))
+    again = signals.judge(quiet, signals.session_facts(sigs, "s9", _ctx()))
+    assert again.ask and "M" in again.rules and again.strength == signal_rules.STRONG

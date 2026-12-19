@@ -8,18 +8,32 @@
 2. 개념 이름 — 말투 자리 → 그 안의 볼트 용어 · 영문 덩어리 → 입력 전체의 볼트 용어 → 영문 덩어리
    (되물음 · 고백에서 이름이 없으면 직전 답의 용어)
 3. 코드 이름으로 보이는 것은 개념에서 뺀다
-4. 강 · 중이면 묻는다
+4. 기록 판정 — 같은 개념을 전에도 묻기로 판정했으면 A6, 복습이 헷갈림 · 때 지남이면 C1,
+   놓쳤다고 알린 문장과 지문이 같으면 M
+5. 뺄 것 — 이미 앎 · 이 세션에서 이미 물음 · 거절함
+6. 강 · 중이면 묻는다
+
+놓침 신고("왜 안 물어봐?")와 거절("아니, 괜찮아")은 판정 대신 그 일을 돌려준다 (`Judgment.event`).
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from brainware.core.text import concept_key
 from brainware.status import signal_rules as R
+from brainware.status.signal_log import (
+    ANSWERED,
+    ASKED,
+    DECLINED,
+    JUDGED,
+    MISSED,
+    Signal,
+    fingerprint,
+)
 
-__all__ = ["Context", "Judgment", "directive", "judge", "terms_in"]
+__all__ = ["Context", "Judgment", "directive", "judge", "session_facts", "terms_in"]
 
 _LATIN = re.compile(r"[A-Za-z][A-Za-z0-9.+#-]*(?:\s+[A-Za-z0-9][A-Za-z0-9.+#-]*)*")
 _EXC = re.compile(r"\b\w*(?:Error|Exception)\b")
@@ -38,6 +52,14 @@ class Context:
     vault: dict[str, str] = field(default_factory=dict[str, str])
     answer_terms: tuple[str, ...] = ()
     code_names: frozenset[str] = frozenset()
+    known: frozenset[str] = frozenset()  # 이미 앎 (접은 이름)
+    confused: frozenset[str] = frozenset()  # 복습이 헷갈림 · 때 지남 (접은 이름)
+    asked_before: frozenset[str] = frozenset()  # 다른 때에 묻기로 판정한 개념 (접은 이름)
+    session_asked: frozenset[str] = frozenset()  # 이 세션에서 이미 물은 개념
+    session_declined: frozenset[str] = frozenset()  # 이 세션에서 거절한 개념
+    last_asked: tuple[str, ...] = ()  # 직전 답에서 물은 개념 (거절 판정)
+    quiet_hash: str = ""  # 이 세션의 직전 "안 묻기" 입력 지문 (놓침 신고)
+    missed: frozenset[str] = frozenset()  # 놓쳤다고 알린 입력 지문
 
 
 @dataclass(frozen=True)
@@ -49,6 +71,8 @@ class Judgment:
     strength: str = R.NONE
     concepts: tuple[str, ...] = ()
     reason: str = ""
+    event: str = JUDGED  # JUDGED · DECLINED · MISSED
+    about: str = ""  # MISSED: 놓친 입력의 지문
 
 
 def _fold(s: str) -> str:
@@ -178,22 +202,96 @@ def _concepts(rule: str, prompt: str, ctx: Context) -> list[str]:
     return own
 
 
+def _exclude(names: list[str], ctx: Context) -> tuple[list[str], str]:
+    """뺄 것을 뺀다. 남은 이름과, 모두 빠졌을 때 마지막 이유."""
+    kept: list[str] = []
+    reason = ""
+    for n in names:
+        key = _fold(n)
+        if not n or n in kept:
+            continue
+        if _code(n, ctx):
+            reason = "저장소 안 이름"
+        elif key in ctx.known:
+            reason = "이미 앎"
+        elif key in ctx.session_declined:
+            reason = "거절함"
+        elif key in ctx.session_asked:
+            reason = "이미 물음"
+        else:
+            kept.append(n)
+    return kept, reason
+
+
 def judge(prompt: str, ctx: Context | None = None) -> Judgment:
     """입력 한 줄을 판정한다. 같은 입력 · 같은 재료면 늘 같은 결과."""
     ctx = ctx or Context()
+    if R.MISSED.search(prompt) and ctx.quiet_hash:
+        return Judgment(True, ("M",), R.STRONG, (), event=MISSED, about=ctx.quiet_hash)
+    if R.DECLINE.search(prompt) and ctx.last_asked:
+        return Judgment(False, concepts=ctx.last_asked, reason="거절함", event=DECLINED)
     rule = _speech(prompt)
-    if not rule:
+    reported = fingerprint(prompt) in ctx.missed
+    if not rule and not reported:
         reason = "작업 지시" if R.COMMAND.search(prompt) else ""
         return Judgment(False, reason=reason)
-    names = _concepts(rule, prompt, ctx)
-    kept: list[str] = []
-    for n in names:
-        if n and not _code(n, ctx) and n not in kept:
-            kept.append(n)
+    names = _concepts(rule, prompt, ctx) if rule else _pick(_slot(prompt), prompt, ctx)
+    kept, reason = _exclude(names, ctx)
+    rules = [rule] if rule else []
+    if reported:
+        rules.append("M")
+    folded = {_fold(n) for n in kept}
+    if folded & ctx.asked_before:
+        rules.append("A6")
+    if folded & ctx.confused:
+        rules.append("C1")
+    strength = R.STRONG if any(R.STRENGTH[r] == R.STRONG for r in rules) else R.MEDIUM
     if names and not kept:
-        return Judgment(False, (rule,), R.STRENGTH[rule], (), "저장소 안 이름")
-    strength = R.STRENGTH[rule]
-    return Judgment(strength in R.ASK_STRENGTHS, (rule,), strength, tuple(kept))
+        return Judgment(False, tuple(rules), strength, (), reason)
+    return Judgment(strength in R.ASK_STRENGTHS, tuple(rules), strength, tuple(kept))
+
+
+def session_facts(sigs: list[Signal], session: str, base: Context | None = None) -> Context:
+    """신호 기록에서 판정 재료의 기록 쪽 칸을 채운 `Context` (나머지는 `base`). 읽기만 한다.
+
+    다른 세션 · 이 세션 모두에서 묻기로 판정한 개념은 `asked_before`(지금 입력 전까지),
+    이 세션에서 실제로 물은 · 거절한 개념, 직전 답의 용어 · 물은 개념, 직전 "안 묻기" 지문,
+    놓쳤다고 알린 지문을 모은다.
+    """
+    before: set[str] = set()
+    asked: set[str] = set()
+    declined: set[str] = set()
+    missed: set[str] = set()
+    answer: tuple[str, ...] = ()
+    last_asked: tuple[str, ...] = ()
+    quiet = ""
+    for s in sigs:
+        if s.kind == MISSED and s.prompt_hash:
+            missed.add(s.prompt_hash)
+        if s.kind == JUDGED and s.ask:
+            before.update(_fold(c) for c in s.concepts)
+        if s.session != session:
+            continue
+        if s.kind == JUDGED:
+            quiet = "" if s.ask else s.prompt_hash
+            last_asked = ()
+        elif s.kind == ANSWERED:
+            answer = tuple(s.concepts)
+        elif s.kind == ASKED:
+            asked.update(_fold(c) for c in s.concepts)
+            last_asked = tuple(s.concepts)
+        elif s.kind == DECLINED:
+            declined.update(_fold(c) for c in s.concepts)
+    return replace(
+        base or Context(),
+        asked_before=frozenset(before),
+        session_asked=frozenset(asked),
+        session_declined=frozenset(declined),
+        answer_terms=answer,
+        last_asked=last_asked,
+        quiet_hash=quiet,
+        missed=frozenset(missed),
+    )
 
 
 def directive(j: Judgment, in_project: bool) -> str:
