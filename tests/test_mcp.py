@@ -77,15 +77,15 @@ def test_five_tools_or_fewer(home: Path) -> None:
 
 
 def test_checkpoint_args_are_grouped(home: Path) -> None:
-    """checkpoint의 짝 인자를 묶어 8개보다 적다."""
+    """checkpoint의 짝 인자를 묶어 8개를 넘지 않는다 (작업 폴더 where를 더해 8개)."""
 
     async def body(c: Any) -> dict[str, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
         return dict(tools["checkpoint"].input_schema["properties"])
 
     props = run(home, body)
-    assert set(props) == {"defer", "why", "until", "link", "known", "yes", "organize"}
-    assert len(props) < 8
+    assert set(props) == {"defer", "why", "until", "link", "known", "yes", "where", "organize"}
+    assert len(props) <= 8
 
 
 def test_map_has_ui_but_text_is_enough(home: Path) -> None:
@@ -441,3 +441,38 @@ def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> 
     assert sorted((p, p.read_bytes()) for p in vault.rglob("*") if p.is_file()) == before
     out = text(run(home, lambda c: c.call_tool("checkpoint", {})))
     assert "학습 목록" in out and "MoE" in out  # 채팅에도 같은 학습 목록 판
+
+
+def test_unknown_goes_to_project_of_where(home: Path) -> None:
+    """where가 등록한 프로젝트 안이면 그 프로젝트의 모름, 없거나 밖이면 학습 목록."""
+    from brainware.status import events, learning
+
+    proj = home.parent / "app"
+    (proj / "src").mkdir(parents=True)
+    cfg = home / "config.toml"
+    cfg.write_text(cfg.read_text("utf-8") + f'\n[projects]\npaths = ["{proj}"]\n', "utf-8")
+
+    async def body(c: Any) -> list[Any]:
+        return [
+            await c.call_tool("checkpoint", {"known": "MoE", "yes": False,
+                                             "where": str(proj / "src")}),
+            await c.call_tool("checkpoint", {"known": "KV 캐시", "yes": False}),
+            await c.call_tool("checkpoint", {"known": "양자화", "yes": False,
+                                             "where": str(home.parent)}),
+        ]  # fmt: skip
+
+    a, b, c = (text(r) for r in run(home, body))
+    assert "🌱 모름으로 남김: MoE — 프로젝트 app" in a
+    assert "— 학습 목록" in b and "— 학습 목록" in c
+    split = learning.by_project(events.from_own(home))
+    assert set(split) == {str(proj.resolve()), ""}
+    assert [u.name for u in split[str(proj.resolve())].values()] == ["MoE"]
+    assert [u.name for u in split[""].values()] == ["KV 캐시", "양자화"]
+
+
+def test_ai_asks_in_one_line_before_recording_unknown() -> None:
+    """안내문: 한 줄로 묻고 사용자가 고를 때만 남기며, 작업 폴더를 where로 넘긴다."""
+    from brainware.interfaces.mcp_server import INSTRUCTIONS
+
+    assert "이 프로젝트의 모름으로" in INSTRUCTIONS and "남길까요?" in INSTRUCTIONS
+    assert "where=" in INSTRUCTIONS and "묻지 않고 남기지 않는다" in INSTRUCTIONS

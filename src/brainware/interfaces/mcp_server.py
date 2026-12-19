@@ -55,8 +55,10 @@ question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **�
 받은 다음에) 답을 받아 grade로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
 10분 만들기(사용자가 만들어 보자고 할 때): review(concept, make=true)로 과제를 고정하고,
 사용자가 AI 없이 만든 뒤 grade(id=m-…, answer=결과 링크, note=소감)로 끝낸다.
-모름: 사용자가 "모름으로 남겨 줘"처럼 말할 때만 checkpoint(known=개념, yes=false)로 남긴다.
-개념을 설명했다고 스스로 남기지 않는다.
+모름: 구현 · 대화 중 사용자가 모르거나 막힌 개념이 보이면 "「개념」을 이 프로젝트의 모름으로
+남길까요?"를 한 줄로 묻고, 사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false,
+where=지금 작업 폴더의 절대 경로)로 남긴다. 묻지 않고 남기지 않는다.
+작업 폴더가 없으면 where를 비운다.
 노트 내용 · 질문 · 답이 이 AI 회사로 간다는 것을 처음 한 번 사용자에게 알린다."""
 
 
@@ -415,7 +417,9 @@ def build_server(home: Path | None = None) -> MCPServer:
             "학습 대시보드: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
             "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
             "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
-            "known은 모름으로 남김(사용자가 남겨 달라고 할 때만, 설명만 했으면 남기지 않는다) · "
+            "known은 모름으로 남김(한 줄로 물어 사용자가 고를 때만) — "
+            "where=지금 작업 폴더의 절대 경로를 주면 그 폴더가 든 등록 프로젝트의 모름, "
+            "없거나 밖이면 학습 목록 · "
             "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
     )
@@ -426,6 +430,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         link: str = "",
         known: str = "",
         yes: bool = True,
+        where: str = "",
         organize: list[dict[str, Any]] | None = None,
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
@@ -476,8 +481,11 @@ def build_server(home: Path | None = None) -> MCPServer:
             if name.strip():
                 try:
                     got = dashboard.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
-                                          knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+                                          knowledge_roots=cfg.knowledge_roots,
+                                          where=Path(where) if where.strip() else None)  # fmt: skip
                     note += f"{'🙆 이미 아는 것으로' if ok else '🌱 모름으로 남김'}: {got.name}"
+                    if not ok:
+                        note += f" — {dashboard.place(got)}"
                     note += f" ({dashboard.HIDDEN})\n\n" if got.hidden else "\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"

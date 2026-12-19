@@ -277,3 +277,17 @@ def test_set_known_records_project_from_where(tmp_path: Path) -> None:
     assert rows[0]["project"] == str(proj.resolve()) and "project" not in rows[1]
     split = learning.by_project(events.from_own(home))
     assert set(split) == {str(proj.resolve()), ""}
+
+
+def test_cli_unknown_uses_current_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """터미널 `brainware unknown`은 지금 폴더가 든 등록 프로젝트 몫으로 남긴다."""
+    from brainware.interfaces.cli import main
+    from brainware.status import events
+
+    home, proj = tmp_path / "home", tmp_path / "app"
+    home.mkdir()
+    (proj / "src").mkdir(parents=True)
+    (home / "config.toml").write_text(f'[projects]\npaths = ["{proj}"]\n', encoding="utf-8")
+    monkeypatch.chdir(proj / "src")
+    assert main(["--home", str(home), "unknown", "MoE"]) == 0
+    assert list(learning.by_project(events.from_own(home))) == [str(proj.resolve())]

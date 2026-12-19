@@ -135,6 +135,13 @@ def set_known(
     return Marked(name, hidden=b is not None and b.project != LEARNING and v is None, project=root)
 
 
+def place(got: Marked) -> str:
+    """모름이 들어간 곳 한 마디: 프로젝트 이름 또는 학습 목록."""
+    from brainware.status.learning import LEARNING
+
+    return f"프로젝트 {Path(got.project).name}" if got.project else LEARNING
+
+
 def labels(home: Path, project: str) -> dict[str, Label]:
     out: dict[str, Label] = {}
     for r in store.read_lines(home / LABELS_REL):
