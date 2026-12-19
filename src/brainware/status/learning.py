@@ -75,23 +75,21 @@ def owner(roots: list[Path], where: Path | None) -> str:
     return str(max(inside, key=lambda r: len(r.parts))) if inside else ""
 
 
+def debts(found: dict[str, Unknown], project: str = LEARNING) -> list[Debt]:
+    """모름을 막힌 것(source Brainware)으로. `project`는 그 막힌 것이 보일 페이지 이름."""
+    return [
+        Debt(ref=f"{SOURCE}:{k}", id="", name=u.name, project=project, source=SOURCE,
+             created=u.since)
+        for k, u in found.items()
+    ]  # fmt: skip
+
+
 def project(events: list[Event], root: Path = Path(".")) -> Project | None:
     """모름으로 만든 가상 프로젝트 "학습 목록". 모름이 없으면 None."""
     found = unknowns(events)
     if not found:
         return None
-    debts = [
-        Debt(
-            ref=f"{SOURCE}:{k}",
-            id="",
-            name=u.name,
-            project=LEARNING,
-            source=SOURCE,
-            created=u.since,
-        )
-        for k, u in found.items()
-    ]
-    return Project(root, LEARNING, SOURCE, debts)
+    return Project(root, LEARNING, SOURCE, debts(found))
 
 
 def is_learning(p: Project) -> bool:

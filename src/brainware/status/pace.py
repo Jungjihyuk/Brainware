@@ -31,6 +31,7 @@ from brainware.graph.project import (
 )
 from brainware.status import topics as tp
 from brainware.status.gaps import TODAY_MAX, Gap, Mark, Review, today_list
+from brainware.status.learning import SOURCE as OWN_SOURCE
 from brainware.status.learning import is_learning
 from brainware.status.pace_rules import CHECK_DAYS, SOON_DAYS, WINDOW_DAYS, Walk, judge
 from brainware.workflows.links import Suggestion
@@ -356,17 +357,20 @@ def dashboard(
              if stage.get(u.debt.ref) not in KNOWN and u.debt.ref not in done_with]  # fmt: skip
     # 오늘: 지금 작업의 급한 것(마감 · 헷갈림 · 때가 됨 · 노트 없음) → 마감 지남 · 곧 →
     #       부족한 곳의 순서 (최근 틀림 → 날 지남 → 나머지)
-    cur = {concept_key(n) for d in project.debts if learning or work in d.works
+    cur = {concept_key(n) for d in project.debts
+           if learning or work in d.works or d.source == OWN_SOURCE
            for n in [d.name, *d.aliases]}  # fmt: skip
     ranked: list[tuple[int, int, TodayItem, set[str]]] = []
     for i, x in enumerate(dls):
-        if x.overdue or x.soon:
-            when = "지났다" if x.overdue else "곧"
+        left = x.debt.source == OWN_SOURCE  # 사람이 직접 남긴 모름: 마감 전이어도 오늘에
+        if x.overdue or x.soon or left:
+            when = "지났다" if x.overdue else "곧" if x.soon else _days_left(x.on, today)
             keys = {concept_key(n) for n in [x.debt.name, *x.debt.aliases]}
             item = TodayItem("⏳", "확인할 때", x.debt.name,
                              f"{x.why} ({x.on.isoformat() if x.on else ''}, {when})", "복습",
                              tag=x.debt.id)  # fmt: skip
-            ranked.append((0 if keys & cur else 1, i, item, keys))
+            urgent = x.overdue or x.soon  # 급하지 않은 모름은 같은 개념의 🌱 · ⚠ 뒤에
+            ranked.append((0 if keys & cur or left else 1, i if urgent else 10_000 + i, item, keys))
     for s in suggestions or []:  # 💡 연결 제안: 승인 한 번이면 끝나는 일이라 기한 옆에
         keys = {concept_key(s.debt_name)}
         item = TodayItem("💡", "연결 제안", s.debt_name, f"노트 「{s.doc_title}」 — {s.why}",
@@ -448,6 +452,10 @@ def dashboard(
         evidence=tp.evidence(project, vs, project.debt_kinds),
         learning=_learning(project) if learning else None,
     )
+
+
+def _days_left(on: date | None, today: date) -> str:
+    return f"{(on - today).days}일 남음" if on else "기한 없음"
 
 
 def learning_line(s: Learning) -> str:
