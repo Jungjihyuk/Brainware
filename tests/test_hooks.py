@@ -174,3 +174,19 @@ def test_stop_does_nothing_without_a_pending_ask_or_when_already_continuing(
     _run(home, _prompt("MoE가 뭐야", app))
     assert _stop(home, "MoE는 전문가 혼합입니다.", active=True) == ""
     assert REPROMPTED not in [r.kind for r in signal_log.read(home, "s1")]
+
+
+# --- 모름에 규칙 번호 ------------------------------------------------------------
+
+
+def test_unknown_left_after_hook_question_keeps_rule(setup: tuple[Path, Path]) -> None:
+    """훅이 묻기로 판정한 개념을 남기면 rule이 붙고, 판정 없이 남긴 것은 비어 있다."""
+    from brainware.interfaces.dashboard import set_known
+    from brainware.status import events
+
+    home, app = setup
+    _run(home, _prompt("그 KV 캐시가 뭐야", app))
+    set_known(home, "KV 캐시", yes=False, who="mcp", where=app)
+    set_known(home, "양자화", yes=False, who="cli", where=app)
+    got = {e.what: e.rule for e in events.from_own(home)}
+    assert got == {"KV 캐시": "A1", "양자화": ""}

@@ -117,11 +117,14 @@ def set_known(
     """이미 앎(`yes`) 또는 모름(다시 배울 것)을 남긴다. 어느 개념이든 받는다.
 
     `where`(남긴 작업 폴더)가 등록한 프로젝트 안이면 가장 깊은 그 프로젝트 뿌리를 함께 적는다.
+    모름이면 24시간 안에 그 개념을 묻기로 판정한 신호의 규칙 번호를 `rule`로 함께 적는다.
 
     프로젝트의 아는 기술 목록에 있는 것을 모름으로 바꾸려 하면 ValueError (주인은 프로젝트 쪽).
     """
     from brainware.adapters import registered_projects
+    from brainware.status import signal_log
     from brainware.status.learning import LEARNING, owner
+    from brainware.status.signals import rule_for
 
     b, _ = load(home)
     v = b.topic(concept) if b else None
@@ -135,7 +138,9 @@ def set_known(
         )
     kind = KNOWN if yes else UNKNOWN
     root = owner(registered_projects(home), where)
-    ev = Event(datetime.now(), kind, who, name, refs=[name], project=root)
+    now = datetime.now()
+    rule = "" if yes else rule_for(signal_log.read(home), name, now)
+    ev = Event(now, kind, who, name, refs=[name], project=root, rule=rule)
     events.record(home, ev, knowledge_roots)
     hidden = yes and b is not None and b.project != LEARNING and v is None
     return Marked(name, hidden=hidden, project=root)

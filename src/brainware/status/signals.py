@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 
 from brainware.core.text import concept_key
 from brainware.status import signal_rules as R
@@ -42,6 +43,7 @@ __all__ = [
     "directive",
     "judge",
     "pending",
+    "rule_for",
     "session_facts",
     "terms_in",
 ]
@@ -360,3 +362,17 @@ def pending(sigs: list[Signal]) -> Signal | None:
         elif s.kind in (ASKED, REPROMPTED):
             last = None
     return last
+
+
+RULE_WINDOW = timedelta(hours=24)  # 모름을 남길 때 이만큼 안의 판정에서 규칙 번호를 찾는다
+
+
+def rule_for(sigs: list[Signal], concept: str, now: datetime) -> str:
+    """그 개념을 묻기로 판정한 가장 최근 줄의 첫 규칙 번호 (24시간 안, 없으면 빈 글자)."""
+    key = _fold(concept)
+    for s in reversed(sigs):
+        if now - s.at > RULE_WINDOW:
+            break
+        if s.kind == JUDGED and s.ask and s.rules and key in {_fold(c) for c in s.concepts}:
+            return s.rules[0]
+    return ""
