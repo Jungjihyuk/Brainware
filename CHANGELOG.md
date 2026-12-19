@@ -12,6 +12,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 - **`evidence --json`에 `unknown` 칸** — Brainware에 남긴 모름이면 `{"since": 남긴 날}`, 아니면 `null`. 모름만 있어도 `found`는 true. 칸을 더한 것이라 `brainware.evidence/1` 그대로
 - **`brainware unknown <개념>`** — 모르는 개념을 Brainware 기록(`~/.brainware`)에 남긴다. MCP는 지금의 `checkpoint(known=개념, yes=false)`를 쓴다
+- **`brainware hooks install · uninstall · status`** — Claude Code 훅으로 모름 질문을 규칙표가 판정한다. 개념을 묻거나 · 모른다고 하거나 · 방금 들은 말을 되묻거나 · 차이를 묻거나 · 맞는지 확인하거나 · 오류를 붙여 물으면 AI가 답 끝에 "남길까요?"를 한 줄로 묻고, 빠지면 한 번 다시 쓰게 한다. 같은 입력이면 늘 같은 판정이고, 판정은 `~/.brainware/signals.jsonl`에 지문만 남긴다. 설치는 바꿀 내용을 보여 주고 승인 뒤 `~/.claude/settings.json`에 Brainware 줄만 더한다. 남긴 모름에는 걸린 규칙 번호(`rule`)가 함께 적힌다
 - **Claude Desktop 묶음(.mcpb)** — `make mcpb`가 `dist/brainware-<버전>.mcpb`를 만든다. Desktop 설정 → 확장 프로그램에 설치하면 플러그인 화면에 이름 "Brainware" · 설명 · 아이콘이 보인다 (전에는 설정 파일 이름 `bw`와 기본 아이콘만). 설명은 영어, 제작자는 서명 전이라 "알 수 없는 개발자"로 보인다. 설정 파일로 더한 `bw`가 있으면 지운다
 
 ### 바뀜
