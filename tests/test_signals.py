@@ -78,7 +78,7 @@ def test_directive_names_concept_and_place() -> None:
     j = signals.judge("MCP Apps는 무슨 기술이야?", _ctx())
     inside = signals.directive(j, in_project=True)
     assert (
-        "「MCP Apps」을 이 프로젝트의 모름으로 남길까요?" in inside and "맨 끝에 한 줄로" in inside
+        "「MCP Apps」를 이 프로젝트의 모름으로 남길까요?" in inside and "맨 끝에 한 줄로" in inside
     )
     assert "학습 목록에 남길까요?" in signals.directive(j, in_project=False)
     assert signals.directive(signals.judge("오늘 날씨 좋다"), in_project=True) == ""

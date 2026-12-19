@@ -45,6 +45,15 @@ def unknowns(events: list[Event]) -> dict[str, Unknown]:
     return out
 
 
+def known(events: list[Event]) -> set[str]:
+    """이미 앎인 개념 열쇠 (그 개념의 마지막 말이 이미 앎)."""
+    last: dict[str, str] = {}
+    for e in sorted(events, key=lambda e: e.at):
+        if e.kind in (KNOWN, UNKNOWN) and e.what.strip():
+            last[concept_key(e.what)] = e.kind
+    return {k for k, kind in last.items() if kind == KNOWN}
+
+
 def by_project(events: list[Event]) -> dict[str, dict[str, Unknown]]:
     """프로젝트 뿌리 → (개념 열쇠 → 모름). 프로젝트 없이 남긴 것은 빈 글자 열쇠에.
 

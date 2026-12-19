@@ -125,6 +125,8 @@ def _clean(phrase: str) -> str:
     words = _words(phrase)
     cut = next((i for i, w in enumerate(words) if R.CUT_AFTER.search(w)), len(words) - 1)
     words = words[: cut + 1]
+    while words and words[-1] in R.TRAILING:
+        words = words[:-1]
     if not words or all(w in R.VAGUE for w in words):
         return ""
     words[-1] = R.PARTICLE.sub("", words[-1]) or words[-1]
@@ -159,13 +161,12 @@ def _code(name: str, ctx: Context) -> bool:
 def _pick(phrase: str, prompt: str, ctx: Context) -> list[str]:
     """개념 자리 → 그 안의 볼트 용어 · 영문 덩어리 → 입력 전체의 볼트 용어 → 영문 덩어리."""
     if phrase:
+        whole = ctx.vault.get(_fold(phrase))
+        if whole or len(phrase.split()) <= 3:
+            return [whole or phrase]  # 자리 전체가 개념 이름 ("MCP Apps"가 "MCP"로 줄지 않게)
         inside = terms_in(phrase, ctx.vault)
-        if inside:
-            return inside[:1]
         lat = _latin(phrase)
-        if lat and len(phrase.split()) > 3:
-            return [lat]
-        return [phrase]
+        return inside[:1] or ([lat] if lat else [phrase])
     found = terms_in(prompt, ctx.vault)
     if found:
         return found[:1]
@@ -300,9 +301,12 @@ def directive(j: Judgment, in_project: bool) -> str:
         return ""
     where = R.DIRECTIVE_PROJECT if in_project else R.DIRECTIVE_LEARNING
     names = " · ".join(f"「{c}」" for c in j.concepts) or "「(방금 이야기한 개념)」"
+    last = (j.concepts[-1] if j.concepts else "개념")[-1]
+    batchim = "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0
+    obj = "을" if batchim else "를"
     return (
         f"[Brainware] 이 입력은 모를 수 있는 개념 신호입니다 (규칙 {', '.join(j.rules)}). "
-        f'답을 다 한 뒤 맨 끝에 한 줄로 꼭 물으세요: "{names}을 {where} 남길까요?" '
+        f'답을 다 한 뒤 맨 끝에 한 줄로 꼭 물으세요: "{names}{obj} {where} 남길까요?" '
         "사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false, where=지금 작업 폴더)로 "
         "남기고, 묻지 않고 남기지 않습니다."
     )

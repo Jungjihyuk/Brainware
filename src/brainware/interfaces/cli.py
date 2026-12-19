@@ -552,6 +552,13 @@ def _cmd_web(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hook(args: argparse.Namespace) -> int:
+    from brainware.interfaces import hooks
+
+    home = Path(args.home).expanduser() if args.home else None
+    return hooks.run(args.kind, sys.stdin, sys.stdout, home)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
@@ -658,6 +665,9 @@ def main(argv: list[str] | None = None) -> int:
     p_evidence.add_argument("--alias", action="append", help="다른 이름 (여러 번)")
     p_evidence.add_argument("--json", action="store_true", help="JSON으로 (schema 값이 붙는다)")
     p_evidence.set_defaults(func=_cmd_evidence)
+    p_hook = sub.add_parser("hook", help="Claude Code 훅 입구 (표준 입력 JSON → 표준 출력 JSON)")
+    p_hook.add_argument("kind", choices=["prompt"], help="prompt: 입력 훅")
+    p_hook.set_defaults(func=_cmd_hook)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
