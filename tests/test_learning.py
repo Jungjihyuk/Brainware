@@ -230,3 +230,50 @@ def test_terminal_dashboard_header_for_learning_list(home: Path) -> None:
     sub, walk = asyncio.run(go())
     assert sub.startswith("학습 목록 · 모름 1개 · 최근 남긴 것 「MoE」")
     assert "내가 남긴 모름" in walk and "내가 남긴 부채" not in walk
+
+
+def test_unknowns_are_split_by_project_and_known_clears_everywhere() -> None:
+    """모름은 남긴 프로젝트별로, 이미 앎은 모든 프로젝트에서 지운다. 옛 줄은 프로젝트 없음."""
+
+    def at(day: int, kind: str, what: str, project: str = "") -> Event:
+        return Event(datetime(2026, 12, day, 10), kind, "cli", what, refs=[what], project=project)
+
+    got = learning.by_project([
+        at(1, UNKNOWN, "MoE", "/p/a"), at(2, UNKNOWN, "MoE", "/p/b"), at(3, UNKNOWN, "KV 캐시"),
+        at(4, UNKNOWN, "양자화", "/p/a"), at(5, KNOWN, "MoE"),
+    ])  # fmt: skip
+    assert {p: [u.name for u in us.values()] for p, us in got.items()} == {
+        "/p/a": ["양자화"],
+        "": ["KV 캐시"],
+    }
+    assert got["/p/a"]["양자화"].project == "/p/a"
+
+
+def test_owner_is_deepest_registered_root(tmp_path: Path) -> None:
+    outer, inner = tmp_path / "work", tmp_path / "work" / "app"
+    (inner / "src").mkdir(parents=True)
+    roots = [outer, inner]
+    assert learning.owner(roots, inner / "src") == str(inner.resolve())
+    assert learning.owner(roots, outer) == str(outer.resolve())
+    assert learning.owner(roots, tmp_path) == ""
+    assert learning.owner(roots, None) == ""
+
+
+def test_set_known_records_project_from_where(tmp_path: Path) -> None:
+    """작업 폴더가 등록한 프로젝트 안이면 그 뿌리를, 밖이면 아무것도 적지 않는다 (옛 줄 모양)."""
+    import json
+
+    from brainware.interfaces import dashboard
+    from brainware.status import events
+
+    home, proj = tmp_path / "home", tmp_path / "app"
+    home.mkdir()
+    (proj / "src").mkdir(parents=True)
+    (home / "config.toml").write_text(f'[projects]\npaths = ["{proj}"]\n', encoding="utf-8")
+    got = dashboard.set_known(home, "MoE", False, where=proj / "src")
+    assert got.project == str(proj.resolve())
+    dashboard.set_known(home, "KV 캐시", False, where=tmp_path)
+    rows = [json.loads(x) for x in (home / "events.jsonl").read_text("utf-8").splitlines()]
+    assert rows[0]["project"] == str(proj.resolve()) and "project" not in rows[1]
+    split = learning.by_project(events.from_own(home))
+    assert set(split) == {str(proj.resolve()), ""}

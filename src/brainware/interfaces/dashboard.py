@@ -97,6 +97,7 @@ class Marked:
 
     name: str
     hidden: bool = False  # 프로젝트 대시보드인데 그 프로젝트의 개념이 아니다
+    project: str = ""  # 남긴 등록 프로젝트 뿌리. 없으면 학습 목록 몫
 
 
 def set_known(
@@ -106,12 +107,16 @@ def set_known(
     *,
     who: str = "사람",
     knowledge_roots: tuple[Path, ...] = (),
+    where: Path | None = None,
 ) -> Marked:
     """이미 앎(`yes`) 또는 모름(다시 배울 것)을 남긴다. 어느 개념이든 받는다.
 
+    `where`(남긴 작업 폴더)가 등록한 프로젝트 안이면 가장 깊은 그 프로젝트 뿌리를 함께 적는다.
+
     프로젝트의 아는 기술 목록에 있는 것을 모름으로 바꾸려 하면 ValueError (주인은 프로젝트 쪽).
     """
-    from brainware.status.learning import LEARNING
+    from brainware.adapters import registered_projects
+    from brainware.status.learning import LEARNING, owner
 
     b, _ = load(home)
     v = b.topic(concept) if b else None
@@ -124,8 +129,10 @@ def set_known(
             "되돌리지 않는다. 모르는 것으로 바꾸려면 그 목록에서 빼 주세요"
         )
     kind = KNOWN if yes else UNKNOWN
-    events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
-    return Marked(name, hidden=b is not None and b.project != LEARNING and v is None)
+    root = owner(registered_projects(home), where)
+    ev = Event(datetime.now(), kind, who, name, refs=[name], project=root)
+    events.record(home, ev, knowledge_roots)
+    return Marked(name, hidden=b is not None and b.project != LEARNING and v is None, project=root)
 
 
 def labels(home: Path, project: str) -> dict[str, Label]:
