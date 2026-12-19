@@ -4,6 +4,8 @@
   "답 끝에 한 줄로 물어라" 지시를 넣는다. 판정 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
 - `brainware hook stop` (끝내기 훅): 답의 용어를 남기고, 묻기로 판정했는데 답에 "남길까요?"가
   없으면 한 번만 `decision: block`으로 다시 쓰게 한다. 사용자 화면에는 따로 표시하지 않는다.
+- `brainware hooks install · uninstall · status`: 사용자 설정에 두 훅을 켜고 끈다. 바꿀 내용을 먼저
+  보여 주고 승인받은 뒤에만 쓴다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
 - 재료는 기록 폴더의 파일(색인 · 기록)과 세션 폴더의 `git ls-files`만 읽는다.
   볼트 원본 · Notion · 그래프 계산은 하지 않는다.
@@ -12,8 +14,10 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
@@ -36,9 +40,10 @@ from brainware.status.signal_log import (
     REPROMPTED,
     Signal,
 )
+from brainware.store import claude_settings as cs
 from brainware.workflows.review import signals_reviews
 
-__all__ = ["gather", "on_prompt", "on_stop", "run"]
+__all__ = ["gather", "install", "launcher", "on_prompt", "on_stop", "run", "status", "uninstall"]
 
 GIT_TIMEOUT = 0.3  # 저장소 안 이름 확인은 이만큼만 기다리고 건너뛴다
 
@@ -180,6 +185,73 @@ def run(kind: str, stdin: IO[str], stdout: IO[str], home: Path | None = None) ->
     except Exception:  # noqa: BLE001 — 훅은 대화를 막지 않는다
         return 0
     return 0
+
+
+# --- 설치 ---------------------------------------------------------------------
+
+UVX = "uvx --from brainware brainware"
+
+
+def launcher() -> str:
+    """지금 실행 중인 `brainware`를 부르는 방식: uvx로 실행 중이면 uvx, 아니면 실행 파일 경로."""
+    if "/uv/archive-" in sys.prefix or "/.cache/uv/" in sys.prefix:
+        return UVX
+    exe = Path(sys.argv[0]).resolve() if sys.argv and sys.argv[0] else None
+    if exe is not None and exe.name == "brainware" and exe.is_file():
+        return str(exe)
+    return shutil.which("brainware") or UVX
+
+
+Confirm = Callable[[str], bool]
+
+
+def _show(plan: cs.Plan, path: Path) -> str:
+    lines = [f"설정 파일: {path}"]
+    lines += [f"  + {event}: {cmd}" for event, cmd in plan.added]
+    lines += [f"  - {event}: {cmd}" for event, cmd in plan.removed]
+    return "\n".join(lines)
+
+
+def _apply(plan: cs.Plan, path: Path, home: Path, roots: tuple[Path, ...], yes: bool,
+           confirm: Confirm, what: str) -> str:  # fmt: skip
+    if not plan.changed:
+        return f"바꿀 것이 없습니다 — {what}"
+    shown = _show(plan, path)
+    if not yes and not confirm(f"{shown}\n이대로 쓸까요? 다른 훅과 설정은 그대로 둡니다 [y/N] "):
+        return f"{shown}\n쓰지 않았습니다"
+    backup = cs.write(path, plan, home, roots)
+    kept = f"\n원본 보관: {backup}" if backup else ""
+    return f"{shown}\n✔ 썼습니다. 새로 여는 Claude Code 세션부터 적용됩니다{kept}"
+
+
+def install(home: Path, path: Path, *, command: str = "", yes: bool = False,
+            confirm: Confirm = lambda _: False, roots: tuple[Path, ...] = ()) -> str:  # fmt: skip
+    """두 훅을 더할 내용을 보여 주고, 승인받으면 쓴다. 결과 글을 돌려준다."""
+    plan = cs.plan_install(cs.read(path), command or launcher())
+    return _apply(plan, path, home, roots, yes, confirm, "이미 설치돼 있습니다")
+
+
+def uninstall(home: Path, path: Path, *, yes: bool = False,
+              confirm: Confirm = lambda _: False, roots: tuple[Path, ...] = ()) -> str:  # fmt: skip
+    """Brainware 훅 줄만 뺄 내용을 보여 주고, 승인받으면 쓴다."""
+    return _apply(
+        cs.plan_uninstall(cs.read(path)), path, home, roots, yes, confirm, "설치돼 있지 않습니다"
+    )
+
+
+def status(home: Path, path: Path, limit: int = 5) -> str:
+    """설치 여부와 최근 판정 몇 줄."""
+    have = cs.installed(cs.read(path))
+    lines = [f"설정 파일: {path}"]
+    lines += [f"  {event}: {have.get(event, '(없음)')}" for event in cs.EVENTS]
+    judged = [s for s in signal_log.read(home) if s.kind == JUDGED][-limit:]
+    if judged:
+        lines.append("최근 판정:")
+    for s in judged:
+        what = "묻기" if s.ask else f"안 묻기{f' ({s.reason})' if s.reason else ''}"
+        names = " · ".join(s.concepts) or "-"
+        lines.append(f"  {s.at:%m-%d %H:%M} {what} {','.join(s.rules) or '-'} {names}")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
