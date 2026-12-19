@@ -2,6 +2,8 @@
 
 - `brainware hook prompt` (입력 훅): 입력 한 줄을 판정해 물어야 하면 `additionalContext`에
   "답 끝에 한 줄로 물어라" 지시를 넣는다. 판정 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
+- `brainware hook stop` (끝내기 훅): 답의 용어를 남기고, 묻기로 판정했는데 답에 "남길까요?"가
+  없으면 한 번만 `decision: block`으로 다시 쓰게 한다. 사용자 화면에는 따로 표시하지 않는다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
 - 재료는 기록 폴더의 파일(색인 · 기록)과 세션 폴더의 `git ls-files`만 읽는다.
   볼트 원본 · Notion · 그래프 계산은 하지 않는다.
@@ -25,10 +27,18 @@ from brainware.index.notion import load as load_notion
 from brainware.sources.lanternspec import known_tech
 from brainware.status import events, learning, signal_log, signals
 from brainware.status.gaps import Mark, Signals, find_gaps
-from brainware.status.signal_log import DECLINED, JUDGED, MISSED, Signal
+from brainware.status.signal_log import (
+    ANSWERED,
+    ASKED,
+    DECLINED,
+    JUDGED,
+    MISSED,
+    REPROMPTED,
+    Signal,
+)
 from brainware.workflows.review import signals_reviews
 
-__all__ = ["gather", "on_prompt", "run"]
+__all__ = ["gather", "on_prompt", "on_stop", "run"]
 
 GIT_TIMEOUT = 0.3  # 저장소 안 이름 확인은 이만큼만 기다리고 건너뛴다
 
@@ -131,6 +141,30 @@ def on_prompt(home: Path, payload: dict[str, Any], roots: tuple[Path, ...] = ())
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
 
 
+def on_stop(home: Path, payload: dict[str, Any], roots: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """끝내기 훅 한 번: 답의 용어 · 물음 기록, 질문이 빠졌으면 한 번 다시 쓰게."""
+    session = str(payload.get("session_id", ""))
+    message = str(payload.get("last_assistant_message", ""))
+    if not session:
+        return {}
+    now = datetime.now()
+    terms = signals.answer_terms(message, _vault(home))
+    if terms:
+        signal_log.record(home, Signal(now, session, ANSWERED, terms), roots)
+    wait = signals.pending(signal_log.read(home, session))
+    if wait is None:
+        return {}
+    asked = signals.asked_in(message)
+    if asked is not None:
+        signal_log.record(home, Signal(now, session, ASKED, wait.concepts or asked), roots)
+        return {}
+    if payload.get("stop_hook_active"):
+        return {}  # 이미 훅 때문에 이어 쓰는 중 — 다시 막지 않는다
+    signal_log.record(home, Signal(now, session, REPROMPTED, wait.concepts), roots)
+    j = signals.Judgment(True, tuple(wait.rules), wait.strength, tuple(wait.concepts))
+    return {"decision": "block", "reason": signals.directive(j, in_project=bool(wait.project))}
+
+
 def run(kind: str, stdin: IO[str], stdout: IO[str], home: Path | None = None) -> int:
     """훅 한 번. 어떤 실패도 삼키고 0으로 끝난다 (출력 없음)."""
     try:
@@ -139,7 +173,8 @@ def run(kind: str, stdin: IO[str], stdout: IO[str], home: Path | None = None) ->
             return 0
         cfg = start(home)
         data: dict[str, Any] = payload  # pyright: ignore[reportUnknownVariableType]
-        out = on_prompt(cfg.home, data, cfg.knowledge_roots) if kind == "prompt" else {}
+        handler = {"prompt": on_prompt, "stop": on_stop}.get(kind)
+        out = handler(cfg.home, data, cfg.knowledge_roots) if handler else {}
         if out:
             stdout.write(json.dumps(out, ensure_ascii=False))
     except Exception:  # noqa: BLE001 — 훅은 대화를 막지 않는다

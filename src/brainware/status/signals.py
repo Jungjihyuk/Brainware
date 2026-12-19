@@ -29,11 +29,22 @@ from brainware.status.signal_log import (
     DECLINED,
     JUDGED,
     MISSED,
+    REPROMPTED,
     Signal,
     fingerprint,
 )
 
-__all__ = ["Context", "Judgment", "directive", "judge", "session_facts", "terms_in"]
+__all__ = [
+    "Context",
+    "Judgment",
+    "answer_terms",
+    "asked_in",
+    "directive",
+    "judge",
+    "pending",
+    "session_facts",
+    "terms_in",
+]
 
 _LATIN = re.compile(r"[A-Za-z][A-Za-z0-9.+#-]*(?:\s+[A-Za-z0-9][A-Za-z0-9.+#-]*)*")
 _EXC = re.compile(r"\b\w*(?:Error|Exception)\b")
@@ -310,3 +321,42 @@ def directive(j: Judgment, in_project: bool) -> str:
         "사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false, where=지금 작업 폴더)로 "
         "남기고, 묻지 않고 남기지 않습니다."
     )
+
+
+_MARKED = re.compile(r"`([^`\n]{2,40})`|「([^」\n]{1,40})」|\*\*([^*\n]{2,40})\*\*")
+_ASK_LINE = re.compile(r"[^\n]*남길까요[^\n]*")
+ANSWER_TERMS_MAX = 10
+
+
+def answer_terms(message: str, vault: dict[str, str]) -> list[str]:
+    """AI 답의 용어: 볼트 용어와 `코드` · 「괄호」 · **굵게** 표시한 말 (나온 순서, 최대 10개)."""
+    found: list[tuple[int, str]] = []
+    for m in _MARKED.finditer(message):
+        found.append((m.start(), next(g for g in m.groups() if g).strip()))
+    low = _fold(message)
+    for name in terms_in(message, vault):
+        found.append((low.find(_fold(name)), name))
+    out: list[str] = []
+    for _, name in sorted(found):
+        if name and name not in out and not R.CODE_LIKE.search(name):
+            out.append(name)
+    return out[:ANSWER_TERMS_MAX]
+
+
+def asked_in(message: str) -> list[str] | None:
+    """답에 "남길까요?" 질문이 있으면 그 줄의 「개념」들, 없으면 None."""
+    line = _ASK_LINE.search(message)
+    if line is None:
+        return None
+    return [m.group(1).strip() for m in re.finditer(r"「([^」]+)」", line.group())]
+
+
+def pending(sigs: list[Signal]) -> Signal | None:
+    """이 세션의 마지막 판정이 "묻기"이고 그 뒤에 물음 · 다시 쓰게 함이 없으면 그 판정."""
+    last: Signal | None = None
+    for s in sigs:
+        if s.kind == JUDGED:
+            last = s if s.ask else None
+        elif s.kind in (ASKED, REPROMPTED):
+            last = None
+    return last

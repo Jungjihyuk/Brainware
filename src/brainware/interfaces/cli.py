@@ -666,7 +666,9 @@ def main(argv: list[str] | None = None) -> int:
     p_evidence.add_argument("--json", action="store_true", help="JSON으로 (schema 값이 붙는다)")
     p_evidence.set_defaults(func=_cmd_evidence)
     p_hook = sub.add_parser("hook", help="Claude Code 훅 입구 (표준 입력 JSON → 표준 출력 JSON)")
-    p_hook.add_argument("kind", choices=["prompt"], help="prompt: 입력 훅")
+    p_hook.add_argument(
+        "kind", choices=["prompt", "stop"], help="prompt: 입력 훅 · stop: 끝내기 훅"
+    )
     p_hook.set_defaults(func=_cmd_hook)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
