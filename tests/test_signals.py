@@ -6,9 +6,12 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from brainware.core.model import UNKNOWN, Event
-from brainware.status import events, signal_log
+from brainware.status import events, signal_log, signal_rules, signals
 from brainware.status.signal_log import ASKED, JUDGED, Signal
+from signal_cases import ANSWER_TERMS, CASES, CODE_NAMES, VAULT
 
 
 def test_signal_log_appends_and_reads_by_session(tmp_path: Path) -> None:
@@ -41,3 +44,40 @@ def test_unknown_keeps_rule_and_old_rows_still_read(tmp_path: Path) -> None:
     raw = [json.loads(x) for x in events.log_path(tmp_path).read_text().splitlines()]
     assert raw[0]["rule"] == "A1" and "rule" not in raw[1]
     assert [e.rule for e in events.from_own(tmp_path)] == ["A1", ""]
+
+
+# --- 판정 -------------------------------------------------------------------
+
+
+def _ctx() -> signals.Context:
+    return signals.Context(vault=VAULT, answer_terms=ANSWER_TERMS, code_names=CODE_NAMES)
+
+
+@pytest.mark.parametrize(("prompt", "rule", "ask", "names"), CASES)
+def test_fixed_cases(prompt: str, rule: str, ask: bool, names: tuple[str, ...]) -> None:
+    """고정 질문 묶음의 문장마다 기대한 규칙 · 물을지 · 개념 이름으로 판정한다."""
+    j = signals.judge(prompt, _ctx())
+    assert (j.rules[:1], j.ask, j.concepts) == (((rule,) if rule else ()), ask, names)
+    if ask:
+        assert j.strength == signal_rules.STRENGTH[rule]
+
+
+def test_judgment_is_the_same_every_run() -> None:
+    """같은 입력 · 같은 재료면 세 번 돌려도 글자까지 같다."""
+    runs = [[repr(signals.judge(c[0], _ctx())) for c in CASES] for _ in range(3)]
+    assert runs[0] == runs[1] == runs[2]
+
+
+def test_excluded_cases_say_why() -> None:
+    assert signals.judge("테스트 돌려 줘", _ctx()).reason == "작업 지시"
+    assert signals.judge("pace_rules 뭐야", _ctx()).reason == "저장소 안 이름"
+
+
+def test_directive_names_concept_and_place() -> None:
+    j = signals.judge("MCP Apps는 무슨 기술이야?", _ctx())
+    inside = signals.directive(j, in_project=True)
+    assert (
+        "「MCP Apps」을 이 프로젝트의 모름으로 남길까요?" in inside and "맨 끝에 한 줄로" in inside
+    )
+    assert "학습 목록에 남길까요?" in signals.directive(j, in_project=False)
+    assert signals.directive(signals.judge("오늘 날씨 좋다"), in_project=True) == ""
