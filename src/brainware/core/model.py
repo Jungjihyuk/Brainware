@@ -152,6 +152,7 @@ class Event:
 
     `at`은 이 컴퓨터의 현지 시각(시간대 없음)으로 맞춘다. `exact`가 False면 날짜만 안다.
     `refs`는 이 사건이 닿는 것들(부채 ref · 문서 ref · 할 일 ID · 개념 이름)이다.
+    `project`는 모름 · 이미 앎을 남긴 등록 프로젝트 뿌리(절대 경로). 없으면 빈 글자.
     """
 
     at: datetime
@@ -163,6 +164,7 @@ class Event:
     why: str = ""
     refs: list[str] = field(default_factory=list[str])
     exact: bool = True
+    project: str = ""
 
 
 # --- 사건 종류: Event.kind의 어휘 (어댑터 · 계산 · 화면이 함께 쓰므로 맨 아래 층에 둔다) ---

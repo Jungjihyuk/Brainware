@@ -158,7 +158,15 @@ function render(d) {
   if (!DATA) { $app.append(el("div", { class: "empty" }, "지도 데이터가 없습니다. AI에게 「뇌 지도 보여 줘」라고 해 보세요.")); sizeChanged(); return; }
   $app.append(DATA.focus && DATA.details[DATA.focus] ? drawConcept(DATA.focus) : drawMap());
   if (HINT && !DATA.focus) $app.append(el("p", { class: "hint" }, HINT));
+  if ((DATA.tidy || []).length) $app.append(drawTidy(DATA.tidy));
   sizeChanged();
+}
+
+// ---- 노트 정리 거리: 빈 개념 · 외딴 문서 (학습 대시보드가 아니라 여기서 본다) ----
+function drawTidy(items) {
+  return el("section", {}, el("h2", {}, `노트 정리 거리 ${items.length}개`),
+    el("p", { class: "mute sm" }, "여러 노트가 말하지만 자기 노트가 없는 것 · 아무것과도 이어지지 않은 노트입니다. 많이 이어진 순."),
+    el("ul", { style: "margin-top:8px" }, items.map(g => el("li", {}, `${g.icon} ${g.concept} `, el("span", { class: "mute sm" }, `· ${g.label} → ${g.action}`), el("span", { class: "why" }, g.reason)))));
 }
 
 // ---- 데이터 받기: 파일에 넣은 것 → MCP Apps (채팅 화면). /api 는 부르지 않는다 ----

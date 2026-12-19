@@ -143,6 +143,8 @@ def record(home: Path, ev: Event, knowledge_roots: tuple[Path, ...] = ()) -> Non
     """Brainware의 제안 · 승인 한 건을 덧붙인다 (`~/.brainware`에만, 잠금 안에서)."""
     row = asdict(ev)
     row["at"] = ev.at.isoformat(timespec="seconds")
+    if not ev.project:
+        row.pop("project")  # 프로젝트 밖에서 남긴 줄은 옛 줄과 같은 모양
     store.append_record(home, LOG_REL, row, knowledge_roots)
 
 
@@ -167,6 +169,7 @@ def from_own(home: Path) -> list[Event]:
                     str(r.get("why", "")),
                     refs,
                     bool(r.get("exact", True)),
+                    str(r.get("project", "")),
                 )
             )
         except (KeyError, ValueError):

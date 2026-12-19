@@ -19,15 +19,20 @@ from importlib import resources
 from pathlib import Path
 
 from brainware import store
-from brainware.core.model import DEFERRED, KNOWN, UNKNOWN, Debt, Event, Topic
+from brainware.core.model import DEFERRED, KNOWN, UNKNOWN, Debt, Event, Project, Topic
 from brainware.core.text import concept_key, nfc
 from brainware.graph.edges import Graph
 from brainware.secret import redact
 from brainware.status import events
+from brainware.status.gaps import Gap, Mark
+from brainware.status.learning import Unknown
 from brainware.status.pace import Dashboard, Defer, dashboard, render, to_dict
 from brainware.status.topics import Label
 from brainware.workflows import links, review
 from brainware.workflows.links import Suggestion
+
+_MAP_ONLY = (Mark.EMPTY, Mark.ISLAND)  # 볼트 정리 거리: 뇌 지도에만 보인다
+_REVIEW = (Mark.CONFUSED, Mark.DUE, Mark.NEVER_MADE)  # 사람의 복습 기록에서 나온 것
 
 TIMELINE_LIMIT = 30  # 개념 하나의 타임라인에 보이는 사건 수 (최근 것부터)
 
@@ -88,7 +93,7 @@ def known(home: Path) -> set[str]:
     return out
 
 
-HIDDEN = "프로젝트 대시보드에는 나오지 않고 `brainware evidence`로 읽힌다"
+HIDDEN = "학습 대시보드에는 나오지 않고 `brainware evidence`로 읽힌다"
 
 
 @dataclass
@@ -96,7 +101,8 @@ class Marked:
     """이미 앎 · 모름을 남긴 결과: 남긴 이름과, 지금 학습 대시보드에 보이지 않는지."""
 
     name: str
-    hidden: bool = False  # 프로젝트 대시보드인데 그 프로젝트의 개념이 아니다
+    hidden: bool = False  # 이미 앎인데 프로젝트 대시보드에 없는 개념이다
+    project: str = ""  # 남긴 등록 프로젝트 뿌리. 없으면 학습 목록 몫
 
 
 def set_known(
@@ -106,12 +112,16 @@ def set_known(
     *,
     who: str = "사람",
     knowledge_roots: tuple[Path, ...] = (),
+    where: Path | None = None,
 ) -> Marked:
     """이미 앎(`yes`) 또는 모름(다시 배울 것)을 남긴다. 어느 개념이든 받는다.
 
+    `where`(남긴 작업 폴더)가 등록한 프로젝트 안이면 가장 깊은 그 프로젝트 뿌리를 함께 적는다.
+
     프로젝트의 아는 기술 목록에 있는 것을 모름으로 바꾸려 하면 ValueError (주인은 프로젝트 쪽).
     """
-    from brainware.status.learning import LEARNING
+    from brainware.adapters import registered_projects
+    from brainware.status.learning import LEARNING, owner
 
     b, _ = load(home)
     v = b.topic(concept) if b else None
@@ -124,8 +134,18 @@ def set_known(
             "되돌리지 않는다. 모르는 것으로 바꾸려면 그 목록에서 빼 주세요"
         )
     kind = KNOWN if yes else UNKNOWN
-    events.record(home, Event(datetime.now(), kind, who, name, refs=[name]), knowledge_roots)
-    return Marked(name, hidden=b is not None and b.project != LEARNING and v is None)
+    root = owner(registered_projects(home), where)
+    ev = Event(datetime.now(), kind, who, name, refs=[name], project=root)
+    events.record(home, ev, knowledge_roots)
+    hidden = yes and b is not None and b.project != LEARNING and v is None
+    return Marked(name, hidden=hidden, project=root)
+
+
+def place(got: Marked) -> str:
+    """모름이 들어간 곳 한 마디: 프로젝트 이름 또는 학습 목록."""
+    from brainware.status.learning import LEARNING
+
+    return f"프로젝트 {Path(got.project).name}" if got.project else LEARNING
 
 
 def labels(home: Path, project: str) -> dict[str, Label]:
@@ -189,11 +209,12 @@ def load(home: Path, today: date | None = None) -> tuple[Dashboard | None, list[
 def pages(home: Path, today: date | None = None) -> tuple[list[Dashboard], list[object]]:
     """등록한 프로젝트마다 학습 대시보드 한 장씩, 할 일이 최근에 움직인 순. 부족한 곳은 전체.
 
-    1페이지 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 페이지마다 물음 · 씀은 그 프로젝트 것만
-    세어 다른 프로젝트에서 물은 개념이 섞이지 않는다 (복습 · 만듦은 사람 기록이라 함께 쓴다).
+    1페이지 = 가장 최근에 할 일이 시작 · 끝난 프로젝트. 페이지마다 그 프로젝트 것만 보인다:
+    막힌 것 · 개념 · 그 프로젝트에서 남긴 모름, 부족한 곳은 그 개념들의 것만 (빈 개념 · 외딴
+    문서는 뇌 지도 몫이라 뺀다). 어느 프로젝트에도 속하지 않는 모름 · 복습이 있으면 마지막에
+    "학습 목록" 한 장.
     등록한 프로젝트가 없으면 직접 남긴 모름으로 만든 "학습 목록" 한 장, 그것도 없으면 빈 목록.
     """
-    from brainware.core.model import Project
     from brainware.graph.project import project_signals
     from brainware.interfaces.load import load_graph, load_projects
     from brainware.status import learning
@@ -204,10 +225,7 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Dashboard], list[
     graph = load_graph(home)
     reviews = review.signals_reviews(home)
     projects = load_projects(home)
-    own = None if projects else learning.project(events.from_own(home))
-    if own is not None:
-        projects = [own]  # 계산은 프로젝트와 같다. 모름이 🌱 물었지만 노트 없음으로도 세어진다
-
+    mine_events = events.from_own(home)
     made = make.made_on(home)
 
     def signals(ps: Sequence[Project]) -> Signals:
@@ -218,13 +236,20 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Dashboard], list[
             sig.uses += uses
         return sig
 
-    gaps = find_gaps(graph, signals(projects), today)
     if not projects:
-        return [], list(gaps)
-    if own is not None:
+        own = learning.project(mine_events)
+        gaps = find_gaps(graph, signals([own] if own else []), today)
+        if own is None:
+            return [], list(gaps)
+        # 계산은 프로젝트와 같다. 모름이 🌱 물었지만 노트 없음으로도 세어진다
         b = dashboard(own, graph, reviews, gaps, today, defers(home), [], known(home), {}, made,
                   learning=True)  # fmt: skip
         return [_filled(b, home, graph, own.debts)], list(gaps)
+
+    split = learning.by_project(mine_events)
+    roots = {str(p.root.expanduser().resolve()): p for p in projects}
+    projects = [_with_unknowns(p, split.get(r, {})) for r, p in roots.items()]
+    gaps = find_gaps(graph, signals(projects), today)
 
     def last(p: Project) -> datetime:
         times = [t for x in p.tasks for t in (x.started, x.finished) if t]
@@ -235,14 +260,45 @@ def pages(home: Path, today: date | None = None) -> tuple[list[Dashboard], list[
     is_known, ds = known(home), defers(home)
     out: list[Dashboard] = []
     for p in ordered:
-        mine_gaps = gaps if len(projects) == 1 else find_gaps(graph, signals([p]), today)
         points = [*p.debts, *p.topics]
         mine = {d.ref for d in points}  # 이 프로젝트의 막힌 것 · 개념만
         sugs = [x for x in sugs_all if x.debt_ref in mine]
+        mine_gaps = _own_gaps(find_gaps(graph, signals([p]), today), _keys(points))
         b = dashboard(p, graph, reviews, mine_gaps, today, ds, sugs, is_known, labels(home, p.name),
                   made)  # fmt: skip
         out.append(_filled(b, home, graph, points))
+    left = {k: u for r, found in split.items() if r not in roots for k, u in found.items()}
+    rest = Project(Path("."), learning.LEARNING, learning.SOURCE, learning.debts(left))
+    taken = _keys([d for p in projects for d in [*p.debts, *p.topics]])
+    rest_keys = _keys(rest.debts)
+    rest_gaps = [g for g in find_gaps(graph, signals([rest]), today)
+                 if g.mark not in _MAP_ONLY and concept_key(g.concept) not in taken
+                 and (g.mark in _REVIEW or concept_key(g.concept) in rest_keys)]  # fmt: skip
+    if rest.debts or rest_gaps:
+        b = dashboard(rest, graph, reviews, rest_gaps, today, ds, [], is_known, {}, made,
+                  learning=True)  # fmt: skip
+        out.append(_filled(b, home, graph, rest.debts))
     return out, list(gaps)
+
+
+def _keys(points: Sequence[Debt]) -> set[str]:
+    return {concept_key(n) for d in points for n in [d.name, *d.aliases]}
+
+
+def _with_unknowns(p: Project, found: dict[str, Unknown]) -> Project:
+    """그 프로젝트에서 남긴 모름을 막힌 것으로 더한다. 같은 개념의 카드 · 개념이 있으면 그쪽."""
+    from dataclasses import replace
+
+    from brainware.status import learning
+
+    have = _keys([*p.debts, *p.topics])
+    extra = learning.debts({k: u for k, u in found.items() if k not in have}, p.name)
+    return replace(p, debts=[*p.debts, *extra]) if extra else p
+
+
+def _own_gaps(gaps: Sequence[Gap], keys: set[str]) -> list[Gap]:
+    """프로젝트 페이지의 부족한 곳: 그 프로젝트 개념의 것만, 빈 개념 · 외딴 문서는 빼고."""
+    return [g for g in gaps if g.mark not in _MAP_ONLY and concept_key(g.concept) in keys]
 
 
 def _filled(b: Dashboard, home: Path, graph: Graph, points: Sequence[Debt | Topic]) -> Dashboard:
@@ -384,10 +440,10 @@ def write(home: Path, bs: Sequence[Dashboard], knowledge_roots: tuple[Path, ...]
 
 def text(b: Dashboard | None, gaps: list[object], others: Sequence[str] = ()) -> str:
     """글 대시보드 + (다른 프로젝트 이름 한 줄) + 부족한 곳 수 한 줄. 글은 1페이지만 그린다."""
-    from brainware.status.gaps import Gap, Mark
-
     gs = [g for g in gaps if isinstance(g, Gap)]
-    counts = " · ".join(f"{m.icon} {m.label} {sum(1 for g in gs if g.mark == m)}" for m in Mark)
+    shown = [m for m in Mark if m not in _MAP_ONLY]  # 빈 개념 · 외딴 문서는 뇌 지도에서
+    counts = " · ".join(f"{m.icon} {m.label} {sum(1 for g in gs if g.mark == m)}" for m in shown)
+    counts += " (🕳 빈 개념 · 🏝 외딴 문서는 brain_map의 노트 정리 거리)"
     if b is None:
         from brainware.status.gaps import summary, today_list
 

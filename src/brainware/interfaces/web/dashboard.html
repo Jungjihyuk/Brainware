@@ -119,8 +119,9 @@ function render(d) {
 }
 
 function today(d) {
-  const items = d.items || [], sec = el("section", {}, el("h2", {}, items.length ? `오늘 먼저 이해할 ${items.length}가지` : "오늘 할 것이 없습니다"));
+  const items = d.items || [], sec = el("section", {}, el("h2", {}, items.length ? `오늘 먼저 이해할 ${items.length}가지` : d.empty ? "오늘 먼저 이해할 것" : "오늘 할 것이 없습니다"));
   if (items.length) sec.append(el("p", { class: "mute" }, "누르면 복습할 수 있습니다."));
+  else if (d.empty) sec.append(el("p", { class: "limit" }, d.empty));
   items.forEach((it, i) => {
     const dl = el("dl", {});
     const row = (k, ...v) => dl.append(el("dt", {}, k), el("dd", {}, ...v));
@@ -138,7 +139,7 @@ function today(d) {
     } else go.append(el("b", {}, it.action));
     const det = el("details", { class: "item" },
       el("summary", {}, el("span", { class: "n" }, String(i + 1)),
-        el("span", {}, el("h3", {}, it.title), el("span", { class: "sm mute" }, it.reason)), el("span", { class: "more" }, "펼치기")),
+        el("span", {}, el("h3", {}, it.title, it.has_note == null ? "" : el("span", { class: "tag " + (it.has_note ? "o" : "x"), style: "margin-left:8px;vertical-align:middle" }, it.has_note ? "노트 있음" : "노트 없음")), el("span", { class: "sm mute" }, it.reason)), el("span", { class: "more" }, "펼치기")),
       el("div", { class: "body" }, dl, go));
     if (!i) det.open = true;
     det.addEventListener("toggle", sizeChanged);

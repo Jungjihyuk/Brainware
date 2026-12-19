@@ -233,11 +233,12 @@ def _cmd_known(args: argparse.Namespace) -> int:
     undo = args.undo or args.command == "unknown"
     try:
         got = dashboard.set_known(cfg.home, " ".join(args.concept), not undo, who="cli",
-                              knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+                              knowledge_roots=cfg.knowledge_roots, where=Path.cwd())  # fmt: skip
     except ValueError as e:
         print(e)
         return 4
-    print(f"{'🌱 모름으로 남김' if undo else '🙆 이미 아는 것으로'}: {redact(got.name)}")
+    place = f" — {dashboard.place(got)}" if undo else ""
+    print(f"{'🌱 모름으로 남김' if undo else '🙆 이미 아는 것으로'}: {redact(got.name)}{place}")
     if got.hidden:
         print(f"  ({dashboard.HIDDEN})")
     return 0
@@ -608,7 +609,8 @@ def main(argv: list[str] | None = None) -> int:
     p_known.add_argument("--undo", action="store_true", help="되돌린다")
     p_known.set_defaults(func=_cmd_known)
     p_unknown = sub.add_parser(
-        "unknown", help="모름으로 남긴다 (기록에만): 학습 대시보드 · 복습 마감은 남긴 날 + 7일"
+        "unknown",
+        help="모름으로 남긴다 (기록에만, 지금 폴더가 든 등록 프로젝트 몫): 마감은 남긴 날 + 7일",
     )
     p_unknown.add_argument("concept", nargs="+")
     p_unknown.set_defaults(func=_cmd_known, undo=False)

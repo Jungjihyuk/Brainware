@@ -37,6 +37,8 @@ from brainware.graph.show import find, map_view
 from brainware.interfaces import dashboard
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
+from brainware.status.gaps import tidy as tidy_items
+from brainware.status.gaps import tidy_text
 from brainware.workflows import make, material, notes, review
 
 MAP_URI = "ui://brainware/map.html"
@@ -48,6 +50,14 @@ TOOL_NAMES = ("brain_map", "checkpoint", "review", "grade", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으면) 프로젝트 기록을 읽기만 해서
 뇌 지도(brain_map) · 부족한 곳(checkpoint) · 복습을 돕는다. 노트를 고치지 않는다.
+모름 — 답할 때마다 확인한다 (Brainware 도구를 부르지 않은 답에도):
+사용자가 개념 · 기술 · 용어가 무엇인지, 어떻게 동작하는지, 왜 그런지 물었거나
+구현 중 이해가 막혔으면, 답을 다 한 뒤 **맨 끝에 한 줄로 꼭** 묻는다:
+"「개념」을 이 프로젝트의 모름으로 남길까요?" (작업 폴더가 없으면 "학습 목록에 남길까요?").
+같은 개념은 한 대화에서 한 번만 묻고, 거절하면 다시 묻지 않는다.
+사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false,
+where=지금 작업 폴더의 절대 경로)로 남긴다. 묻지 않고 남기지 않는다.
+작업 폴더가 없으면 where를 비운다.
 사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 노트는 사용자가
 승인 창이나 터미널에서 승인할 때만 생긴다.
 복습할 때: review(concept)로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
@@ -55,8 +65,6 @@ question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **�
 받은 다음에) 답을 받아 grade로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
 10분 만들기(사용자가 만들어 보자고 할 때): review(concept, make=true)로 과제를 고정하고,
 사용자가 AI 없이 만든 뒤 grade(id=m-…, answer=결과 링크, note=소감)로 끝낸다.
-모름: 사용자가 "모름으로 남겨 줘"처럼 말할 때만 checkpoint(known=개념, yes=false)로 남긴다.
-개념을 설명했다고 스스로 남기지 않는다.
 노트 내용 · 질문 · 답이 이 AI 회사로 간다는 것을 처음 한 번 사용자에게 알린다."""
 
 
@@ -353,6 +361,11 @@ def map_result(home: Path, name: str = "", apps: bool = False) -> CallToolResult
             return CallToolResult.model_validate({"content": [{"type": "text", "text": miss}]})
     text = concept_result_text(home, graph, c) if c else map_text(graph, area)
     view = map_view(graph, area=area, focus=c.key if c else "")
+    tidy = tidy_items(graph, area=area, focus=c.key if c else "")
+    if more := tidy_text(tidy):
+        text += "\n\n" + more
+    view["tidy"] = [{"icon": g.mark.icon, "label": g.mark.label, "concept": g.concept,
+                     "reason": g.reason, "action": g.mark.action} for g in tidy]  # fmt: skip
     details = cast(dict[str, dict[str, object]], view["details"])
     for key, d in details.items():
         d["review"] = review_summary(home, key)
@@ -415,7 +428,10 @@ def build_server(home: Path | None = None) -> MCPServer:
             "학습 대시보드: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
             "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
             "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
-            "known은 모름으로 남김(사용자가 남겨 달라고 할 때만, 설명만 했으면 남기지 않는다) · "
+            "known은 모름으로 남김 — 개념을 묻는 질문에 답했으면 답 끝에 한 줄로 남길지 묻고 "
+            "사용자가 고를 때만 부른다 — "
+            "where=지금 작업 폴더의 절대 경로를 주면 그 폴더가 든 등록 프로젝트의 모름, "
+            "없거나 밖이면 학습 목록 · "
             "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
     )
@@ -426,6 +442,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         link: str = "",
         known: str = "",
         yes: bool = True,
+        where: str = "",
         organize: list[dict[str, Any]] | None = None,
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
@@ -476,8 +493,11 @@ def build_server(home: Path | None = None) -> MCPServer:
             if name.strip():
                 try:
                     got = dashboard.set_known(cfg.home, name.strip(), ok, who=_client(ctx),
-                                          knowledge_roots=cfg.knowledge_roots)  # fmt: skip
+                                          knowledge_roots=cfg.knowledge_roots,
+                                          where=Path(where) if where.strip() else None)  # fmt: skip
                     note += f"{'🙆 이미 아는 것으로' if ok else '🌱 모름으로 남김'}: {got.name}"
+                    if not ok:
+                        note += f" — {dashboard.place(got)}"
                     note += f" ({dashboard.HIDDEN})\n\n" if got.hidden else "\n\n"
                 except ValueError as e:
                     note += f"{e}\n\n"

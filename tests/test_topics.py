@@ -580,9 +580,21 @@ def test_git_history_is_read_once(home: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_unknown_outside_the_project_leaves_the_project_dashboard_as_is(home: Path) -> None:
-    """프로젝트가 있으면 그 밖의 개념을 모름으로 남겨도 학습 대시보드는 남기기 전과 같다."""
+    """프로젝트 밖에서 남긴 모름은 프로젝트 페이지를 그대로 두고 마지막 학습 목록 페이지에 간다."""
     before = pace.to_dict(_dashboard(home))
     got = dashboard.set_known(home, "MoE", False)
-    assert got.name == "MoE" and got.hidden
+    assert got.name == "MoE" and not got.hidden and got.project == ""
     after = _dashboard(home)
     assert after.learning is None and pace.to_dict(after) == before
+    bs, _ = dashboard.pages(home)
+    assert bs[-1].project == "학습 목록" and [x.concept for x in bs[-1].today] == ["MoE"]
+
+
+def test_lanternspec_page_has_no_vault_tidy_gaps(home: Path) -> None:
+    """LanternSpec 프로젝트 페이지도 빈 개념 · 외딴 문서는 오늘에 없다 (뇌 지도 몫)."""
+    from brainware.status.gaps import Gap, Mark
+
+    bs, gaps = dashboard.pages(home, TODAY)
+    tidy = {g.concept for g in gaps if isinstance(g, Gap) and g.mark in (Mark.EMPTY, Mark.ISLAND)}
+    assert bs and all(x.concept not in tidy or x.icon not in "🕳🏝" for b in bs for x in b.today)
+    assert not [x for b in bs for x in b.today if x.icon in ("🕳", "🏝")]
