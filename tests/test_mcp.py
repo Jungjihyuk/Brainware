@@ -19,6 +19,7 @@ from brainware.interfaces.mcp_server import MAP_META, MAP_URI, TOOL_NAMES, build
 from brainware.secret import Secret
 from brainware.workflows import review
 from leak import find_leaks
+from tool_list import model_tools
 from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, TOML
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_mcp_9f0e1d2c3b4a"
@@ -65,7 +66,7 @@ def text(result: Any) -> str:
 
 def test_five_tools_or_fewer(home: Path) -> None:
     async def body(c: Any) -> list[str]:
-        return [t.name for t in (await c.list_tools()).tools]
+        return [t.name for t in model_tools((await c.list_tools()).tools)]
 
     names = run(home, body)
     assert sorted(names) == sorted(TOOL_NAMES)

@@ -6,7 +6,10 @@
 | `checkpoint` | 학습 대시보드 · 미룸 · 연결 · 앎. 화면 `ui://…/dashboard.html` |
 | `review` | 노트의 그 절 → 질문 · 기준 고정. `make=true`면 10분 만들기 과제 |
 | `grade` | 답 · 판정 기록 · 대기 목록 · AI 채점. `m-` id면 만들기 끝냄 (결과 링크) |
-| `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 사람이 승인할 때만 노트가 생긴다 |
+| `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 화면 `ui://…/note.html` (또는 로컬 화면) |
+
+앱 전용 도구 `note_decide`는 모델에게 보이지 않는다 — 초안 확인 화면의 저장 · 버리기 버튼만 부른다
+(MCP Apps를 협상한 세션 + 초안마다 일회용 표가 맞을 때만).
 
 - 모든 도구는 **글로 된 결과만으로** 일을 마칠 수 있다 (화면이 없는 앱도). 화면은 덧붙이는 것이다
 - 시작할 때 `config.start()` (기록 폴더 안전 확인), 결과 글은 토큰 가리기를 거친다
@@ -15,7 +18,9 @@
 
 from __future__ import annotations
 
+import hmac
 import json
+import secrets
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
@@ -46,6 +51,8 @@ DASHBOARD_URI = "ui://brainware/dashboard.html"
 DASHBOARD_META = "brainware/dashboard"  # 도구 결과 _meta 안의 화면 데이터 열쇠 (1페이지)
 PAGES_META = "brainware/pages"  # 프로젝트마다 한 장씩 전체 페이지
 MAP_META = "brainware/map"
+NOTE_URI = "ui://brainware/note.html"
+NOTE_META = "brainware/note"  # 초안 확인 화면 데이터 (+ 일회용 표). 모델이 읽는 글에는 없다
 TOOL_NAMES = ("brain_map", "checkpoint", "review", "grade", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으면) 프로젝트 기록을 읽기만 해서
@@ -554,6 +561,46 @@ def build_server(home: Path | None = None) -> MCPServer:
             result["content"] = content
         return CallToolResult.model_validate(result)
 
+    apps.add_html_resource(NOTE_URI, note_screen.template(), name="Brainware 노트 초안 확인")
+    tokens: dict[str, str] = {}  # 초안 번호 → 일회용 표 (이 프로세스 메모리에만)
+
+    @apps.tool(
+        resource_uri=NOTE_URI,
+        name="document",
+        title="노트 초안",
+        description=(
+            "사용자가 남기고 싶다고 할 때만: 이해한 것을 노트 초안으로 내민다 (title = 파일 이름, "
+            "body = 마크다운 전체, concept = 관련 개념). 저장은 사람이 확인 화면에서만 한다."
+        ),
+    )
+    async def document(
+        title: str, body: str, concept: str = "", ctx: Context[Any] | None = None
+    ) -> CallToolResult:
+        if need := setup_text(cfg.home):
+            return _text_result(need)
+        return await document_note(cfg, title, body, concept, ctx, tokens)
+
+    @apps.tool(
+        resource_uri=NOTE_URI,
+        visibility=["app"],
+        name="note_decide",
+        title="노트 초안 저장 · 버리기 (화면 전용)",
+        description="초안 확인 화면의 버튼만 부른다. 모델은 부르지 않는다.",
+    )
+    def note_decide(
+        id: str,  # noqa: A002
+        token: str,
+        action: str,
+        title: str = "",
+        body: str = "",
+        folder: str = "",
+        ctx: Context[Any] | None = None,
+    ) -> CallToolResult:
+        return decide_from_app(
+            cfg, tokens, id, token, ctx is not None and client_supports_apps(ctx),
+            {"action": action, "title": title, "body": body, "folder": folder},
+        )  # fmt: skip
+
     server = MCPServer(
         "brainware", instructions=INSTRUCTIONS, version=__version__, extensions=[apps]
     )
@@ -704,19 +751,6 @@ def build_server(home: Path | None = None) -> MCPServer:
             "미룸을 기록하고, 결과 학습 대시보드를 그대로 보여 줘."
         )
 
-    @server.tool(
-        description=(
-            "사용자가 남기고 싶다고 할 때만: 이해한 것을 노트 초안으로 내민다 (title = 파일 이름, "
-            "body = 마크다운 전체, concept = 관련 개념). 승인은 사람만 창 · 터미널에서 한다."
-        )
-    )
-    async def document(
-        title: str, body: str, concept: str = "", ctx: Context[Any] | None = None
-    ) -> str:
-        if need := setup_text(cfg.home):
-            return need
-        return redact(await document_note(cfg, title, body, concept, ctx))
-
     return server
 
 
@@ -755,31 +789,71 @@ def make_finish(cfg: Config, mid: str, link: str, feeling: str, surface: str) ->
 
 
 async def document_note(
-    cfg: Config, title: str, body: str, concept: str, ctx: Context[Any] | None
-) -> str:
-    """초안을 기록에 남기고, 사람이 보고 고르는 확인 화면을 연다. 저장은 그 화면의 버튼으로만."""
+    cfg: Config,
+    title: str,
+    body: str,
+    concept: str,
+    ctx: Context[Any] | None,
+    tokens: dict[str, str] | None = None,
+) -> CallToolResult:
+    """초안을 기록에 남기고, 사람이 보고 고르는 확인 화면을 연다. 저장은 그 화면의 버튼으로만.
+
+    MCP Apps를 협상한 앱이면 채팅 안 화면(데이터 · 일회용 표는 `_meta`에만), 아니면 로컬 화면을
+    브라우저로 연다 (열쇠는 결과 글에 없다).
+    """
     try:
         d = notes.propose(cfg.home, title, body, cfg.knowledge_roots, concept, _client(ctx))
     except notes.NoteError as e:
-        return f"초안을 받지 못했다: {e}"
+        return _text_result(f"초안을 받지 못했다: {e}")
     v = cfg.vault
     head = f"📝 초안 {d.id} 「{d.title}」을 Brainware 기록에만 남겼다."
     if v is None or not v.write_dir:
-        return (
+        return _text_result(
             f"{head}\n설정에 쓰기 폴더(`[vault] write_dir`)가 없어 노트 만들기가 꺼져 있다. "
             "사용자가 `~/.brainware/config.toml`에 쓰기 폴더를 적으면 켜진다."
         )
     warn = f"\n⚠ {w}" if (w := v.write_warning()) else ""
     again = f"다시 열기: 터미널에서 `brainware note {d.id}`"
+    tail = (
+        "사용자가 화면에서 보고 고쳐 저장하거나 버린다. "
+        "AI는 저장할 수 없다 — 사용자에게 화면을 확인해 달라고만 말한다."
+    )
+    if tokens is not None and ctx is not None and client_supports_apps(ctx):
+        tokens[d.id] = secrets.token_urlsafe(32)
+        note = note_screen.view(v, d)
+        meta = {NOTE_META: json.loads(redact(json.dumps({"note": note}, ensure_ascii=False)))}
+        meta[NOTE_META]["token"] = tokens[d.id]
+        text = f"{head}\n(사용자 화면에 초안 확인 화면이 떠 있다.) {tail}\n{again}{warn}"
+        return CallToolResult.model_validate(
+            {"content": [{"type": "text", "text": redact(text)}], "_meta": meta}
+        )
     url, opened = note_screen.open_local(cfg.home, v, cfg.knowledge_roots, d.id)
     shown = (
         f"브라우저에 확인 화면을 열었다 ({url})."
         if opened
         else "브라우저를 열지 못했다 — 사용자가 터미널에서 다시 열어야 한다."
     )
-    return (
-        f"{head}\n{shown} 사용자가 화면에서 보고 고쳐 저장하거나 버린다. "
-        f"AI는 저장할 수 없다 — 사용자에게 화면을 확인해 달라고만 말한다.\n{again}{warn}"
+    return _text_result(redact(f"{head}\n{shown} {tail}\n{again}{warn}"))
+
+
+def decide_from_app(
+    cfg: Config, tokens: dict[str, str], nid: str, token: str, apps: bool, req: dict[str, Any]
+) -> CallToolResult:
+    """채팅 안 화면의 저장 · 버리기. MCP Apps 세션이고 그 초안의 일회용 표가 맞을 때만 받는다."""
+    want = tokens.get(nid, "")
+    if not apps or not want or not hmac.compare_digest(want.encode(), token.encode()):
+        return _text_result(
+            "저장 · 버리기는 사람이 초안 확인 화면에서 누를 때만 한다. 하지 않았다."
+        )
+    out = note_screen.act(cfg.home, cfg.vault, nid, "app", cfg.knowledge_roots, req)
+    if out.get("note", {}).get("status") not in ("proposed", "refused"):
+        tokens.pop(nid, None)  # 정해졌으면 표를 버린다
+    data = json.loads(redact(json.dumps(out, ensure_ascii=False)))
+    msg = {"created": f"📝 만들었다: {out.get('path', '')}", "declined": "버렸다"}.get(
+        str(out["outcome"]), str(out.get("message", ""))
+    )
+    return CallToolResult.model_validate(
+        {"content": [{"type": "text", "text": redact(msg)}], "_meta": {NOTE_META: data}}
     )
 
 

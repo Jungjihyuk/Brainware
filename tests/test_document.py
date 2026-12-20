@@ -119,3 +119,80 @@ def test_no_write_dir_is_off(world: tuple[Path, Path], browser: list[str]) -> No
     text = _call(home, ARGS)
     assert browser == [] and not (vault / NOTE).exists()
     assert "꺼져" in text and notes.drafts(home)["N-001"].status == notes.PROPOSED
+
+
+# ---- 채팅 안 화면 (MCP Apps): 데이터 · 표는 _meta에만, 저장은 앱 전용 도구 + 표로만 ------
+
+
+def _session(home: Path, body: Callable[[Any], Awaitable[Any]]) -> Any:
+    from mcp import Client
+
+    async def go() -> Any:
+        async with Client(build_server(home), mode="legacy") as c:
+            return await body(c)
+
+    return asyncio.run(go())
+
+
+@pytest.fixture
+def apps(monkeypatch: pytest.MonkeyPatch) -> None:
+    from brainware.interfaces import mcp_server
+
+    monkeypatch.setattr(mcp_server, "client_supports_apps", lambda _ctx: True)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+
+
+def _decide(c: Any, token: str, **kw: str) -> Any:
+    args = {"id": "N-001", "token": token, "action": "save", "title": "Checkpointer",
+            "body": BODY, "folder": "", **kw}  # fmt: skip
+    return c.call_tool("note_decide", args)
+
+
+def test_app_tool_is_app_only_and_document_shows_screen(world: tuple[Path, Path]) -> None:
+    from brainware.interfaces.mcp_server import NOTE_URI
+
+    async def body(c: Any) -> Any:
+        return {t.name: t for t in (await c.list_tools()).tools}, await c.read_resource(NOTE_URI)
+
+    tools, res = _session(world[0], body)
+    assert tools["note_decide"].meta["ui"]["visibility"] == ["app"]
+    assert tools["document"].meta["ui"]["resourceUri"] == NOTE_URI
+    assert "note_decide" in res.contents[0].text
+
+
+def test_in_chat_screen_gets_data_and_token_only_in_meta(
+    world: tuple[Path, Path], apps: None, browser: list[str]
+) -> None:
+    home, vault = world
+    from brainware.interfaces.mcp_server import NOTE_META
+
+    async def body(c: Any) -> tuple[Any, Any, Any]:
+        r = await c.call_tool("document", ARGS)
+        token = r.meta[NOTE_META]["token"]
+        bad = await _decide(c, "x" * 43)
+        ok = await _decide(c, token, title="Checkpointer 정리", folder="LangGraph")
+        again = await _decide(c, token)
+        return r, (bad, ok, again), token
+
+    r, (bad, ok, again), token = _session(home, body)
+    text = "\n".join(x.text for x in r.content)
+    assert browser == [] and token not in text and r.structured_content is None
+    assert r.meta[NOTE_META]["note"]["id"] == "N-001" and "brainware note N-001" in text
+    assert "하지 않았다" in bad.content[0].text
+    assert ok.meta[NOTE_META]["outcome"] == "created"
+    made = vault / NOTES / "Brainware" / "LangGraph" / "Checkpointer 정리.md"
+    assert made.read_bytes() == BODY.encode("utf-8")
+    assert notes.drafts(home)["N-001"].surface == "app"
+    assert "하지 않았다" in again.content[0].text  # 표는 정해지면 버린다
+
+
+def test_model_cannot_save_with_app_tool(world: tuple[Path, Path], browser: list[str]) -> None:
+    """MCP Apps가 없는 앱(터미널)에서 앱 전용 도구를 불러도, 표를 알아도 저장하지 않는다."""
+    home, vault = world
+
+    async def body(c: Any) -> Any:
+        await c.call_tool("document", ARGS)
+        return await _decide(c, "")
+
+    r = _session(home, body)
+    assert "하지 않았다" in r.content[0].text
+    assert not (vault / NOTE).exists() and notes.drafts(home)["N-001"].open
