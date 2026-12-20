@@ -138,3 +138,13 @@ def test_missed_report_then_same_sentence_is_caught() -> None:
     sigs.append(Signal(datetime(2026, 12, 20, 11), "s1", MISSED, prompt_hash=h))
     again = signals.judge(quiet, signals.session_facts(sigs, "s9", _ctx()))
     assert again.ask and "M" in again.rules and again.strength == signal_rules.STRONG
+
+
+def test_answer_terms_skip_sentences_and_code_fragments() -> None:
+    """답 용어에는 문장 · 따옴표 · 코드 조각 · 기호가 들어가지 않는다."""
+    msg = (
+        '고칠 곳은 **"Query를 계속 보정한다"** 는 부분입니다.\n- **Query:** 질문\n'
+        "즉 **메모리를 더 써서 계산 시간을 줄이는 기술**입니다. `...` "
+        "`model.newCache(...)` `postMessage` **KV 캐시** 「iframe」"
+    )
+    assert signals.answer_terms(msg, VAULT) == ["Query", "postMessage", "KV 캐시", "iframe"]

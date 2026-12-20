@@ -144,7 +144,7 @@ def _clean(phrase: str) -> str:
         return ""
     words[-1] = R.PARTICLE.sub("", words[-1]) or words[-1]
     if len(words) > 3:
-        words = words[-2:]
+        return ""  # 네 낱말 넘는 자리는 개념 이름이 아니라 문장이다
     return " ".join(words)
 
 
@@ -153,7 +153,8 @@ def _slot(prompt: str) -> str:
     m = R.SLOT_BEFORE.search(prompt)
     if m is None:
         return ""
-    return _clean(prompt[: m.start()])
+    clause = re.split(r"[.?!\n]\s*", prompt[: m.start()])[-1]  # 말투가 든 문장 안에서만
+    return _clean(clause)
 
 
 def _head(prompt: str) -> str:
@@ -171,6 +172,9 @@ def _code(name: str, ctx: Context) -> bool:
     return any(w.casefold() in ctx.code_names for w in name.split())
 
 
+LATIN_WORDS = 8  # 개념 자리가 없을 때 영문 덩어리를 이름으로 삼는 입력 길이 (낱말 수)
+
+
 def _pick(phrase: str, prompt: str, ctx: Context) -> list[str]:
     """개념 자리 → 그 안의 볼트 용어 · 영문 덩어리 → 입력 전체의 볼트 용어 → 영문 덩어리."""
     if phrase:
@@ -183,6 +187,8 @@ def _pick(phrase: str, prompt: str, ctx: Context) -> list[str]:
     found = terms_in(prompt, ctx.vault)
     if found:
         return found[:1]
+    if len(prompt.split()) > LATIN_WORDS:
+        return []  # 긴 글에서 아무 영문 덩어리나 이름으로 삼지 않는다
     lat = _latin(prompt)
     return [lat] if lat else []
 
@@ -260,7 +266,9 @@ def judge(prompt: str, ctx: Context | None = None) -> Judgment:
     if folded & ctx.confused:
         rules.append("C1")
     strength = R.STRONG if any(R.STRENGTH[r] == R.STRONG for r in rules) else R.MEDIUM
-    if names and not kept:
+    if not names:
+        return Judgment(False, tuple(rules), strength, (), "이름 없음")
+    if not kept:
         return Judgment(False, tuple(rules), strength, (), reason)
     return Judgment(strength in R.ASK_STRENGTHS, tuple(rules), strength, tuple(kept))
 
@@ -339,10 +347,25 @@ def answer_terms(message: str, vault: dict[str, str]) -> list[str]:
     for name in terms_in(message, vault):
         found.append((low.find(_fold(name)), name))
     out: list[str] = []
-    for _, name in sorted(found):
-        if name and name not in out and not R.CODE_LIKE.search(name):
+    for _, raw in sorted(found):
+        name = raw.strip().rstrip(":：").strip()
+        if _term_ok(name) and name not in out:
             out.append(name)
     return out[:ANSWER_TERMS_MAX]
+
+
+_NOT_TERM = re.compile(r"[\"“”'‘’(){}\[\]=<>;,…]|\.\.|[.?!]$")
+
+
+def _term_ok(name: str) -> bool:
+    """용어로 쓸 만한가: 세 낱말 이하, 글자가 있고, 문장 · 코드 조각 · 따옴표가 아님."""
+    return (
+        bool(name)
+        and len(name.split()) <= 3
+        and re.search(r"[A-Za-z가-힣]", name) is not None
+        and _NOT_TERM.search(name) is None
+        and not R.CODE_LIKE.search(name)
+    )
 
 
 def asked_in(message: str) -> list[str] | None:
