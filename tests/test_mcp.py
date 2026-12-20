@@ -339,7 +339,11 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
     # README는 바뀐 이름을 알리는 한 줄에만 옛 이름이 있다
     lines = [ln for ln in readme.splitlines() if old.search(ln)]
     assert len(lines) == 1 and "0.1.0" in lines[0] and "`today` → `checkpoint`" in lines[0]
-    assert "brainware today" not in page and "brainware checkpoint" in page
+    assert "brainware today" not in page and "brainware dashboard" in page
+    # checkpoint → dashboard (0.2.0): README는 바뀐 이름을 알리는 두 줄에만, 대시보드 화면에는 없다
+    renamed = [ln for ln in readme.splitlines() if re.search(r"\bcheckpoint\b", ln)]
+    assert len(renamed) == 2 and "0.2.0" in renamed[0] and "0.3.0" in renamed[0]
+    assert renamed[1] == lines[0] and "checkpoint" not in page
     with (root / "pyproject.toml").open("rb") as f:
         declared = tomllib.load(f)["project"]["version"]
     assert brainware.__version__ == declared == version  # 버전은 pyproject.toml 한 곳에서
