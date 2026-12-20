@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brainware 노트 초안 확인</title>
+<style>
+/* 노트 초안 확인: 미리보기 → (고치기) → 위치 → 저장 · 버리기. 저장은 이 화면의 버튼으로만 */
+:root { --bg:#f3f5f6; --card:#fff; --soft:#f8fafb; --ink:#17212a; --mute:#5a6874; --line:#d8dfe4; --ok:#1f7a6d; --okink:#155a50; --okbg:#dff1ed; --part:#a86a12; --partink:#7a4c0c; --partbg:#fbeed6; --no:#b4412f; --noink:#8f2f20; --nobg:#f9e3de; --code:#eef2f4; color-scheme:light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#12171b; --card:#1a2127; --soft:#161c21; --ink:#e7edf1; --mute:#98a6b1; --line:#2d3841; --ok:#5fc6b5; --okink:#8fe0d2; --okbg:#173632; --part:#e2ab55; --partink:#f0c98a; --partbg:#3a2c14; --no:#f08a76; --noink:#f6b2a4; --nobg:#3d211b; --code:#242d34; color-scheme:dark; } }
+:root[data-theme="dark"] { --bg:#12171b; --card:#1a2127; --soft:#161c21; --ink:#e7edf1; --mute:#98a6b1; --line:#2d3841; --ok:#5fc6b5; --okink:#8fe0d2; --okbg:#173632; --part:#e2ab55; --partink:#f0c98a; --partbg:#3a2c14; --no:#f08a76; --noink:#f6b2a4; --nobg:#3d211b; --code:#242d34; color-scheme:dark; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+main { max-width:1280px; margin:0 auto; padding:24px 28px 48px; display:flex; flex-direction:column; gap:18px; }
+.head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:12px }
+.meta { font-size:13px; color:var(--mute) } h1 { margin:2px 0 0; font-size:28px; line-height:1.3 }
+.pill { font-size:13px; padding:5px 12px; border-radius:999px; white-space:nowrap }
+.pill.wait { color:var(--part); background:var(--partbg) } .pill.edit, .pill.done { color:var(--ok); background:var(--okbg) } .pill.gone { color:var(--mute); background:var(--card); border:1px solid var(--line) }
+.banner { border-radius:12px; padding:18px 20px; display:flex; flex-direction:column; gap:8px }
+.banner b { font-size:18px } .banner p { margin:0; font-size:14px; line-height:1.6 }
+.banner.ok { background:var(--okbg); color:var(--okink) } .banner.part { background:var(--partbg); color:var(--partink) } .banner.no { background:var(--nobg); color:var(--noink) } .banner.gone { background:var(--card); border:1px solid var(--line); color:var(--mute) }
+.mono { font:14px ui-monospace,Menlo,monospace; overflow-wrap:anywhere }
+.cols { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; min-width:0 }
+.mainc { flex:999 1 560px; padding:20px 24px 26px; display:flex; flex-direction:column; gap:14px }
+.side { flex:1 1 320px; min-width:0; display:flex; flex-direction:column; gap:14px }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line) }
+.tabs button { font:inherit; font-size:14px; padding:8px 14px; min-height:40px; border:0; border-bottom:2px solid transparent; background:transparent; color:var(--mute); cursor:pointer }
+.tabs button[aria-selected="true"] { color:var(--ok); border-bottom-color:var(--ok); font-weight:600 }
+.panes { display:grid; gap:20px } .panes.both { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+.label { font-size:12px; color:var(--mute) }
+label { font-size:13px; font-weight:600 }
+input, select, textarea { font:inherit; font-size:16px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; width:100% }
+input, select { min-height:44px; padding:0 12px }
+textarea { font:14px/1.6 ui-monospace,Menlo,monospace; min-height:420px; padding:12px; resize:vertical }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline:2px solid var(--ok); outline-offset:2px }
+.editor { display:flex; flex-direction:column; gap:8px }
+.where { padding:20px; display:flex; flex-direction:column; gap:10px }
+.where .t { font-size:15px; font-weight:600 }
+.path { background:var(--okbg); color:var(--okink); padding:10px 12px; border-radius:8px }
+.path.bad { background:var(--nobg); color:var(--noink) }
+.hint { font-size:13px; color:var(--mute); line-height:1.6 } .err { font-size:13px; color:var(--no) }
+.acts { display:flex; flex-direction:column; gap:10px }
+.btn { font:inherit; font-size:16px; font-weight:600; min-height:48px; border-radius:10px; cursor:pointer; padding:0 16px }
+.btn.go { border:0; background:var(--ok); color:#fff } :root[data-theme="dark"] .btn.go { color:#0d1a17 }
+.btn.line { border:1px solid var(--ok); background:var(--card); color:var(--ok) }
+.btn.plain { border:1px solid var(--line); background:var(--card); color:var(--ink); font-weight:500; font-size:15px; min-height:44px }
+.btn.drop { border:0; background:transparent; color:var(--no); font-weight:500; font-size:15px; min-height:44px }
+.btn.drop.sure { border:1px solid var(--no); background:var(--nobg) }
+.btn:disabled { opacity:.45; cursor:default }
+.foot { font-size:12px; color:var(--mute); line-height:1.6 }
+/* 미리보기 (볼트에서 보일 모양) */
+.md { display:flex; flex-direction:column; gap:10px; overflow-wrap:anywhere }
+.md > * { margin:0 } .md h2 { font-size:25px; line-height:1.35 } .md h3 { font-size:19px; margin-top:6px } .md h4 { font-size:17px; margin-top:4px } .md h5, .md h6 { font-size:15px }
+.md p { line-height:1.75 } .md ul, .md ol { padding-left:22px; line-height:1.8; margin:0 } .md li > ul, .md li > ol { margin:2px 0 }
+.md code { font:0.88em ui-monospace,Menlo,monospace; background:var(--code); padding:1px 5px; border-radius:4px }
+.md pre { background:var(--code); border-radius:8px; padding:12px 14px; overflow-x:auto } .md pre code { background:none; padding:0; font-size:13.5px }
+.md blockquote { border-left:3px solid var(--line); padding:4px 14px; color:var(--mute) } .md blockquote > * { margin:0 }
+.md hr { border:0; border-top:1px solid var(--line); width:100% }
+.md table { border-collapse:collapse; font-size:15px } .md td, .md th { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top }
+.md .wl { color:var(--ok) } .md mark { background:var(--partbg); color:inherit } .md a { color:var(--ok) }
+.md .fm { font:13px/1.6 ui-monospace,Menlo,monospace; color:var(--mute); background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:8px 12px; white-space:pre-wrap }
+.empty { padding:40px; text-align:center; color:var(--mute) }
+@media (max-width:860px) { .panes.both { grid-template-columns:1fr } .panes.both > .pv { display:none } }
+@media (max-width:720px) { main { padding:16px 14px 36px } h1 { font-size:22px } .mainc { padding:16px } textarea { min-height:300px } }
+</style>
+</head>
+<body>
+<main id="app"><div class="empty">불러오는 중</div></main>
+<script id="note-data" type="application/json">/*__NOTE_DATA__*/null</script>
+<script>
+"use strict";
+// ---- 마크다운 → 나무 (글자는 늘 글자로: HTML을 해석하지 않는다) ----
+/*md:start*/
+function mdInline(s) {
+  const out = [];
+  const re = /(`+)([\s\S]*?)\1|!\[\[([^\]\n]+)\]\]|\[\[([^\]\n]+)\]\]|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|_([^_\n]+)_|==([^=\n]+)==|~~([^~\n]+)~~/g;
+  let last = 0, m;
+  while ((m = re.exec(s))) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    if (m[1]) out.push({ t: "code", c: [m[2]] });
+    else if (m[3]) out.push({ t: "span", cls: "wl", c: ["📎 " + m[3]] });
+    else if (m[4]) { const [target, alias] = m[4].split("|"); out.push({ t: "span", cls: "wl", c: [alias || target] }); }
+    else if (m[5]) out.push(/^https?:\/\//i.test(m[6]) ? { t: "a", href: m[6], c: mdInline(m[5]) } : { t: "span", c: mdInline(m[5]) });
+    else if (m[7] || m[8]) out.push({ t: "b", c: mdInline(m[7] || m[8]) });
+    else if (m[9] || m[10]) out.push({ t: "i", c: mdInline(m[9] || m[10]) });
+    else if (m[11]) out.push({ t: "mark", c: mdInline(m[11]) });
+    else if (m[12]) out.push({ t: "s", c: mdInline(m[12]) });
+    last = re.lastIndex;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out;
+}
+function mdLines(lines) {
+  const inl = (s) => { const r = []; s.split("\n").forEach((x, i) => { if (i) r.push({ t: "br", c: [] }); r.push(...mdInline(x)); }); return r; };
+  const blocks = [];
+  let i = 0;
+  const isList = (l) => /^(\s*)([-*+]|\d+[.)])\s+/.exec(l);
+  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+  const special = (l) => /^```/.test(l) || /^#{1,6}\s/.test(l) || /^>/.test(l) || isList(l) || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l) || isRow(l);
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    let m;
+    if ((m = /^```(.*)$/.exec(l))) {
+      const code = []; i++;
+      while (i < lines.length && !/^```\s*$/.test(lines[i])) code.push(lines[i++]);
+      i++;
+      blocks.push({ t: "pre", c: [{ t: "code", c: [code.join("\n")] }] });
+    } else if ((m = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l))) {
+      blocks.push({ t: "h" + Math.min(m[1].length + 1, 6), c: mdInline(m[2]) }); i++;
+    } else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) {
+      blocks.push({ t: "hr", c: [] }); i++;
+    } else if (/^>/.test(l)) {
+      const q = [];
+      while (i < lines.length && /^>/.test(lines[i])) q.push(lines[i++].replace(/^>\s?/, ""));
+      blocks.push({ t: "blockquote", c: mdLines(q) });
+    } else if (isRow(l) && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1]) && lines[i + 1].includes("-")) {
+      const cells = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(x => x.trim());
+      const head = cells(l); i += 2;
+      const rows = [];
+      while (i < lines.length && isRow(lines[i])) rows.push(cells(lines[i++]));
+      blocks.push({ t: "table", c: [{ t: "tr", c: head.map(h => ({ t: "th", c: mdInline(h) })) },
+        ...rows.map(r => ({ t: "tr", c: r.map(d => ({ t: "td", c: mdInline(d) })) }))] });
+    } else if (isList(l)) {
+      const items = [];
+      while (i < lines.length && (isList(lines[i]) || (/^\s+\S/.test(lines[i]) && items.length))) {
+        const lm = isList(lines[i]);
+        if (lm && items.length && lm[1].length <= items[0].ind && /\d/.test(lm[2]) !== items[0].ord) break;  // 다른 종류 목록은 따로
+        if (lm) items.push({ ind: lm[1].replace(/\t/g, "    ").length, ord: /\d/.test(lm[2]), text: lines[i].slice(lm[0].length) });
+        else items[items.length - 1].text += "\n" + lines[i].trim();
+        i++;
+      }
+      blocks.push(mdList(items, 0, items.length));
+    } else {
+      const p = [];
+      while (i < lines.length && lines[i].trim() && !special(lines[i])) p.push(lines[i++]);
+      if (!p.length) p.push(lines[i++]);
+      blocks.push({ t: "p", c: inl(p.join("\n")) });
+    }
+  }
+  return blocks;
+}
+function mdList(items, from, to) {
+  const base = items[from].ind;
+  const list = { t: items[from].ord ? "ol" : "ul", c: [] };
+  let k = from;
+  while (k < to) {
+    const it = items[k];
+    let end = k + 1;
+    while (end < to && items[end].ind > base) end++;
+    const task = /^\[([ xX])\]\s+/.exec(it.text);
+    const text = task ? (task[1] === " " ? "☐ " : "☑ ") + it.text.slice(task[0].length) : it.text;
+    const li = { t: "li", c: [] };
+    text.split("\n").forEach((x, j) => { if (j) li.c.push({ t: "br", c: [] }); li.c.push(...mdInline(x)); });
+    if (end > k + 1) li.c.push(mdList(items, k + 1, end));
+    list.c.push(li);
+    k = end;
+  }
+  return list;
+}
+function md(text) {
+  let lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  if (lines[0] === "---") {  // 앞머리 속성은 접힌 상자로
+    const end = lines.indexOf("---", 1);
+    if (end > 0) { out.push({ t: "div", cls: "fm", c: [lines.slice(1, end).join("\n")] }); lines = lines.slice(end + 1); }
+  }
+  return out.concat(mdLines(lines));
+}
+/*md:end*/
+function toDom(nodes) {
+  const frag = document.createDocumentFragment();
+  for (const n of nodes) {
+    if (typeof n === "string") { frag.append(document.createTextNode(n)); continue; }
+    const e = document.createElement(n.t);
+    if (n.cls) e.className = n.cls;
+    if (n.href) { e.href = n.href; e.target = "_blank"; e.rel = "noopener noreferrer"; }
+    e.append(toDom(n.c));
+    frag.append(e);
+  }
+  return frag;
+}
+
+// ---- 작은 도우미 ----
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k);
+  return e;
+}
+const NEW = "\u0000new";  // "새 하위 폴더…" 고르기 값
+function checkTitle(t) {
+  const s = t.trim();
+  if (!s) return "제목이 비어 있어요";
+  if (/[\/\\]/.test(s)) return "제목에 / 나 \\ 는 쓸 수 없어요";
+  if (s.startsWith(".")) return "제목은 . 으로 시작할 수 없어요";
+  if (/[\u0000-\u001f\u007f]/.test(s)) return "제목에 줄바꿈 · 제어 문자는 쓸 수 없어요";
+  if (s.length > 200) return "제목이 너무 길어요";
+  return "";
+}
+function checkFolder(f) {
+  const s = f.trim().replace(/^\/+|\/+$/g, "");
+  if (!s) return "";
+  if (/^[~]/.test(f.trim()) || f.trim().startsWith("/") || f.includes("\\")) return "쓰기 폴더 기준 이름만 쓸 수 있어요";
+  const parts = s.split("/");
+  if (parts.length > 2) return "하위 폴더는 두 단계까지예요";
+  for (const p of parts) {
+    if (!p.trim()) return "빈 폴더 이름이 있어요";
+    if (p === "." || p === ".." || p.startsWith(".")) return "`..` · 숨김 폴더는 쓸 수 없어요";
+    if (/[\u0000-\u001f\u007f]/.test(p)) return "폴더 이름에 제어 문자는 쓸 수 없어요";
+  }
+  return "";
+}
+
+// ---- 상태 ----
+const S = { note: null, title: "", body: "", folder: "", newFolder: "", tab: "view", busy: false, banner: null, sure: false, via: "none" };
+function edited() { return S.note && (S.title !== S.note.title || S.body !== S.note.body); }
+function chosenFolder() { return S.folder === NEW ? S.newFolder.trim().replace(/^\/+|\/+$/g, "") : S.folder; }
+function wherePath() {
+  const n = S.note;
+  return [n.write_dir, chosenFolder(), S.title.trim() + ".md"].filter(Boolean).join("/");
+}
+function isOpen() { return S.note && (S.note.status === "proposed" || S.note.status === "refused"); }
+function load(note) {
+  S.note = note; S.title = note.title; S.body = note.body;
+  const f = note.folder || "";
+  S.folder = !f || (note.folders || []).includes(f) ? f : NEW; S.newFolder = S.folder === NEW ? f : "";
+  S.tab = "view"; S.sure = false;
+  if (note.status === "created") S.banner = { kind: "ok", head: "✓ 저장했어요", path: note.path, text: "이 초안은 끝났어요. 다시 저장 · 고치기 버튼은 사라져요. 채팅으로 돌아가 이어서 이야기하세요." };
+  else if (note.status === "declined") S.banner = { kind: "gone", head: "버린 초안", text: `${note.id} 「${note.title}」는 저장하지 않기로 했어요. 기록에는 남고, 볼트에는 아무것도 없어요.` };
+  else if (note.status === "approved") S.banner = { kind: "no", head: "저장하다 멈춘 초안", text: "승인은 남았지만 파일을 만들었는지 확인되지 않았어요. 볼트를 직접 확인해 주세요." };
+}
+
+// ---- 그리기 ----
+function render() {
+  const app = document.getElementById("app");
+  app.replaceChildren();
+  if (!S.note) {
+    app.append(el("div", { class: "empty" }, S.via === "none"
+      ? "보여 줄 초안이 없어요. 터미널에서 brainware note <번호> 로 다시 열어 주세요."
+      : "초안을 기다리는 중"));
+    return sizeChanged();
+  }
+  const n = S.note, open = isOpen(), ed = edited();
+  const state = !open ? (n.status === "created" ? ["done", "저장함"] : n.status === "declined" ? ["gone", "버림"] : ["gone", "정해짐"])
+    : ed ? ["edit", "고친 내용 — 저장하면 이대로 만들어져요"] : ["wait", "기다리는 중 — 아직 볼트에 없음"];
+  const who = [n.client && `${n.client}에서 만듦`, n.at && n.at.slice(5, 16).replace("T", " ")].filter(Boolean).join(" · ");
+  app.append(el("div", { class: "head" },
+    el("div", {}, el("div", { class: "meta" }, `Brainware · 노트 초안 ${n.id}${who ? " · " + who : ""}`),
+      el("h1", {}, !open ? (n.status === "created" ? "저장한 노트" : "정해진 초안") : S.tab === "edit" ? "고치는 중" : "저장하기 전에 확인해 주세요")),
+    el("div", { class: "pill " + state[0] }, state[1])));
+  if (S.banner) {
+    const b = S.banner;
+    app.append(el("div", { class: "banner " + b.kind, role: "status" }, el("b", {}, b.head), b.path ? el("div", { class: "mono" }, b.path) : null, b.text ? el("p", {}, b.text) : null));
+  }
+  app.append(el("div", { class: "cols" }, mainCard(open), open ? sidePanel(ed) : closedSide()));
+  sizeChanged();
+}
+function preview() {
+  const box = el("div", { class: "pv md" });
+  const body = S.body;
+  const first = /^\s*#\s+(.+)/.exec(body);
+  if (!first || first[1].trim() !== S.title.trim()) box.append(el("h2", {}, S.title.trim() || "(제목 없음)"));
+  box.append(toDom(md(body)));
+  return box;
+}
+function mainCard(open) {
+  const card = el("div", { class: "card mainc" });
+  if (!open) { card.append(el("div", { class: "label" }, "볼트에 만든 모양"), preview()); return card; }
+  const tab = (id, label) => el("button", { role: "tab", "aria-selected": String(S.tab === id), onclick: () => { S.tab = id; render(); } }, label);
+  card.append(el("div", { class: "tabs", role: "tablist" }, tab("view", "미리보기"), tab("edit", "고치기")));
+  if (S.tab === "view") {
+    card.append(el("div", { class: "label" }, "미리보기 — 볼트에서 보일 모양"), preview());
+    return card;
+  }
+  const pv = el("div", { class: "pv" }, el("div", { class: "label" }, "미리보기 — 고치는 대로 따라 바뀜"), preview());
+  const titleErr = checkTitle(S.title);
+  const editor = el("div", { class: "editor" },
+    el("label", { for: "title" }, "제목 (파일 이름)"),
+    el("input", { id: "title", value: S.title, oninput: (e) => { S.title = e.target.value; refresh(); } }),
+    titleErr ? el("div", { class: "err", id: "title-err" }, titleErr) : null,
+    el("label", { for: "body" }, "본문 (마크다운)"),
+    el("textarea", { id: "body", value: S.body, spellcheck: "false", oninput: (e) => { S.body = e.target.value; refresh(); } }));
+  card.append(el("div", { class: "panes both" }, editor, pv));
+  return card;
+}
+// 입력 중에는 칸을 다시 만들지 않는다 (커서 유지) — 미리보기 · 경로 · 버튼만 바꾼다
+function refresh() {
+  const pv = document.querySelector(".pv");
+  if (pv) pv.replaceChildren(el("div", { class: "label" }, "미리보기 — 고치는 대로 따라 바뀜"), preview());
+  const side = document.querySelector(".side");
+  if (side) side.replaceWith(sidePanel(edited()));
+  const pill = document.querySelector(".pill");
+  if (pill) { const ed = edited(); pill.className = "pill " + (ed ? "edit" : "wait"); pill.textContent = ed ? "고친 내용 — 저장하면 이대로 만들어져요" : "기다리는 중 — 아직 볼트에 없음"; }
+  const err = checkTitle(S.title), old = document.getElementById("title-err"), input = document.getElementById("title");
+  if (old) old.remove();
+  if (err && input) input.after(el("div", { class: "err", id: "title-err" }, err));
+  sizeChanged();
+}
+function sidePanel(ed) {
+  const n = S.note;
+  const folderErr = S.folder === NEW ? checkFolder(S.newFolder) : "";
+  const bad = checkTitle(S.title) || folderErr || (S.folder === NEW && !S.newFolder.trim() ? "새 하위 폴더 이름을 적어 주세요" : "") || (!S.body.trim() ? "본문이 비어 있어요" : "");
+  const sel = el("select", { id: "folder", onchange: (e) => { S.folder = e.target.value; refreshSide(); } },
+    el("option", { value: "" }, "(쓰기 폴더 바로 안)"),
+    (n.folders || []).map(f => el("option", { value: f }, f)),
+    el("option", { value: NEW }, "+ 새 하위 폴더…"));
+  sel.value = S.folder;
+  const where = el("div", { class: "card where" },
+    el("div", { class: "t" }, "이 위치에 저장합니다"),
+    el("div", { class: "path mono" + (folderErr ? " bad" : "") }, wherePath()),
+    el("div", { class: "hint" }, "쓰기 폴더 ", el("b", {}, n.write_dir || "(설정 없음)"), " 안에만 저장할 수 있어요. 같은 이름의 파일이 있으면 덮어쓰지 않아요."),
+    el("label", { for: "folder" }, "하위 폴더"), sel,
+    S.folder === NEW ? [
+      el("label", { for: "newdir" }, "새 하위 폴더 이름"),
+      el("input", { id: "newdir", value: S.newFolder, placeholder: "예: MCP/확장", oninput: (e) => { S.newFolder = e.target.value; refreshSide(true); } }),
+      el("div", { class: folderErr ? "err" : "hint" }, folderErr || "/ 로 두 단계까지. .. · 숨김 폴더 · 닫힌 폴더는 안 돼요"),
+    ] : null);
+  const save = el("button", { class: "btn go", disabled: S.busy || !!bad, title: bad || null, onclick: () => decide("save") }, S.busy ? "저장하는 중…" : ed ? "고친 대로 저장" : "이대로 저장");
+  const acts = el("div", { class: "acts" }, save,
+    S.tab === "view" && !ed ? el("button", { class: "btn line", disabled: S.busy, onclick: () => { S.tab = "edit"; render(); } }, "고치기") : null,
+    ed ? el("button", { class: "btn plain", disabled: S.busy, onclick: () => { S.title = n.title; S.body = n.body; render(); } }, "고친 것 되돌리기") : null,
+    el("button", { class: "btn drop" + (S.sure ? " sure" : ""), disabled: S.busy, onclick: () => { if (!S.sure) { S.sure = true; refreshSide(); } else decide("discard"); } },
+      S.sure ? "한 번 더 누르면 버려요" : "버리기"));
+  return el("div", { class: "side" }, where, acts,
+    bad && !S.busy ? el("div", { class: "err" }, bad) : null,
+    el("div", { class: "foot" }, "저장은 이 화면에서 누른 버튼으로만 돼요. AI는 대신 저장할 수 없어요."),
+    S.via === "app" ? el("div", { class: "foot" }, `브라우저에서 크게 보기: brainware note ${n.id}`) : null);
+}
+function refreshSide(keepFocus) {
+  const side = document.querySelector(".side");
+  if (!side) return;
+  const pos = keepFocus && document.activeElement && document.activeElement.id === "newdir" ? document.activeElement.selectionStart : null;
+  side.replaceWith(sidePanel(edited()));
+  if (pos != null) { const i = document.getElementById("newdir"); i.focus(); i.setSelectionRange(pos, pos); }
+  sizeChanged();
+}
+function closedSide() {
+  const n = S.note;
+  return el("div", { class: "side" },
+    n.path ? el("div", { class: "card where" }, el("div", { class: "t" }, n.status === "created" ? "저장한 곳" : "저장하려던 곳"), el("div", { class: "path mono" }, n.path)) : null,
+    el("div", { class: "foot" }, "이 초안은 다시 저장하거나 고칠 수 없어요. 새로 남기려면 채팅에서 새 초안을 만들어 주세요."));
+}
+
+// ---- 정하기 ----
+const OUTCOME = {
+  created: (r) => ({ kind: "ok", head: "✓ 저장했어요", path: r.note && r.note.path, text: "이 초안은 끝났어요. 다시 저장 · 고치기 버튼은 사라져요. 채팅으로 돌아가 이어서 이야기하세요." }),
+  taken: (r) => ({ kind: "part", head: "같은 이름의 파일이 있어 만들지 않았어요", path: r.path, text: "기존 파일은 그대로예요. 제목을 바꾸거나 다른 하위 폴더를 골라 다시 저장하세요." }),
+  refused: (r) => ({ kind: "no", head: "이 위치에는 저장할 수 없어요", path: r.path, text: (r.message ? r.message + " — " : "") + "볼트에는 아무것도 만들지 않았어요." }),
+  declined: (r) => ({ kind: "gone", head: "버린 초안", text: `${r.note ? r.note.id : ""} 「${r.note ? r.note.title : ""}」는 저장하지 않기로 했어요. 기록에는 남고, 볼트에는 아무것도 없어요.` }),
+  error: (r) => ({ kind: "no", head: "정하지 못했어요", text: r.message || "다시 시도해 주세요." }),
+};
+async function decide(action) {
+  if (S.busy || !isOpen()) return;
+  S.busy = true; S.sure = false; refreshSide();
+  const payload = { action, title: S.title.trim(), body: S.body, folder: chosenFolder() };
+  let r;
+  try { r = await T.decide(S.note.id, payload); }
+  catch (e) { r = { outcome: "error", message: String(e && e.message || e) }; }
+  S.busy = false;
+  const keep = { title: S.title, body: S.body, folder: S.folder, newFolder: S.newFolder, tab: S.tab };
+  if (r.note) load(r.note);
+  if (isOpen()) Object.assign(S, keep);  // 다시 정할 수 있으면 고친 것을 그대로 둔다
+  S.banner = (OUTCOME[r.outcome] || OUTCOME.error)(r);
+  render();
+  window.scrollTo(0, 0);
+}
+
+// ---- 주고받기: 로컬 화면(/api/note) 또는 채팅 안(MCP Apps) ----
+const META = "brainware/note";
+let rpcId = 0, initId = null, token = "";
+const waiting = new Map();
+function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (_) { /* 띄운 곳이 없다 */ } }
+function sizeChanged() {
+  if (window.parent === window) return;
+  post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight } });
+}
+function fromResult(res) {
+  const meta = (res && (res._meta || res.meta)) || {};
+  return meta[META] || (res && (res.structuredContent || res.structured_content)) || null;
+}
+const T = {
+  async decide(id, payload) {
+    if (S.via === "app") {
+      const reqId = ++rpcId;
+      const res = await new Promise((resolve, reject) => {
+        waiting.set(reqId, { resolve, reject });
+        post({ jsonrpc: "2.0", id: reqId, method: "tools/call", params: { name: "note_decide", arguments: { id, token, ...payload } } });
+      });
+      const got = fromResult(res);
+      if (got && got.outcome) return got;
+      const text = ((res && res.content) || []).map(c => c.text || "").join(" ");
+      return { outcome: "error", message: text || "앱이 답을 주지 않았어요" };
+    }
+    const resp = await fetch(`/api/note/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), credentials: "same-origin" });
+    const got = await resp.json().catch(() => ({}));
+    if (got && got.outcome) return got;
+    return { outcome: "error", message: got.error || `요청이 거절됐어요 (${resp.status})` };
+  },
+};
+window.addEventListener("message", ev => {
+  if (ev.source !== window.parent || window.parent === window) return; // 띄운 앱이 보낸 것만
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id != null && m.id === initId) {
+    post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+    const theme = m.result && m.result.hostContext && m.result.hostContext.theme;
+    if (theme === "dark" || theme === "light") document.documentElement.setAttribute("data-theme", theme);
+    return;
+  }
+  if (m.id != null && waiting.has(m.id)) {
+    const w = waiting.get(m.id); waiting.delete(m.id);
+    if (m.error) w.reject(new Error(m.error.message || "도구를 부르지 못했어요")); else w.resolve(m.result);
+    return;
+  }
+  if (m.method === "ui/notifications/tool-result") {
+    const got = fromResult(m.params || {});
+    if (got && got.note) { token = got.token || ""; S.via = "app"; S.banner = null; load(got.note); render(); }
+  }
+});
+(function start() {
+  const raw = document.getElementById("note-data").textContent.trim();
+  let data = null;
+  try { data = JSON.parse(raw.replace("/*__NOTE_DATA__*/", "")); } catch (_) { data = null; }
+  if (data && data.note) { S.via = "local"; load(data.note); render(); return; }
+  if (window.parent !== window) {
+    S.via = "app-wait"; render();
+    initId = ++rpcId;
+    post({ jsonrpc: "2.0", id: initId, method: "ui/initialize",
+      params: { appInfo: { name: "brainware-note", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" } });
+    return;
+  }
+  render();
+})();
+if (window.ResizeObserver) new ResizeObserver(() => sizeChanged()).observe(document.documentElement);
+</script>
+</body>
+</html>
