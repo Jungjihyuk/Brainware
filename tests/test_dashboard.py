@@ -136,10 +136,10 @@ def test_defer_keeps_verdict_but_hides_from_today(home: Path) -> None:
     assert later is not None and target in [i.concept for i in later.today]
 
 
-def test_cli_checkpoint_writes_board_and_defer(
+def test_cli_dashboard_writes_board_and_defer(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
+    assert main(["--home", str(home), "dashboard", "--on", "2026-12-05"]) == 0
     out = capsys.readouterr().out
     assert "따라가나" in out and f"🖼 학습 대시보드: {home / 'dashboard.html'}" in out
     # 옛 명령 이름은 없다 (별칭 없음)
@@ -150,6 +150,27 @@ def test_cli_checkpoint_writes_board_and_defer(
     assert main(["--home", str(home), "defer", "Checkpoint", "--why", "내일 하자"]) == 0
     assert "⏸ 미룸: Checkpoint" in capsys.readouterr().out
     assert main(["--home", str(home), "defer", "Checkpoint", "--why", " "]) == 4
+
+
+def test_cli_dashboard_line_and_old_name(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`--line`은 한 줄, 옛 `checkpoint`는 경고 한 줄과 같은 결과를 내고 도움말 목록에는 없다."""
+    assert main(["--home", str(home), "dashboard", "--line", "--on", "2026-12-05"]) == 0
+    line = capsys.readouterr().out
+    assert line.count("\n") == 1
+    assert main(["--home", str(home), "dashboard", "--on", "2026-12-05"]) == 0
+    new = capsys.readouterr()
+    assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
+    old = capsys.readouterr()
+    assert old.out == new.out
+    assert (
+        old.err == "`brainware checkpoint`는 `brainware dashboard`로 바뀌었다. 0.3.0에서 없어진다\n"
+    )
+    assert main(["--home", str(home), "checkpoint", "--line", "--on", "2026-12-05"]) == 0
+    assert capsys.readouterr().out == line
+    with pytest.raises(SystemExit):
+        main(["-h"])
+    listed = capsys.readouterr().out
+    assert "dashboard" in listed and "checkpoint" not in listed
 
 
 def _run(home: Path, body: Any) -> Any:

@@ -122,7 +122,7 @@ def _cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_checkpoint(args: argparse.Namespace) -> int:
+def _cmd_dashboard(args: argparse.Namespace) -> int:
     from datetime import date
 
     from brainware.interfaces import dashboard
@@ -132,13 +132,13 @@ def _cmd_checkpoint(args: argparse.Namespace) -> int:
     on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
     bs, gaps = dashboard.pages(cfg.home, on)
     b = bs[0] if bs else None
-    if args.command == "checkpoint" and getattr(args, "line", False):
+    if args.command == "dashboard" and getattr(args, "line", False):
         from brainware.status.pace import line
 
         dashboard.write(cfg.home, bs, cfg.knowledge_roots)
         print(line(b) if b else "🧬 프로젝트 기록 없음 — 노트 · 복습으로 본다")
         return 0
-    if args.command == "checkpoint":
+    if args.command == "dashboard":
         print(dashboard.text(b, gaps, [x.project for x in bs[1:]]))
         path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
         print(f"\n🖼 학습 대시보드: {path}")
@@ -597,6 +597,31 @@ def _cmd_hooks(args: argparse.Namespace) -> int:
     return 0
 
 
+OLD_COMMANDS = {"checkpoint": "dashboard"}  # 옛 하위 명령 → 새 이름. 0.3.0에서 없앤다
+
+
+def _renamed(argv: list[str]) -> list[str]:
+    """옛 하위 명령 이름을 새 이름으로 바꾸고 표준 오류에 한 줄 알린다 (도움말 목록에는 없다)."""
+    out = list(argv)
+    i = 0
+    while i < len(out):
+        word = out[i]
+        if word == "--home":
+            i += 2
+            continue
+        if word.startswith("-"):
+            i += 1
+            continue
+        if new := OLD_COMMANDS.get(word):
+            print(
+                f"`brainware {word}`는 `brainware {new}`로 바뀌었다. 0.3.0에서 없어진다",
+                file=sys.stderr,
+            )
+            out[i] = new
+        break
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
@@ -621,18 +646,18 @@ def main(argv: list[str] | None = None) -> int:
     p_show.add_argument("concept", nargs="+")
     p_show.add_argument("--limit", type=int, default=20)
     p_show.set_defaults(func=_cmd_show)
-    p_checkpoint = sub.add_parser(
-        "checkpoint",
+    p_dashboard = sub.add_parser(
+        "dashboard",
         help=(
             "학습 대시보드: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지 "
             "(~/.brainware/dashboard.html도)"
         ),
     )
-    p_checkpoint.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
-    p_checkpoint.add_argument(
+    p_dashboard.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
+    p_dashboard.add_argument(
         "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
     )
-    p_checkpoint.set_defaults(func=_cmd_checkpoint)
+    p_dashboard.set_defaults(func=_cmd_dashboard)
     p_tui = sub.add_parser(
         "tui", help="터미널 대시보드: 칸 하나에 띄워 두면 저절로 다시 그린다 (v 복습)"
     )
@@ -651,7 +676,7 @@ def main(argv: list[str] | None = None) -> int:
     p_defer.set_defaults(func=_cmd_defer)
     p_gaps = sub.add_parser("gaps", help="부족한 곳 일곱 가지를 이유와 함께")
     p_gaps.add_argument("--limit", type=int, default=5)
-    p_gaps.set_defaults(func=_cmd_checkpoint)
+    p_gaps.set_defaults(func=_cmd_dashboard)
     p_known = sub.add_parser("known", help="이미 아는 개념: 숙지할 것에서 뺀다 (기록에만 남는다)")
     p_known.add_argument("concept", nargs="+")
     p_known.add_argument("--undo", action="store_true", help="되돌린다")
@@ -720,7 +745,7 @@ def main(argv: list[str] | None = None) -> int:
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_renamed(sys.argv[1:] if argv is None else argv))
     install_log_filter()
     try:
         return args.func(args)

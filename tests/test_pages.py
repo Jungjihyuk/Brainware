@@ -155,5 +155,5 @@ def _cli(main: Any, home: Path) -> str:
 
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        main(["--home", str(home), "checkpoint", "--on", TODAY.isoformat()])
+        main(["--home", str(home), "dashboard", "--on", TODAY.isoformat()])
     return buf.getvalue()

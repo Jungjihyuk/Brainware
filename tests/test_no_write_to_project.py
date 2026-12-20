@@ -68,7 +68,7 @@ def test_every_entry_leaves_the_project_as_it_was(
     before = fingerprint(proj)
     h = ["--home", str(home)]
     for args in (
-        ["checkpoint"], ["checkpoint", "--line"], ["gaps"], ["project"],
+        ["dashboard"], ["dashboard", "--line"], ["gaps"], ["project"],
         ["find", "Checkpoint", "--json"], ["evidence", "Checkpoint", "--json"],
         ["review", "Checkpoint", "--answer", "이전 상태를 잇는다", "--result", "correct"],
         ["known", "Reducer"], ["known", "Reducer", "--undo"],
