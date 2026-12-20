@@ -126,3 +126,55 @@ def test_made_note_is_indexed_as_evidence(tmp_path: Path) -> None:
     c, _ = find(load_graph(home), "Checkpointer")
     assert c is not None
     assert any(f"{NOTES}/Brainware/Checkpointer.md" in m.ref for m in c.members)
+
+
+# --- 화면에서 고치기 · 하위 폴더 · 한 번만 정하기 ----------------------------------
+
+
+def test_edited_title_body_and_folder_are_what_gets_made(tmp_path: Path) -> None:
+    """고친 제목 · 본문 · 하위 폴더 그대로 파일이 생기고, 승인 줄과 해시가 고친 것이다."""
+    import hashlib
+
+    home, v = _setup(tmp_path)
+    d = notes.propose(home, "MCP Apps", "# MCP Apps\n처음\n", (v.path,))
+    body = "# MCP Apps\n\n고친 본문 — 화면에서.\n"
+    done = notes.decide(home, v, d.id, "screen", (v.path,), title="MCP Apps 정리", body=body,
+                        folder="MCP/확장")  # fmt: skip
+    f = v.path / NOTES / "Brainware" / "MCP" / "확장" / "MCP Apps 정리.md"
+    assert f.read_bytes() == body.encode("utf-8")
+    assert done.status == notes.CREATED and done.edited and done.folder == "MCP/확장"
+    assert done.path == f"{NOTES}/Brainware/MCP/확장/MCP Apps 정리.md"
+    assert done.sha256 == hashlib.sha256(body.encode("utf-8")).hexdigest()
+    with pytest.raises(notes.NoteError, match="이미 정해졌다"):  # 한 번만
+        notes.decide(home, v, d.id, "screen", (v.path,))
+
+
+def test_name_taken_then_renamed_can_be_saved(tmp_path: Path) -> None:
+    home, v = _setup(tmp_path)
+    (v.path / NOTES / "Brainware" / "T.md").write_bytes(b"original")
+    d = notes.propose(home, "T", "body\n", (v.path,))
+    with pytest.raises(notes.NoteError, match="같은 이름"):
+        notes.decide(home, v, d.id, "app", (v.path,))
+    assert notes.drafts(home)[d.id].open and [x.id for x in notes.pending(home)] == [d.id]
+    done = notes.decide(home, v, d.id, "app", (v.path,), title="T2")
+    assert done.status == notes.CREATED and done.path.endswith("/T2.md")
+    assert (v.path / NOTES / "Brainware" / "T.md").read_bytes() == b"original"
+
+
+def test_bad_folder_refused_before_anything_recorded(tmp_path: Path) -> None:
+    home, v = _setup(tmp_path)
+    d = notes.propose(home, "T", "body\n", (v.path,))
+    with pytest.raises(notes.NoteError):
+        notes.decide(home, v, d.id, "screen", (v.path,), folder="../밖")
+    assert notes.drafts(home)[d.id].status == notes.PROPOSED
+    assert list((v.path / NOTES / "Brainware").iterdir()) == []
+
+
+def test_folders_lists_two_levels_without_hidden_links_or_closed(tmp_path: Path) -> None:
+    _, v = _setup(tmp_path)
+    base = v.path / NOTES / "Brainware"
+    for rel in ("MCP/확장/깊음", "AI", ".obsidian"):
+        (base / rel).mkdir(parents=True)
+    (base / "Link").symlink_to(v.path / NOTES)
+    assert notes.folders(v) == ["AI", "MCP", "MCP/확장"]
+    assert notes.where(v, "X", "MCP") == f"{NOTES}/Brainware/MCP/X.md"
