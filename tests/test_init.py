@@ -203,7 +203,7 @@ def _mcp_texts(home: Path) -> dict[str, str]:
 
     calls = {
         "brain_map": {},
-        "checkpoint": {},
+        "dashboard": {},
         "review": {"concept": "A"},
         "grade": {},
         "document": {"title": "t", "body": "b"},

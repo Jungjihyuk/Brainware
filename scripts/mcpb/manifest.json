@@ -16,7 +16,7 @@
   },
   "tools": [
     { "name": "brain_map", "description": "Map how your notes connect around a concept" },
-    { "name": "checkpoint", "description": "Learning dashboard: are you keeping up, what to do today" },
+    { "name": "dashboard", "description": "Learning dashboard: are you keeping up, what to do today" },
     { "name": "review", "description": "Review one concept against your own notes" },
     { "name": "grade", "description": "Record the verdict of a review or a 10-minute build" },
     { "name": "document", "description": "Offer a note draft; nothing is written until you approve" }

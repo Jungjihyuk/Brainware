@@ -83,7 +83,7 @@ def test_every_entry_leaves_the_project_as_it_was(
         from mcp import Client
 
         async with Client(build_server(home)) as c:
-            await c.call_tool("checkpoint", {"known": "Structured Output"})
+            await c.call_tool("dashboard", {"known": "Structured Output"})
             await c.call_tool("brain_map", {"name": "Checkpoint"})
             await c.call_tool("review", {"concept": "Reducer"})
             await c.call_tool("document", {"title": "Reducer 정리", "body": "# Reducer\n합친다\n"})
