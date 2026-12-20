@@ -74,3 +74,12 @@ def test_html_in_markdown_stays_text() -> None:
     tree = _md('<script>alert(1)</script>\n<img src=x onerror="a()">')
     assert set(_tags(tree)) <= {"p", "br"}
     assert "<script>alert(1)</script>" in _texts(tree)
+
+
+def test_template_switch_props_and_suggestion_are_wired() -> None:
+    """속성 표(이웃 값 고르기) · 추천 위치와 이유 · 템플릿 바꾸기 · 되돌리기 · 이웃 형식 문구."""
+    assert 'action: "template"' in HTML and "undoTemplate" in HTML and "되돌리기" in HTML
+    assert '"datalist"' in HTML and "이웃 노트에서 본 값" in HTML
+    assert "추천: " in HTML and "이웃 없음" in HTML and "옆에: " in HTML
+    assert "이웃 노트 ${n.format_n}개에서" in HTML and "(사람이 바꿈)" in HTML
+    assert "template: S.template" in HTML  # 저장할 때 바꾼 템플릿을 함께 보낸다
