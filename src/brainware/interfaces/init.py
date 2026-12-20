@@ -1,6 +1,7 @@
 """`brainware init`: 묻고 답하며 `~/.brainware/config.toml`을 만든다.
 
-- 볼트에서는 최상위 **폴더 이름만** 본다 (파일을 열지 않고, 아무것도 쓰지 않는다)
+- 볼트에서는 최상위 **폴더 이름만** 본다 (파일을 열지 않고, 아무것도 쓰지 않는다).
+  템플릿 폴더 후보는 `.obsidian/templates.json` 하나와 세 단계까지의 폴더 이름으로 찾는다
 - 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다 (기본 아니요)
 - 고른 값은 `VaultConfig`로 검사하고, 쓰기는 `store`로만 한다 (기록 폴더가 볼트 안이면 거부)
 - 다시 만들 때 `[projects]` · `[knowledge]`는 그대로 옮긴다
@@ -16,6 +17,7 @@ from pathlib import Path
 from brainware import store
 from brainware.config import CONFIG_NAME, VaultConfig, default_home, render
 from brainware.sources.readonly import ScopeError, top_folders
+from brainware.sources.templates import template_folder_candidates
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -149,6 +151,37 @@ def _write_dir(ask: Ask, say: Say, vault: Path, allow: list[str], deny: list[str
         return vc
 
 
+YES = ("y", "yes", "예", "ㅇ")
+
+
+def _templates(ask: Ask, say: Say, vc: VaultConfig) -> VaultConfig:
+    """템플릿 폴더 후보를 보여 주고, 사람이 허락한 폴더 하나를 `templates`에 적는다."""
+    found = template_folder_candidates(vc.path)
+    if not found:
+        return vc
+    note = " (보호할 폴더 안이어도 그 폴더 바로 안의 .md만 읽기만 합니다)"
+    while True:
+        if len(found) == 1:
+            ans = _ask(ask, f"템플릿 폴더 '{found[0]}'의 템플릿을 읽어도 될까요?{note} [y/N] ")
+            pick = found[0] if ans.lower() in YES else ""
+        else:
+            say("템플릿 폴더 후보:\n" + "\n".join(f"  {i}. {n}" for i, n in enumerate(found, 1)))
+            nums = _numbers(_ask(ask, f"읽어도 될 템플릿 폴더 번호 하나{note}, 없으면 Enter: "),
+                            len(found))  # fmt: skip
+            if nums is None or len(nums) > 1:
+                say("목록에 있는 번호 하나로 골라 주세요")
+                continue
+            pick = found[nums[0]] if nums else ""
+        if not pick:
+            say("템플릿 폴더 없이 둡니다. 노트 초안은 이웃 노트 형식을 따릅니다")
+            return vc
+        try:
+            return VaultConfig(vc.path, vc.allow, vc.deny, vc.write_dir, templates=pick)
+        except ScopeError as e:
+            say(f"{e} — 템플릿 폴더 없이 둡니다")
+            return vc
+
+
 def run(home: Path | None = None, ask: Ask | None = None, say: Say = print) -> int:
     """설정을 묻고 만든다. 0 = 만들었거나 그대로 둠, 1 = 멈춤, 4 = 볼트에 폴더가 없음."""
     ask = ask or input  # 부를 때 찾는다 (바꿔 끼운 input도 쓰이게)
@@ -159,7 +192,7 @@ def run(home: Path | None = None, ask: Ask | None = None, say: Say = print) -> i
     try:
         if f.is_file():
             say(f"지금 설정 ({f}):\n{f.read_text(encoding='utf-8').rstrip()}\n")
-            if _ask(ask, "새로 만들어 덮어쓸까요? [y/N] ").lower() not in ("y", "yes", "예", "ㅇ"):
+            if _ask(ask, "새로 만들어 덮어쓸까요? [y/N] ").lower() not in YES:
                 say("지금 설정을 그대로 둡니다.")
                 return 0
             projects, knowledge = _existing(f)
@@ -171,6 +204,7 @@ def run(home: Path | None = None, ask: Ask | None = None, say: Say = print) -> i
         say("볼트 맨 위 폴더:\n" + "\n".join(f"  {i}. {n}" for i, n in enumerate(folders, 1)))
         allow, deny = _scope(ask, say, vault, folders)
         vc = _write_dir(ask, say, vault, allow, deny)
+        vc = _templates(ask, say, vc)
     except Stop:
         say("\n멈췄습니다. 설정은 바뀌지 않았습니다.")
         return 1

@@ -231,3 +231,71 @@ def test_note_writer_only_creates_new_files() -> None:
     src = NOTE_WRITER.read_text(encoding="utf-8")
     assert "os.O_EXCL" in src and "os.O_CREAT" in src
     assert "O_TRUNC" not in src and "O_APPEND" not in src
+
+
+# ---- 템플릿 폴더 읽기 가로채기 ----
+
+
+def test_protected_reads_are_only_template_folder_and_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """보호할 폴더 · 숨김 폴더에서 읽는 것은 설정한 템플릿 폴더 바로 안 `.md`와
+    `.obsidian/templates.json`뿐이다 (열기 · 나열 모두)."""
+    from brainware.sources.templates import obsidian_template_folder, read_templates
+
+    vault = make_vault(tmp_path / "vault")
+    tpl = vault.path / PRIVATE / "Template"
+    (tpl / "sub").mkdir(parents=True)
+    (tpl / "노트.md").write_text("## A\n", encoding="utf-8")
+    (tpl / "사용 가이드.md").write_text("g\n", encoding="utf-8")
+    (tpl / "sub" / "깊은.md").write_text("x\n", encoding="utf-8")
+    (tpl / "링크.md").symlink_to(vault.path / PRIVATE / "c.md")
+    obs = vault.path / ".obsidian"
+    obs.mkdir()
+    (obs / "templates.json").write_text('{"folder": "x"}', encoding="utf-8")
+    (obs / "app.json").write_text("{}", encoding="utf-8")
+    vc = VaultConfig(vault.path, ALLOW, DENY, templates=f"{PRIVATE}/Template")
+
+    seen: list[str] = []
+    real_open = builtins.open
+    real_scandir = os.scandir
+    real_listdir = os.listdir
+
+    def fake_open(file: Any, mode: str = "r", *a: Any, **k: Any) -> Any:
+        if not isinstance(file, int):
+            seen.append(_abs(file))
+        return real_open(file, mode, *a, **k)
+
+    def fake_scandir(path: Any = ".") -> Any:
+        seen.append(_abs(path) + "/")
+        return real_scandir(path)
+
+    def fake_listdir(path: Any = ".") -> Any:
+        seen.append(_abs(path) + "/")
+        return real_listdir(path)  # pyright: ignore[reportUnknownVariableType]
+
+    monkeypatch.setattr(builtins, "open", fake_open)
+    monkeypatch.setattr(io, "open", fake_open)
+    monkeypatch.setattr(os, "scandir", fake_scandir)
+    monkeypatch.setattr(os, "listdir", fake_listdir)
+
+    got = read_templates(vc.path, vc.templates)
+    assert obsidian_template_folder(vc.path) == "x"
+    for rel in vc.scope().iter_files():
+        vc.scope().read_bytes(rel)
+
+    assert [t.name for t in got.templates] == ["노트"]
+    root = str(vault.path.resolve())
+    protected = [
+        s for s in seen
+        if s.startswith(f"{root}/{PRIVATE}") or s.startswith(f"{root}/.")
+        or any(s.startswith(f"{root}/{d}") for d in DENY)
+    ]  # fmt: skip
+    allowed = {
+        str(tpl.resolve()) + "/",
+        str((tpl / "노트.md").resolve()),
+        str((tpl / "사용 가이드.md").resolve()),
+        str((obs / "templates.json").resolve()),
+    }
+    assert protected, "가로채기가 작동해야 한다"
+    assert set(protected) <= allowed

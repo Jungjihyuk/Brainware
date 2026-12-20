@@ -178,3 +178,59 @@ def test_folders_lists_two_levels_without_hidden_links_or_closed(tmp_path: Path)
     (base / "Link").symlink_to(v.path / NOTES)
     assert notes.folders(v) == ["AI", "MCP", "MCP/확장"]
     assert notes.where(v, "X", "MCP") == f"{NOTES}/Brainware/MCP/X.md"
+
+
+TPL = "---\ntags:\nstarted: {{date}}\nprogress:\n---\n# {{title}}\n\n## 개념\n\n## 실습\n"
+
+
+def test_template_draft_is_fitted_recorded_and_saved_with_vars_filled(tmp_path: Path) -> None:
+    """템플릿 초안: 틀에 맞춰 남기고, 저장할 때 변수를 채우고, 해시는 채운 글의 것."""
+    import hashlib
+    import json
+    from datetime import datetime
+
+    from brainware.workflows.note_format import from_template
+
+    home, v = _setup(tmp_path)
+    body = "---\nprogress: 50% - 진행중\n---\n# {{title}}\n\n## 개념\n뜻 <% tp.x %>\n"
+    d = notes.propose(
+        home, "MCP Apps", body, (v.path,), concept="MCP",
+        shape=from_template("02 실습", TPL), suggested="AI", neighbors=(f"{NOTES}/AI/a.md",),
+        template_why="실습이 있어서", choices={"progress": ("50% - 진행중",), "tags": ()},
+    )  # fmt: skip
+    assert d.format == "template" and d.template == "02 실습" and d.template_why == "실습이 있어서"
+    assert d.suggested == "AI" and d.neighbors == (f"{NOTES}/AI/a.md",)
+    assert d.choices == {"progress": ("50% - 진행중",)}  # 빈 목록은 남기지 않는다
+    assert d.body.startswith("---\ntags:\nstarted: {{date}}\nprogress: 50% - 진행중\n---\n")
+    assert "## 실습" in d.body  # 빠진 소제목을 더함
+    when = datetime(2026, 12, 20, 9, 5)
+    done = notes.decide(home, v, d.id, "screen", (v.path,), now=when)
+    made = (v.path / done.path).read_text(encoding="utf-8")
+    assert "started: 2026-12-20\n" in made and "# MCP Apps\n" in made and "<% tp.x %>" in made
+    assert "{{" not in made
+    assert done.sha256 == hashlib.sha256(made.encode("utf-8")).hexdigest()
+    assert "{{date}}" in done.body  # 기록의 본문은 변수를 채우기 전 글
+    row = json.loads((home / "notes.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert row["format"] == "template" and "format_n" not in row
+
+
+def test_neighbor_format_records_count_and_switched_template(tmp_path: Path) -> None:
+    from brainware.workflows.note_format import from_neighbors
+
+    home, v = _setup(tmp_path)
+    nb = ["---\nprogress: x\n---\n본문\n"] * 3
+    d = notes.propose(home, "T", "# T\n\n본문\n", (v.path,), shape=from_neighbors(nb))
+    assert d.format == "neighbors" and d.format_n == 3 and d.template == ""
+    assert d.body == "---\nprogress:\n---\n본문\n"
+    done = notes.decide(home, v, d.id, "screen", (v.path,), template="01 개념")
+    assert done.template == "01 개념" and done.status == notes.CREATED
+
+
+def test_no_shape_saves_body_as_before(tmp_path: Path) -> None:
+    """템플릿도 이웃도 없으면 전처럼 본문만으로 저장된다."""
+    home, v = _setup(tmp_path)
+    body = "# T\n\n본문\n"
+    d = notes.propose(home, "T", body, (v.path,))
+    assert (d.format, d.suggested, d.neighbors, d.choices) == ("", "", (), {})
+    done = notes.approve_and_create(home, v, d.id, "terminal", (v.path,))
+    assert (v.path / done.path).read_text(encoding="utf-8") == body

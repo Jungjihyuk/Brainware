@@ -61,6 +61,20 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .md .wl { color:var(--ok) } .md mark { background:var(--partbg); color:inherit } .md a { color:var(--ok) }
 .md .fm { font:13px/1.6 ui-monospace,Menlo,monospace; color:var(--mute); background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:8px 12px; white-space:pre-wrap }
 .empty { padding:40px; text-align:center; color:var(--mute) }
+/* 속성 표 · 추천 · 형식 */
+.props { border-collapse:collapse; font-size:14px; background:var(--soft); border:1px solid var(--line); border-radius:8px; width:100% }
+.props td { padding:6px 10px; border-top:1px solid var(--line); vertical-align:middle }
+.props tr:first-child td { border-top:0 }
+.props td.k { font:13px ui-monospace,Menlo,monospace; color:var(--mute); width:130px }
+.props input { min-height:36px; font-size:14px; padding:0 8px }
+.props input::placeholder { color:var(--mute); opacity:.7 }
+.props .ro { font:13px/1.6 ui-monospace,Menlo,monospace; white-space:pre-wrap }
+.rec { font-size:13px; color:var(--mute); line-height:1.6; background:var(--bg); padding:8px 10px; border-radius:8px }
+.fmt { padding:20px; display:flex; flex-direction:column; gap:10px }
+.fmt .t { font-size:15px; font-weight:600 }
+.tag { font-size:12px; color:var(--part) }
+.banner .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between }
+.btn.small { min-height:36px; font-size:14px; padding:0 14px }
 @media (max-width:860px) { .panes.both { grid-template-columns:1fr } .panes.both > .pv { display:none } }
 @media (max-width:720px) { main { padding:16px 14px 36px } h1 { font-size:22px } .mainc { padding:16px } textarea { min-height:300px } }
 </style>
@@ -220,8 +234,8 @@ function checkFolder(f) {
 }
 
 // ---- 상태 ----
-const S = { note: null, title: "", body: "", folder: "", newFolder: "", tab: "view", busy: false, banner: null, sure: false, via: "none", browser: "", blocked: false };
-function edited() { return S.note && (S.title !== S.note.title || S.body !== S.note.body); }
+const S = { note: null, title: "", body: "", folder: "", newFolder: "", tab: "view", busy: false, banner: null, sure: false, via: "none", browser: "", blocked: false, template: "", prev: null };
+function edited() { return S.note && (S.title !== S.note.title || S.body !== S.note.body || S.template !== (S.note.template || "")); }
 function chosenFolder() { return S.folder === NEW ? S.newFolder.trim().replace(/^\/+|\/+$/g, "") : S.folder; }
 function wherePath() {
   const n = S.note;
@@ -229,8 +243,10 @@ function wherePath() {
 }
 function isOpen() { return S.note && (S.note.status === "proposed" || S.note.status === "refused"); }
 function load(note) {
-  S.note = note; S.title = note.title; S.body = note.body;
-  const f = note.folder || "";
+  S.note = note; S.title = note.title; S.body = note.body; S.template = note.template || ""; S.prev = null;
+  // 아직 정하지 않은 초안은 추천 폴더가 미리 골라져 있다 (사람이 바꿀 수 있다)
+  const open = note.status === "proposed" || note.status === "refused";
+  const f = note.folder || (open ? note.suggested || "" : "");
   S.folder = !f || (note.folders || []).includes(f) ? f : NEW; S.newFolder = S.folder === NEW ? f : "";
   S.tab = "view"; S.sure = false;
   if (note.status === "created") S.banner = { kind: "ok", head: "✓ 저장했어요", path: note.path, text: "이 초안은 끝났어요. 다시 저장 · 고치기 버튼은 사라져요. 채팅으로 돌아가 이어서 이야기하세요." };
@@ -258,14 +274,63 @@ function render() {
     el("div", { class: "pill " + state[0] }, state[1])));
   if (S.banner) {
     const b = S.banner;
-    app.append(el("div", { class: "banner " + b.kind, role: "status" }, el("b", {}, b.head), b.path ? el("div", { class: "mono" }, b.path) : null, b.text ? el("p", {}, b.text) : null, b.small ? el("p", { class: "mono", style: "font-size:12px;opacity:.8" }, b.small) : null));
+    const head = b.undo && S.prev ? el("div", { class: "row" }, el("b", {}, b.head), el("button", { class: "btn plain small", onclick: undoTemplate }, "되돌리기")) : el("b", {}, b.head);
+    app.append(el("div", { class: "banner " + b.kind, role: "status" }, head, b.path ? el("div", { class: "mono" }, b.path) : null, b.text ? el("p", {}, b.text) : null, b.small ? el("p", { class: "mono", style: "font-size:12px;opacity:.8" }, b.small) : null));
   }
   app.append(el("div", { class: "cols" }, mainCard(open), open ? sidePanel(ed) : closedSide()));
   sizeChanged();
 }
+// ---- 속성 표: 본문 맨 앞 속성 블록의 `키: 값` 줄 (본문이 원본, 표는 보기) ----
+function frontmatter(body) {
+  const lines = body.split("\n");
+  if (lines[0] !== "---") return null;
+  const end = lines.indexOf("---", 1);
+  if (end < 0) return null;
+  const rows = [];
+  for (let i = 1; i < end; i++) {
+    const m = /^([A-Za-z0-9_\-\uac00-\ud7a3]+)\s*:\s?(.*)$/.exec(lines[i]);
+    if (m) rows.push({ key: m[1], value: m[2], line: i, more: [] });
+    else if (rows.length) rows[rows.length - 1].more.push(lines[i]);
+  }
+  return { rows, end };
+}
+function setProp(line, key, value) {
+  const lines = S.body.split("\n");
+  lines[line] = value ? `${key}: ${value}` : `${key}:`;
+  S.body = lines.join("\n");
+}
+function propTable(editable) {
+  const fm = frontmatter(S.body);
+  if (!fm || !fm.rows.length) return null;
+  const choices = (S.note && S.note.choices) || {};
+  const table = el("table", { class: "props" });
+  fm.rows.forEach((r, i) => {
+    let cell;
+    if (r.more.some(x => x.trim())) {  // 여러 줄 값(목록)은 본문에서 고친다
+      cell = el("div", { class: "ro" }, [r.value, ...r.more].filter(x => x.trim()).map(x => x.trim()).join("\n"));
+    } else if (!editable) {
+      cell = r.value.trim() ? el("span", {}, r.value) : el("span", { class: "hint" }, "비어 있음");
+    } else {
+      const opts = choices[r.key] || [];
+      const id = "prop-" + i;
+      cell = el("div", {},
+        el("input", { id: "pv-" + id, "aria-label": r.key, value: r.value, placeholder: opts.length ? "비어 있음 — 이웃 노트에서 본 값을 고르거나 적기" : "비어 있음",
+          list: opts.length ? id : null, oninput: (e) => { setProp(r.line, r.key, e.target.value); refresh(e.target.id); } }),
+        opts.length ? el("datalist", { id }, opts.map(o => el("option", { value: o }))) : null);
+    }
+    table.append(el("tr", {}, el("td", { class: "k" }, r.key), el("td", {}, cell)));
+  });
+  return el("div", { class: "editor" },
+    el("div", { class: "label" }, editable ? "속성 — 칸을 눌러 고치거나 이웃 노트에서 본 값을 골라요" : "속성"), table);
+}
+function withoutFront(body) {
+  const fm = frontmatter(body);
+  return fm ? body.split("\n").slice(fm.end + 1).join("\n") : body;
+}
 function preview() {
   const box = el("div", { class: "pv md" });
-  const body = S.body;
+  // 제목 변수는 파일 이름으로 보인다 (저장할 때 채워진다). 속성은 위 표에서 본다
+  const body = withoutFront(S.body).split("{{title}}").join(S.title.trim());
   const first = /^\s*#\s+(.+)/.exec(body);
   if (!first || first[1].trim() !== S.title.trim()) box.append(el("h2", {}, S.title.trim() || "(제목 없음)"));
   box.append(toDom(md(body)));
@@ -273,11 +338,11 @@ function preview() {
 }
 function mainCard(open) {
   const card = el("div", { class: "card mainc" });
-  if (!open) { card.append(el("div", { class: "label" }, "볼트에 만든 모양"), preview()); return card; }
+  if (!open) { card.append(propTable(false) || "", el("div", { class: "label" }, "볼트에 만든 모양"), preview()); return card; }
   const tab = (id, label) => el("button", { role: "tab", "aria-selected": String(S.tab === id), onclick: () => { S.tab = id; render(); } }, label);
   card.append(el("div", { class: "tabs", role: "tablist" }, tab("view", "미리보기"), tab("edit", "고치기")));
   if (S.tab === "view") {
-    card.append(el("div", { class: "label" }, "미리보기 — 볼트에서 보일 모양"), preview());
+    card.append(propTable(true) || "", el("div", { class: "label" }, "미리보기 — 볼트에서 보일 모양 (제목은 파일 이름으로 한 번만 보여요)"), preview());
     return card;
   }
   const pv = el("div", { class: "pv" }, el("div", { class: "label" }, "미리보기 — 고치는 대로 따라 바뀜"), preview());
@@ -292,9 +357,12 @@ function mainCard(open) {
   return card;
 }
 // 입력 중에는 칸을 다시 만들지 않는다 (커서 유지) — 미리보기 · 경로 · 버튼만 바꾼다
-function refresh() {
+function refresh(fromProp) {
   const pv = document.querySelector(".pv");
-  if (pv) pv.replaceChildren(el("div", { class: "label" }, "미리보기 — 고치는 대로 따라 바뀜"), preview());
+  if (pv && S.tab === "edit") pv.replaceChildren(el("div", { class: "label" }, "미리보기 — 고치는 대로 따라 바뀜"), preview());
+  else if (pv) pv.replaceWith(preview());
+  const ta = document.getElementById("body");
+  if (fromProp && ta) ta.value = S.body;
   const side = document.querySelector(".side");
   if (side) side.replaceWith(sidePanel(edited()));
   const pill = document.querySelector(".pill");
@@ -317,7 +385,8 @@ function sidePanel(ed) {
     el("div", { class: "t" }, "이 위치에 저장합니다"),
     el("div", { class: "path mono" + (folderErr ? " bad" : "") }, wherePath()),
     el("div", { class: "hint" }, "쓰기 폴더 ", el("b", {}, n.write_dir || "(설정 없음)"), " 안에만 저장할 수 있어요. 같은 이름의 파일이 있으면 덮어쓰지 않아요."),
-    el("label", { for: "folder" }, "하위 폴더"), sel,
+    el("label", { for: "folder" }, "하위 폴더", n.suggested ? el("span", { style: "font-weight:400;color:var(--mute)" }, " — 추천이 미리 골라져 있어요") : null), sel,
+    recommendation(),
     S.folder === NEW ? [
       el("label", { for: "newdir" }, "새 하위 폴더 이름"),
       el("input", { id: "newdir", value: S.newFolder, placeholder: "예: MCP/확장", oninput: (e) => { S.newFolder = e.target.value; refreshSide(true); } }),
@@ -328,14 +397,70 @@ function sidePanel(ed) {
     : el("button", { class: "btn go", disabled: S.busy || !!bad, title: bad || null, onclick: () => decide("save") }, S.busy ? "저장하는 중…" : ed ? "고친 대로 저장" : "이대로 저장");
   const acts = el("div", { class: "acts" }, save,
     S.tab === "view" && !ed ? el("button", { class: "btn line", disabled: S.busy, onclick: () => { S.tab = "edit"; render(); } }, "고치기") : null,
-    ed ? el("button", { class: "btn plain", disabled: S.busy, onclick: () => { S.title = n.title; S.body = n.body; render(); } }, "고친 것 되돌리기") : null,
+    ed ? el("button", { class: "btn plain", disabled: S.busy, onclick: () => { S.title = n.title; S.body = n.body; S.template = n.template || ""; S.prev = null; render(); } }, "고친 것 되돌리기") : null,
     S.blocked ? null : el("button", { class: "btn drop" + (S.sure ? " sure" : ""), disabled: S.busy, onclick: () => { if (!S.sure) { S.sure = true; refreshSide(); } else decide("discard"); } },
       S.sure ? "한 번 더 누르면 버려요" : "버리기"));
-  return el("div", { class: "side" }, where, acts,
+  return el("div", { class: "side" }, where, formatCard(), acts,
     bad && !S.busy && !S.blocked ? el("div", { class: "err" }, bad) : null,
     el("div", { class: "foot" }, "저장은 이 화면에서 누른 버튼으로만 돼요. AI는 대신 저장할 수 없어요."),
     S.via === "app" && S.browser && !S.blocked ? el("button", { class: "btn plain", onclick: openBrowser }, "브라우저에서 크게 보기") : null,
     S.via === "app" ? el("div", { class: "foot" }, `터미널에서 다시 열기: brainware note ${n.id}`) : null);
+}
+function recommendation() {
+  const n = S.note, nb = n.neighbors || [];
+  if (!nb.length) return el("div", { class: "rec" }, "추천: 쓰기 폴더 바로 아래 — 이웃 없음");
+  return el("div", { class: "rec" }, "추천: ", el("b", {}, n.suggested || "(쓰기 폴더 바로 아래)"),
+    " — 옆에: " + nb.map(x => `「${x.title}」`).join(" · "));
+}
+function formatCard() {
+  const n = S.note, names = n.templates || [];
+  const kids = [el("div", { class: "t" }, "형식")];
+  if (S.template) {
+    kids.push(el("div", {}, "템플릿: ", el("b", {}, S.template), S.template !== (n.template || "") ? el("span", { class: "tag" }, " (사람이 바꿈)") : null));
+    if (n.template_why) kids.push(el("div", { class: "hint" }, `AI가 고른 이유: ${n.template_why}`));
+  } else if (n.format === "neighbors") {
+    kids.push(el("div", {}, "형식: ", el("b", {}, `이웃 노트 ${n.format_n}개에서`)),
+      el("div", { class: "hint" }, "같은 폴더 노트 절반 이상에 있는 속성과 소제목을 따랐어요. 모르는 값은 비워 두었으니 위 표에서 골라 주세요."));
+  } else {
+    kids.push(el("div", {}, "형식: ", el("b", {}, "없음"), " (본문 그대로 저장)"));
+  }
+  if (names.length) {
+    const sel = el("select", { id: "tpl", disabled: S.busy, onchange: (e) => switchTemplate(e.target.value) },
+      S.template ? null : el("option", { value: "" }, "템플릿 고르기…"),
+      names.map(x => el("option", { value: x }, x)));
+    sel.value = S.template;
+    kids.push(el("label", { for: "tpl" }, "템플릿 바꾸기"), sel,
+      el("div", { class: "foot" }, "바꾸면 그 틀로 다시 만들고, 쓴 내용은 잃지 않아요."));
+  } else if (!S.template) {
+    kids.push(el("div", { class: "foot" }, "템플릿을 쓰려면 터미널에서 brainware init"));
+  }
+  kids.push(el("div", { class: "foot" }, "날짜 · 시각 · 제목 칸({{date}} 등)은 저장할 때 채워져요."));
+  return el("div", { class: "card fmt" }, kids);
+}
+async function switchTemplate(name) {
+  if (S.busy || !isOpen() || !name || name === S.template) return;
+  S.busy = true; refreshSide();
+  let r;
+  try { r = await T.decide(S.note.id, { action: "template", template: name, body: S.body }); }
+  catch (e) { r = { outcome: "error", message: String(e && e.message || e) }; }
+  S.busy = false;
+  if (r.outcome === "template") {
+    S.prev = { body: S.body, template: S.template };
+    S.body = r.body; S.template = r.template;
+    const said = [r.moved ? `맞는 자리가 없는 내용 ${r.moved}절은 맨 아래로 옮겼어요.` : "",
+      (r.dropped || []).length ? `새 템플릿에 없는 속성(${r.dropped.join(" · ")})은 뺐어요.` : ""].filter(Boolean).join(" ");
+    S.banner = { kind: "ok", head: `템플릿을 ${r.template}(으)로 바꿨어요`, text: said || "쓴 내용은 같은 소제목 자리로 옮겼어요.", undo: true };
+  } else {
+    if (r.outcome === "blocked") S.blocked = true;
+    S.banner = (OUTCOME[r.outcome] || OUTCOME.error)(r);
+  }
+  render();
+}
+function undoTemplate() {
+  if (!S.prev) return;
+  S.body = S.prev.body; S.template = S.prev.template; S.prev = null;
+  S.banner = { kind: "gone", head: "템플릿 바꾸기를 되돌렸어요", text: "" };
+  render();
 }
 function refreshSide(keepFocus) {
   const side = document.querySelector(".side");
@@ -368,12 +493,12 @@ const OUTCOME = {
 async function decide(action) {
   if (S.busy || !isOpen()) return;
   S.busy = true; S.sure = false; refreshSide();
-  const payload = { action, title: S.title.trim(), body: S.body, folder: chosenFolder() };
+  const payload = { action, title: S.title.trim(), body: S.body, folder: chosenFolder(), template: S.template };
   let r;
   try { r = await T.decide(S.note.id, payload); }
   catch (e) { r = { outcome: "error", message: String(e && e.message || e) }; }
   S.busy = false;
-  const keep = { title: S.title, body: S.body, folder: S.folder, newFolder: S.newFolder, tab: S.tab };
+  const keep = { title: S.title, body: S.body, folder: S.folder, newFolder: S.newFolder, tab: S.tab, template: S.template };
   if (r.note) load(r.note);
   if (isOpen()) Object.assign(S, keep);  // 다시 정할 수 있으면 고친 것을 그대로 둔다
   if (r.outcome === "blocked") S.blocked = true;
@@ -390,7 +515,7 @@ function openBrowser() {
   if (!S.browser) return;
   let url = S.browser;
   if (edited() || chosenFolder()) {
-    const carry = b64(JSON.stringify({ title: S.title, body: S.body, folder: chosenFolder() }));
+    const carry = b64(JSON.stringify({ title: S.title, body: S.body, folder: chosenFolder(), template: S.template }));
     if (carry.length <= CARRY_MAX) url += "#d=" + carry;
   }
   post({ jsonrpc: "2.0", id: ++rpcId, method: "ui/open-link", params: { url } });
@@ -403,6 +528,7 @@ function takeCarried() {
     const c = JSON.parse(unb64(m[1]));
     if (typeof c.title === "string") S.title = c.title;
     if (typeof c.body === "string") S.body = c.body;
+    if (typeof c.template === "string") S.template = c.template;
     if (typeof c.folder === "string" && c.folder) {
       if ((S.note.folders || []).includes(c.folder)) S.folder = c.folder; else { S.folder = NEW; S.newFolder = c.folder; }
     }
