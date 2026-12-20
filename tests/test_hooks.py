@@ -14,15 +14,7 @@ from brainware import index
 from brainware.config import VaultConfig
 from brainware.interfaces import hooks
 from brainware.status import signal_log, signal_rules
-from brainware.status.signal_log import (
-    ANSWERED,
-    ASKED,
-    DECLINED,
-    GATE,
-    MISSED,
-    REPROMPTED,
-    Signal,
-)
+from brainware.status.signal_log import ASKED, DECLINED, GATE, MISSED, Signal
 from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 
@@ -211,46 +203,55 @@ def _now() -> Any:
 # --- 끝내기 훅 ---------------------------------------------------------------
 
 
-def _stop(home: Path, message: str, session: str = "s1", active: bool = False) -> str:
+def _stop(home: Path, message: str, cwd: Path, session: str = "s1", active: bool = False) -> str:
     out = io.StringIO()
     payload = {"hook_event_name": "Stop", "session_id": session, "last_assistant_message": message,
-               "stop_hook_active": active}  # fmt: skip
+               "stop_hook_active": active, "cwd": str(cwd)}  # fmt: skip
     assert hooks.run("stop", io.StringIO(json.dumps(payload, ensure_ascii=False)), out, home) == 0
     return out.getvalue()
 
 
-def test_stop_blocks_once_when_question_is_missing(setup: tuple[Path, Path]) -> None:
-    """묻기 판정 뒤 답에 질문이 없으면 한 번만 막아 다시 쓰게 한다 (같은 판정에 두 번 막지 않음)."""
-    home, app = setup
-    _run(home, _prompt("MCP Apps는 무슨 기술이야?", app))
-    out = json.loads(_stop(home, "MCP Apps는 MCP 위의 화면 확장입니다."))
-    assert out["decision"] == "block"
-    assert "남길까요?" in out["reason"]
-    assert _stop(home, "MCP Apps는 MCP 위의 화면 확장입니다.") == ""  # 같은 판정에 다시 막지 않음
-    assert [r.kind for r in signal_log.read(home, "s1")][-1] == REPROMPTED
+ASK = "MCP Apps는 `postMessage`로 통신합니다.\n\n「MCP Apps」를 이 프로젝트의 모름으로 남길까요?"
 
 
-def test_stop_passes_and_records_asked_when_question_is_there(setup: tuple[Path, Path]) -> None:
+def test_stop_never_blocks_and_records_every_question(setup: tuple[Path, Path]) -> None:
+    """질문이 없는 답 · 다시 쓰는 중인 답 모두 막지 않고, "남길까요?" 줄이 있으면 늘 물음으로."""
     home, app = setup
     _run(home, _prompt("MCP Apps는 무슨 기술이야?", app))
-    msg = (
-        "MCP Apps는 `postMessage`로 통신합니다.\n\n「MCP Apps」를 이 프로젝트의 모름으로 남길까요?"
-    )
-    assert _stop(home, msg) == ""
+    assert _stop(home, "MCP Apps는 MCP 위의 화면 확장입니다.", app) == ""
+    assert _stop(home, ASK, app, active=True) == ""
+    assert _stop(home, ASK, app) == ""
     rows = signal_log.read(home, "s1")
-    assert [r.kind for r in rows] == [GATE, ANSWERED, ASKED]
-    assert rows[1].concepts == ["postMessage", "MCP Apps"] and rows[2].concepts == ["MCP Apps"]
+    assert [(r.kind, r.concepts) for r in rows] == [
+        (GATE, []), (ASKED, ["MCP Apps"]), (ASKED, ["MCP Apps"])
+    ]  # fmt: skip
+    assert rows[1].project == str(app.resolve())
     assert "이미 물음: 「MCP Apps」" in _context(_run(home, _prompt("그게 무슨 말이야?", app)))
 
 
-def test_stop_does_nothing_without_a_pending_ask_or_when_already_continuing(
-    setup: tuple[Path, Path],
+def test_stop_does_nothing_outside_projects_or_sessions_people_do_not_watch(
+    setup: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home, app = setup
-    assert _stop(home, "테스트를 돌렸습니다.") == ""
-    _run(home, _prompt("MoE가 뭐야", app))
-    assert _stop(home, "MoE는 전문가 혼합입니다.", active=True) == ""
-    assert REPROMPTED not in [r.kind for r in signal_log.read(home, "s1")]
+    assert _stop(home, ASK, tmp_path) == ""
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "orca")
+    assert _stop(home, ASK, app) == ""
+    assert signal_log.read(home) == []
+
+
+# --- 상태 한 줄 ---------------------------------------------------------------
+
+
+def test_status_shows_last_week_counts(setup: tuple[Path, Path], tmp_path: Path) -> None:
+    """최근 7일의 게이트 지남 · 물음 · 비율 · 멈춤 · 거절이 한 줄로."""
+    home, app = setup
+    for i in range(4):
+        _run(home, _prompt(f"개념 {i}은 뭐야?", app, f"s{i}"))
+    _run(home, _prompt("가" * 600, app))
+    _stop(home, ASK, app, "s0")
+    _run(home, _prompt("아니", app, "s0"))
+    out = hooks.status(home, tmp_path / ".claude" / "settings.json")
+    assert "최근 7일: 게이트 지남 4 · 물음 1 (25%) · 멈춤 1 (너무 김 1) · 거절 1" in out
 
 
 # --- 모름에 규칙 번호 ------------------------------------------------------------
@@ -263,7 +264,7 @@ def test_unknown_left_after_hook_question_keeps_rule(setup: tuple[Path, Path]) -
 
     home, app = setup
     _run(home, _prompt("그 KV 캐시가 뭐야", app))
-    _stop(home, "KV 캐시는 …\n\n「KV 캐시」를 이 프로젝트의 모름으로 남길까요?")
+    _stop(home, "KV 캐시는 …\n\n「KV 캐시」를 이 프로젝트의 모름으로 남길까요?", app)
     set_known(home, "KV 캐시", yes=False, who="mcp", where=app)
     set_known(home, "양자화", yes=False, who="cli", where=app)
     got = {e.what: e.rule for e in events.from_own(home)}

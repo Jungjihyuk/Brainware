@@ -12,24 +12,23 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 from brainware.core.text import concept_key
 from brainware.status import signal_rules as R
-from brainware.status.signal_log import ASKED, DECLINED, GATE, JUDGED, REPROMPTED, Signal
+from brainware.status.signal_log import ASKED, DECLINED, GATE, JUDGED, Signal
 
 __all__ = [
-    "answer_terms",
     "asked_in",
     "declined",
     "directive",
     "gate",
     "last_asked",
-    "pending",
     "rule_for",
     "session_asked",
-    "terms_in",
+    "week_line",
 ]
 
 
@@ -103,69 +102,9 @@ def directive(
     return "\n".join(lines)
 
 
-# --- 끝내기 훅 (답 쪽) ---------------------------------------------------------------
+# --- 끝내기 훅 (답 쪽) · 통계 -------------------------------------------------------
 
-_ASCII = re.compile(r"[A-Za-z0-9]")
-_MARKED = re.compile(r"`([^`\n]{2,40})`|「([^」\n]{1,40})」|\*\*([^*\n]{2,40})\*\*")
 _ASK_LINE = re.compile(r"[^\n]*남길까요[^\n]*")
-_CODE_LIKE = re.compile(
-    r"[/\\]|\(\)|_|\.(?:py|ts|tsx|js|jsx|md|json|toml|yaml|yml|sh|rs|go|java|kt|swift)$"
-)
-ANSWER_TERMS_MAX = 10
-
-
-def _bounded(text: str, start: int, end: int, term: str) -> bool:
-    """영문 · 숫자로 시작하거나 끝나는 용어는 앞뒤가 영문 · 숫자가 아니어야 한다."""
-    if _ASCII.match(term[0]) and start > 0 and _ASCII.match(text[start - 1]):
-        return False
-    return not (_ASCII.match(term[-1]) and end < len(text) and _ASCII.match(text[end]))
-
-
-def terms_in(text: str, vault: dict[str, str]) -> list[str]:
-    """글에 나온 볼트 용어 (긴 것부터 겹치지 않게, 나온 순서대로)."""
-    low = _fold(text)
-    taken: list[tuple[int, int, str]] = []
-    for key in sorted(vault, key=lambda k: (-len(k), k)):
-        if len(key) < 2:
-            continue
-        start = low.find(key)
-        while start >= 0:
-            end = start + len(key)
-            free = all(end <= a or start >= b for a, b, _ in taken)
-            if free and _bounded(low, start, end, key):
-                taken.append((start, end, vault[key]))
-            start = low.find(key, start + 1)
-    return [name for _, _, name in sorted(taken)]
-
-
-def answer_terms(message: str, vault: dict[str, str]) -> list[str]:
-    """AI 답의 용어: 볼트 용어와 `코드` · 「괄호」 · **굵게** 표시한 말 (나온 순서, 최대 10개)."""
-    found: list[tuple[int, str]] = []
-    for m in _MARKED.finditer(message):
-        found.append((m.start(), next(g for g in m.groups() if g).strip()))
-    low = _fold(message)
-    for name in terms_in(message, vault):
-        found.append((low.find(_fold(name)), name))
-    out: list[str] = []
-    for _, raw in sorted(found):
-        name = raw.strip().rstrip(":：").strip()
-        if _term_ok(name) and name not in out:
-            out.append(name)
-    return out[:ANSWER_TERMS_MAX]
-
-
-_NOT_TERM = re.compile(r"[\"“”'‘’(){}\[\]=<>;,…]|\.\.|[.?!]$")
-
-
-def _term_ok(name: str) -> bool:
-    """용어로 쓸 만한가: 세 낱말 이하, 글자가 있고, 문장 · 코드 조각 · 따옴표가 아님."""
-    return (
-        bool(name)
-        and len(name.split()) <= 3
-        and re.search(r"[A-Za-z가-힣]", name) is not None
-        and _NOT_TERM.search(name) is None
-        and not _CODE_LIKE.search(name)
-    )
 
 
 def asked_in(message: str) -> list[str] | None:
@@ -176,15 +115,20 @@ def asked_in(message: str) -> list[str] | None:
     return [m.group(1).strip() for m in re.finditer(r"「([^」]+)」", line.group())]
 
 
-def pending(sigs: list[Signal]) -> Signal | None:
-    """이 세션의 마지막 판정이 "묻기"이고 그 뒤에 물음 · 다시 쓰게 함이 없으면 그 판정."""
-    last: Signal | None = None
-    for s in sigs:
-        if s.kind in (JUDGED, GATE):
-            last = s if s.ask else None
-        elif s.kind in (ASKED, REPROMPTED):
-            last = None
-    return last
+WEEK = timedelta(days=7)
+
+
+def week_line(sigs: list[Signal], now: datetime, span: timedelta = WEEK) -> str:
+    """최근 7일 한 줄: 게이트 지남 · 물음 · 비율 · 멈춤(이유별) · 거절."""
+    recent = [s for s in sigs if now - s.at <= span]
+    passed = sum(1 for s in recent if s.kind == GATE and s.ask)
+    asked = sum(1 for s in recent if s.kind == ASKED)
+    stops = Counter(s.reason for s in recent if s.kind == GATE and not s.ask)
+    no = sum(1 for s in recent if s.kind == DECLINED)
+    rate = f" ({asked * 100 // passed}%)" if passed else ""
+    why = " · ".join(f"{r} {n}" for r, n in sorted(stops.items()))
+    stopped = f"멈춤 {sum(stops.values())}" + (f" ({why})" if why else "")
+    return f"최근 7일: 게이트 지남 {passed} · 물음 {asked}{rate} · {stopped} · 거절 {no}"
 
 
 RULE_WINDOW = timedelta(hours=24)  # 모름을 남길 때 이만큼 안의 물음을 찾는다

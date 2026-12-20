@@ -4,8 +4,8 @@
   `additionalContext`에 "개념 질문이고 확실할 때만 답 끝에 한 줄로 물어라" 지시와 묻지 말 목록
   (거절 · 이미 앎 · 이미 물음)을 넣는다. 물을지 · 어떤 개념인지는 메인 모델이 정한다.
   게이트 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
-- `brainware hook stop` (끝내기 훅): 답의 용어를 남기고, 묻기로 판정했는데 답에 "남길까요?"가
-  없으면 한 번만 `decision: block`으로 다시 쓰게 한다. 사용자 화면에는 따로 표시하지 않는다.
+- `brainware hook stop` (끝내기 훅): 답에 "남길까요?" 줄이 있으면 그 「개념」을 물음으로 남긴다.
+  질문이 없어도 다시 쓰게 하지 않는다. 사용자 화면에는 따로 표시하지 않는다.
 - `brainware hooks install · uninstall · status`: 사용자 설정에 두 훅을 켜고 끈다. 바꿀 내용을 먼저
   보여 주고 승인받은 뒤에만 쓴다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
@@ -26,51 +26,12 @@ from typing import IO, Any
 
 from brainware.adapters import registered_projects
 from brainware.config import start
-from brainware.core.text import concept_key
-from brainware.index import load as load_obsidian
-from brainware.index.notion import load as load_notion
 from brainware.sources.lanternspec import known_tech
 from brainware.status import events, learning, signal_log, signal_rules, signals
-from brainware.status.signal_log import (
-    ANSWERED,
-    ASKED,
-    DECLINED,
-    GATE,
-    JUDGED,
-    MISSED,
-    REPROMPTED,
-    Signal,
-)
+from brainware.status.signal_log import ASKED, DECLINED, GATE, MISSED, Signal
 from brainware.store import claude_settings as cs
 
 __all__ = ["allowed", "install", "launcher", "on_prompt", "on_stop", "run", "status", "uninstall"]
-
-
-def _fold(s: str) -> str:
-    return concept_key(s).casefold()
-
-
-def _vault(home: Path) -> dict[str, str]:
-    """색인의 제목 · 별칭 · 링크 이름 → 접은 열쇠."""
-    out: dict[str, str] = {}
-
-    def put(name: object) -> None:
-        if isinstance(name, str) and name.strip():
-            out.setdefault(_fold(name), concept_key(name))
-
-    entries: dict[str, dict[str, Any]] = load_obsidian(home).get("entries", {})
-    for e in entries.values():
-        note: dict[str, Any] = e.get("note", {})
-        put(note.get("title"))
-        for key in ("aliases", "links"):
-            names: list[Any] = note.get(key) or []
-            for x in names:
-                put(x)
-    for page in load_notion(home).values():
-        put(page.title)
-        for a in page.aliases:
-            put(a)
-    return out
 
 
 def _known(home: Path, root: str) -> list[str]:
@@ -127,27 +88,22 @@ def on_prompt(
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
 
 
-def on_stop(home: Path, payload: dict[str, Any], roots: tuple[Path, ...] = ()) -> dict[str, Any]:
-    """끝내기 훅 한 번: 답의 용어 · 물음 기록, 질문이 빠졌으면 한 번 다시 쓰게."""
+def on_stop(
+    home: Path,
+    payload: dict[str, Any],
+    roots: tuple[Path, ...] = (),
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """끝내기 훅 한 번: 답에 "남길까요?" 줄이 있으면 그 개념을 물음으로 남긴다. 막지 않는다."""
     session = str(payload.get("session_id", ""))
-    message = str(payload.get("last_assistant_message", ""))
-    if not session:
+    if not session or not allowed(env):
         return {}
-    now = datetime.now()
-    terms = signals.answer_terms(message, _vault(home))
-    if terms:
-        signal_log.record(home, Signal(now, session, ANSWERED, terms), roots)
-    wait = signals.pending(signal_log.read(home, session))
-    if wait is None:
+    root = learning.owner(registered_projects(home), Path(str(payload.get("cwd") or ".")))
+    asked = signals.asked_in(str(payload.get("last_assistant_message", "")))
+    if not root or asked is None:
         return {}
-    asked = signals.asked_in(message)
-    if asked is not None:
-        signal_log.record(home, Signal(now, session, ASKED, wait.concepts or asked), roots)
-        return {}
-    if payload.get("stop_hook_active"):
-        return {}  # 이미 훅 때문에 이어 쓰는 중 — 다시 막지 않는다
-    signal_log.record(home, Signal(now, session, REPROMPTED, wait.concepts), roots)
-    return {"decision": "block", "reason": signals.directive()}
+    signal_log.record(home, Signal(datetime.now(), session, ASKED, asked, project=root), roots)
+    return {}
 
 
 def run(kind: str, stdin: IO[str], stdout: IO[str], home: Path | None = None) -> int:
@@ -219,18 +175,12 @@ def uninstall(home: Path, path: Path, *, yes: bool = False,
     )
 
 
-def status(home: Path, path: Path, limit: int = 5) -> str:
-    """설치 여부와 최근 판정 몇 줄."""
+def status(home: Path, path: Path) -> str:
+    """설치 여부와 최근 7일 한 줄 (게이트 지남 · 물음 · 비율 · 멈춤 · 거절)."""
     have = cs.installed(cs.read(path))
     lines = [f"설정 파일: {path}"]
     lines += [f"  {event}: {have.get(event, '(없음)')}" for event in cs.EVENTS]
-    judged = [s for s in signal_log.read(home) if s.kind == JUDGED][-limit:]
-    if judged:
-        lines.append("최근 판정:")
-    for s in judged:
-        what = "묻기" if s.ask else f"안 묻기{f' ({s.reason})' if s.reason else ''}"
-        names = " · ".join(s.concepts) or "-"
-        lines.append(f"  {s.at:%m-%d %H:%M} {what} {','.join(s.rules) or '-'} {names}")
+    lines.append(signals.week_line(signal_log.read(home), datetime.now()))
     return "\n".join(lines)
 
 

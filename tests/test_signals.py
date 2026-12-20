@@ -12,8 +12,6 @@ from brainware.core.model import UNKNOWN, Event
 from brainware.status import events, signal_log, signal_rules, signals
 from brainware.status.signal_log import ASKED, DECLINED, GATE, JUDGED, Signal
 
-VAULT = {"moe": "MoE", "kv 캐시": "KV 캐시", "양자화": "양자화", "postmessage": "postMessage"}
-
 
 def test_signal_log_appends_and_reads_by_session(tmp_path: Path) -> None:
     """판정 · 물음 줄이 덧붙고, 세션으로 골라 읽히며, 빈 칸은 적지 않는다."""
@@ -115,11 +113,16 @@ def test_directive_is_fixed_text_plus_lists() -> None:
     assert "묻지 않을 개념 — 이 대화에서 이미 물음: 「KV 캐시」" in full
 
 
-def test_answer_terms_skip_sentences_and_code_fragments() -> None:
-    """답 용어에는 문장 · 따옴표 · 코드 조각 · 기호가 들어가지 않는다."""
-    msg = (
-        '고칠 곳은 **"Query를 계속 보정한다"** 는 부분입니다.\n- **Query:** 질문\n'
-        "즉 **메모리를 더 써서 계산 시간을 줄이는 기술**입니다. `...` "
-        "`model.newCache(...)` `postMessage` **KV 캐시** 「iframe」"
-    )
-    assert signals.answer_terms(msg, VAULT) == ["Query", "postMessage", "KV 캐시", "iframe"]
+def test_week_line_counts_only_the_last_seven_days() -> None:
+    now = datetime(2026, 12, 20, 10)
+    old = Signal(datetime(2026, 12, 1), "s0", GATE, ask=True)
+    sigs = [
+        old,
+        _sig("s1", GATE, ask=True),
+        _sig("s1", GATE, ask=True),
+        _sig("s1", ASKED, ("MoE",)),
+    ]
+    sigs.append(Signal(now, "s2", GATE, reason=signal_rules.REASON_MACHINE))
+    line = signals.week_line(sigs, now)
+    assert line == "최근 7일: 게이트 지남 2 · 물음 1 (50%) · 멈춤 1 (기계 표지 1) · 거절 0"
+    assert signals.week_line([], now) == "최근 7일: 게이트 지남 0 · 물음 0 · 멈춤 0 · 거절 0"
