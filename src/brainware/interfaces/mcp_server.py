@@ -66,7 +66,7 @@ INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으
 where=지금 작업 폴더의 절대 경로)로 남긴다. 묻지 않고 남기지 않는다.
 작업 폴더가 없으면 where를 비운다.
 사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 노트는 사용자가
-승인 창이나 터미널에서 승인할 때만 생긴다.
+초안 확인 화면(채팅 안 또는 브라우저)에서 보고 고쳐 저장을 누를 때만 생긴다.
 복습할 때: review(concept)로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
 question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **질문만** 보여 준 뒤 (채점 기준은 답을
 받은 다음에) 답을 받아 grade로 판정을 남기고, 빠진 것과 정답을 근거와 함께 설명한다.
@@ -99,10 +99,6 @@ class ConfirmForm(BaseModel):
     ok: bool = Field(default=False, description="연결한다")
 
 
-class MakeNoteForm(BaseModel):
-    make: bool = Field(default=False, description="이 노트를 만든다")
-
-
 class DeferForm(BaseModel):
     why: str = Field(description="미루는 이유 한 줄")
     until: str = Field(default="", description="이 날까지 미룬다 (YYYY-MM-DD, 비우면 내일)")
@@ -123,36 +119,6 @@ def can_ask(ctx: Context[Any] | None) -> bool:
     if el is None:
         return False
     return getattr(el, "form", None) is not None or getattr(el, "url", None) is None
-
-
-HOOK_EVENTS = ("Elicitation", "ElicitationResult")
-
-
-def settings_files(project: Path | None = None) -> list[Path]:
-    """Claude Code 설정 파일 (사용자 · 서버를 연 폴더)."""
-    home = Path.home() / ".claude"
-    proj = (project or Path.cwd()) / ".claude"
-    return [home / "settings.json", home / "settings.local.json",
-            proj / "settings.json", proj / "settings.local.json"]  # fmt: skip
-
-
-def elicitation_hooked(project: Path | None = None) -> str:
-    """창에 자동으로 답하는 hook(Elicitation · ElicitationResult)이 설정된 파일. 없으면 "".
-
-    창이 떴다고 사람이 눌렀다는 증명은 아니다 (D-001). hook이 있으면 승인 창을 쓰지 않는다.
-    """
-    for f in settings_files(project):
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict):
-            continue
-        conf: dict[str, object] = data  # pyright: ignore[reportUnknownVariableType]
-        hooks = conf.get("hooks")
-        if isinstance(hooks, dict) and any(e in hooks for e in HOOK_EVENTS):
-            return str(f)
-    return ""
 
 
 async def elicit[T: BaseModel](ctx: Context[Any], msg: str, form: type[T]) -> tuple[bool, T | None]:
