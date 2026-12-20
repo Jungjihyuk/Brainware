@@ -7,6 +7,8 @@
 - 사람은 저장 전에 제목 · 본문을 고치고 쓰기 폴더 아래 하위 폴더를 고를 수 있다 (`decide`).
   고친 것은 승인 줄에 남고, 만든 파일과 해시는 고친 본문이다. 만들지 못하면(같은 이름 등) 다시
   정할 수 있다.
+- 초안은 남길 때 틀(템플릿 · 이웃 형식)에 맞추고, 추천 폴더 · 이웃 · 형식 · 고르기 값을 함께 남긴다.
+  Obsidian 변수(날짜 · 시각 · 제목)는 저장할 때 채우고, 해시는 채운 뒤의 글로 매긴다.
 - 실제로 파일을 만드는 곳은 `store.note_writer` 하나다. 만든 파일의 경로와 내용 해시를 남겨
   `audit compare`가 "승인받아 만든 파일"을 따로 셀 수 있게 한다.
 """
@@ -14,7 +16,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,7 @@ from brainware.store.note_writer import (
     check_name,
     create_note,
 )
+from brainware.workflows.note_format import Shape, fill_vars, fit
 
 LOG_REL = "notes.jsonl"
 PROPOSED, APPROVED, DECLINED, CREATED, REFUSED = (
@@ -61,6 +64,13 @@ class NoteDraft:
     decided_at: str = ""
     folder: str = ""
     edited: bool = False
+    suggested: str = ""  # 추천한 하위 폴더 (비면 쓰기 폴더 바로 아래)
+    neighbors: tuple[str, ...] = ()  # 추천 이유로 보인 이웃 노트 경로
+    format: str = ""  # template · neighbors · 빈 값(형식 없음)
+    format_n: int = 0  # 이웃 형식을 뽑은 이웃 노트 수
+    template: str = ""  # 고른 템플릿 (화면에서 바꿨으면 바꾼 것)
+    template_why: str = ""
+    choices: dict[str, tuple[str, ...]] = field(default_factory=dict[str, tuple[str, ...]])
 
     @property
     def open(self) -> bool:
@@ -84,6 +94,22 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+def _list(v: Any) -> list[Any]:
+    return list(v) if isinstance(v, list) else []  # pyright: ignore[reportUnknownArgumentType]
+
+
+def _int(v: Any) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+def _choices(v: Any) -> dict[str, tuple[str, ...]]:
+    """옛 줄 · 틀린 값은 빈 고르기 값으로 본다."""
+    if not isinstance(v, dict):
+        return {}
+    items: dict[Any, Any] = v  # pyright: ignore[reportUnknownVariableType]
+    return {str(k): tuple(str(x) for x in _list(xs)) for k, xs in items.items()}
+
+
 def _fold(rows: list[dict[str, Any]]) -> dict[str, NoteDraft]:
     out: dict[str, NoteDraft] = {}
     for r in rows:
@@ -96,6 +122,13 @@ def _fold(rows: list[dict[str, Any]]) -> dict[str, NoteDraft]:
                 concept=str(r.get("concept", "")),
                 client=str(r.get("client", "")),
                 at=str(r.get("at", "")),
+                suggested=str(r.get("suggested", "")),
+                neighbors=tuple(str(x) for x in _list(r.get("neighbors"))),
+                format=str(r.get("format", "")),
+                format_n=_int(r.get("format_n")),
+                template=str(r.get("template", "")),
+                template_why=str(r.get("template_why", "")),
+                choices=_choices(r.get("choices")),
             )
         elif nid in out:
             d = out[nid]
@@ -109,6 +142,7 @@ def _fold(rows: list[dict[str, Any]]) -> dict[str, NoteDraft]:
                 d.body = str(r.get("body", d.body))
                 d.folder = str(r.get("folder", ""))
                 d.edited = d.edited or bool(r.get("edited", False))
+                d.template = str(r.get("template", d.template))
     return out
 
 
@@ -132,11 +166,37 @@ def propose(
     roots: tuple[Path, ...],
     concept: str = "",
     client: str = "",
+    *,
+    shape: Shape | None = None,
+    suggested: str = "",
+    neighbors: tuple[str, ...] = (),
+    template_why: str = "",
+    choices: dict[str, tuple[str, ...]] | None = None,
 ) -> NoteDraft:
-    """초안을 기록에만 남긴다. 볼트에는 아무것도 쓰지 않는다."""
+    """초안을 틀에 맞춰 기록에만 남긴다. 볼트에는 아무것도 쓰지 않는다.
+
+    shape가 있으면 본문을 `note_format.fit`으로 맞추고 형식(template · neighbors)을 남긴다.
+    추천 폴더 · 이웃 · 템플릿 이유 · 고르기 값은 화면이 다시 그리도록 함께 남긴다 (있을 때만).
+    """
     file_name(title)
     if not body.strip():
         raise NoteError("노트 본문이 비어 있다")
+    body = fit(body, shape).body
+    more: dict[str, Any] = {}
+    if suggested:
+        more["suggested"] = suggested
+    if neighbors:
+        more["neighbors"] = list(neighbors)
+    if shape is not None:
+        more["format"] = shape.kind
+        if shape.kind == "neighbors":
+            more["format_n"] = shape.n
+        if shape.name:
+            more["template"] = shape.name
+    if template_why.strip():
+        more["template_why"] = template_why.strip()
+    if choices:
+        more["choices"] = {k: list(v) for k, v in choices.items() if v}
 
     def build(rows: list[dict[str, Any]]) -> dict[str, Any]:
         n = sum(1 for r in rows if r.get("kind") == PROPOSED) + 1
@@ -148,6 +208,7 @@ def propose(
             "body": body,
             "concept": concept.strip(),
             "client": client,
+            **more,
         }
 
     row = store.append_record(home, LOG_REL, build, roots)
@@ -216,10 +277,13 @@ def decide(
     title: str | None = None,
     body: str | None = None,
     folder: str = "",
+    template: str | None = None,
+    now: datetime | None = None,
 ) -> NoteDraft:
     """사람이 화면에서 저장을 눌렀을 때만 부른다. 고친 제목 · 본문 · 하위 폴더로 새 파일을 만든다.
 
-    승인 줄에 고친 것을 남기고 쓰기 관문으로 만든다. 만들지 못하면(같은 이름 · 폴더 밖 · 설정 없음)
+    승인 줄에 고친 것(화면에서 바꾼 템플릿 포함)을 남기고, Obsidian 변수를 채운 글을 쓰기 관문으로
+    만든다. 만든 줄의 해시는 채운 뒤의 글이다. 만들지 못하면(같은 이름 · 폴더 밖 · 설정 없음)
     `refused`를 남기고 NoteError — 초안은 다시 정할 수 있다.
     """
     if surface not in SURFACES:
@@ -240,9 +304,12 @@ def decide(
         extra["folder"] = sub
     if (new_title, new_body) != (d.title, d.body):
         extra |= {"edited": True, "title": new_title, "body": new_body}
+    if template is not None and template.strip() != d.template:
+        extra["template"] = template.strip()
     _decide(home, nid, APPROVED, roots, **extra)
+    text = fill_vars(new_body, new_title, now or datetime.now())
     try:
-        create_note(vault, file_name(new_title), new_body, folder=sub)
+        create_note(vault, file_name(new_title), text, folder=sub)
     except NoteWriteError as e:
         store.append_record(
             home,
@@ -251,7 +318,7 @@ def decide(
             roots,
         )
         raise NoteError(str(e)) from None
-    sha = hashlib.sha256(new_body.encode("utf-8")).hexdigest()
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
     store.append_record(
         home,
         LOG_REL,
