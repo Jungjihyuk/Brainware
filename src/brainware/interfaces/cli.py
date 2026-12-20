@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from brainware import audit
+from brainware import __version__, audit
 from brainware.config import INIT_HINT, UnsafeHomeError, VaultConfig, start
 from brainware.secret import install_log_filter, redact
 
@@ -600,6 +600,9 @@ def _cmd_hooks(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}", help="설치된 버전"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     p_init = sub.add_parser(
         "init", help="처음 설정: 볼트 경로 · 읽을 · 보호할 · 쓰기 폴더를 묻는다"

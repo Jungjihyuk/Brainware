@@ -61,6 +61,7 @@ uv tool install brainware        # brainware 명령을 PATH에 설치
 brainware index                  # 두 번째부터는 바뀐 파일만 다시 읽는다
 brainware checkpoint             # 학습 대시보드: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
 brainware show "Checkpoint"
+brainware --version              # 설치된 버전 (예: brainware 0.1.2)
 ```
 
 설치하지 않고 한 번만 쓰려면 `uvx --from brainware brainware <명령>`.
@@ -211,6 +212,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 
 | 명령 | 하는 일 |
 |---|---|
+| `brainware --version` | 설치된 버전 한 줄 |
 | `brainware init` | 처음 설정: 볼트 경로 · 읽을 · 보호할 · 쓰기 폴더 · 템플릿 폴더를 묻고 `config.toml`을 만든다 |
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
