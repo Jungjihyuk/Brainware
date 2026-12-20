@@ -255,3 +255,92 @@ def test_carry_encoding_roundtrip() -> None:
     js += "process.stdout.write(JSON.stringify([/^[A-Za-z0-9_-]+$/.test(e), unb64(e)===t]));"
     out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [True, True]
+
+
+TPL_B = "---\ntype:\ntags:\n---\n# {{title}}\n\n## 정의\n{{핵심}}\n\n## 질문\n"
+
+
+@pytest.fixture
+def with_templates(world: tuple[Path, VaultConfig]) -> tuple[Path, VaultConfig]:
+    """보호할 폴더 안 템플릿 폴더를 허락한 설정 + 템플릿으로 만든 초안 N-002."""
+    from dataclasses import replace
+
+    from brainware.workflows.note_format import from_template
+
+    home, v = world
+    tpl = v.path / PRIVATE / "Template"
+    tpl.mkdir()
+    (tpl / "01 개념.md").write_text("---\ntags:\nprogress:\n---\n## 정의\n", encoding="utf-8")
+    (tpl / "02 질문.md").write_text(TPL_B, encoding="utf-8")
+    (tpl / "사용 가이드.md").write_text("g\n", encoding="utf-8")
+    v2 = replace(v, templates=f"{PRIVATE}/Template")
+    notes.propose(
+        home, "MCP Apps", "---\nprogress: 50%\n---\n## 정의\n뜻\n\n## 실습\n해 봄\n", (v.path,),
+        shape=from_template("01 개념", "---\ntags:\nprogress:\n---\n## 정의\n"),
+        suggested="MCP", neighbors=(f"{NOTES}/Brainware/MCP/MCP 구현 방법.md",),
+        template_why="개념이라서", choices={"progress": ("50%", "100%")},
+    )  # fmt: skip
+    return home, v2
+
+
+def test_view_carries_suggestion_format_templates_and_choices(
+    with_templates: tuple[Path, VaultConfig],
+) -> None:
+    home, v = with_templates
+    got = note_screen.find(home, v, "N-002")
+    assert got is not None
+    assert got["suggested"] == "MCP"
+    assert got["neighbors"] == [
+        {"path": f"{NOTES}/Brainware/MCP/MCP 구현 방법.md", "title": "MCP 구현 방법"}
+    ]
+    assert (got["format"], got["template"], got["template_why"]) == (
+        "template",
+        "01 개념",
+        "개념이라서",
+    )
+    assert got["templates"] == ["01 개념", "02 질문"]  # 가이드는 빼고 이름순
+    assert got["choices"] == {"progress": ["50%", "100%"]}
+    old = note_screen.find(home, v, "N-001")  # 옛 초안은 빈 값
+    assert old is not None and (old["suggested"], old["format"], old["choices"]) == ("", "", {})
+
+
+def test_switch_template_returns_rebuilt_body_without_recording(
+    with_templates: tuple[Path, VaultConfig],
+) -> None:
+    home, v = with_templates
+    log = (home / "notes.jsonl").read_bytes()
+    body = notes.drafts(home)["N-002"].body
+    out = note_screen.act(home, v, "N-002", "screen", (v.path,),
+                          {"action": "template", "template": "02 질문", "body": body})  # fmt: skip
+    assert out["outcome"] == "template" and out["template"] == "02 질문"
+    assert out["body"].startswith("---\ntype:\ntags:\n---\n# {{title}}\n\n## 정의\n뜻\n")
+    assert out["moved"] == 1 and "## 실습\n해 봄" in out["body"]  # 맞는 자리 없는 절은 맨 끝
+    assert out["dropped"] == ["progress"]
+    assert out["note"]["status"] == "proposed"
+    assert (home / "notes.jsonl").read_bytes() == log  # 기록하지 않는다
+    bad = note_screen.act(home, v, "N-002", "screen", (v.path,),
+                          {"action": "template", "template": "없음", "body": body})  # fmt: skip
+    assert bad["outcome"] == "refused" and "모르는 템플릿" in bad["message"]
+
+
+def test_save_after_switch_records_template(with_templates: tuple[Path, VaultConfig]) -> None:
+    home, v = with_templates
+    sw = note_screen.act(home, v, "N-002", "screen", (v.path,),
+                         {"action": "template", "template": "02 질문", "body": ""})  # fmt: skip
+    out = note_screen.act(home, v, "N-002", "screen", (v.path,),
+                          {"action": "save", "title": "MCP Apps", "body": sw["body"],
+                           "folder": "MCP", "template": "02 질문"})  # fmt: skip
+    assert out["outcome"] == "created"
+    d = notes.drafts(home)["N-002"]
+    assert d.template == "02 질문" and d.path == f"{NOTES}/Brainware/MCP/MCP Apps.md"
+    assert (v.path / d.path).read_text(encoding="utf-8").count("# MCP Apps") == 1
+    late = note_screen.act(home, v, "N-002", "screen", (v.path,),
+                           {"action": "template", "template": "01 개념"})  # fmt: skip
+    assert late["outcome"] == "error"
+
+
+def test_local_api_switches_template(srv: BrainwareServer, world: tuple[Path, VaultConfig]) -> None:
+    """로컬 화면 입구(열쇠)로도 같은 템플릿 바꾸기를 받는다. 설정이 없으면 모르는 템플릿."""
+    code, raw = _req(srv, "/api/note/N-001", {"action": "template", "template": "x"})
+    assert code == 200 and json.loads(raw)["outcome"] == "refused"
+    assert notes.drafts(world[0])["N-001"].open

@@ -305,3 +305,28 @@ def test_without_templates_follows_neighbor_format(
     assert d.format == "neighbors" and d.format_n == 3
     assert d.body == "---\nprogress:\ntags:\n---\n본문\n"  # 이웃 키 · 첫 줄 제목 없음
     assert "형식: 이웃 노트 3개에서" in text
+
+
+def test_in_chat_template_switch_keeps_token_and_records_nothing(
+    world: tuple[Path, Path], apps: None, browser: list[str]
+) -> None:
+    home, vault = world
+    _two_step_world(home, vault, templates=True)
+    from brainware.interfaces.mcp_server import NOTE_META
+
+    body = "## 개념\n뜻\n"
+    args = {"title": "MCP Apps", "body": body, "template": "01 개념 노트", "why": "개념"}
+
+    async def go(c: Any) -> tuple[Any, Any, Any]:
+        r = await c.call_tool("document", args)
+        token = r.meta[NOTE_META]["token"]
+        sw = await _decide(c, token, action="template", template="02 실습 학습 노트", body=body)
+        ok = await _decide(c, token, title="MCP Apps", body=sw.meta[NOTE_META]["body"],
+                           template="02 실습 학습 노트")  # fmt: skip
+        return r, sw, ok
+
+    r, sw, ok = _session(home, go)
+    assert r.meta[NOTE_META]["note"]["templates"] == ["01 개념 노트", "02 실습 학습 노트"]
+    assert sw.meta[NOTE_META]["outcome"] == "template" and "바꾼 초안" in sw.content[0].text
+    assert ok.meta[NOTE_META]["outcome"] == "created"
+    assert notes.drafts(home)["N-001"].template == "02 실습 학습 노트"

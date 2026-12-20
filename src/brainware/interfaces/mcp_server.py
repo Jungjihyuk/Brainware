@@ -563,7 +563,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         resource_uri=NOTE_URI,
         visibility=["app"],
         name="note_decide",
-        title="노트 초안 저장 · 버리기 (화면 전용)",
+        title="노트 초안 저장 · 버리기 · 템플릿 바꾸기 (화면 전용)",
         description="초안 확인 화면의 버튼만 부른다. 모델은 부르지 않는다.",
     )
     def note_decide(
@@ -573,11 +573,13 @@ def build_server(home: Path | None = None) -> MCPServer:
         title: str = "",
         body: str = "",
         folder: str = "",
+        template: str = "",
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         return decide_from_app(
             cfg, tokens, id, token, ctx is not None and client_supports_apps(ctx),
-            {"action": action, "title": title, "body": body, "folder": folder},
+            {"action": action, "title": title, "body": body, "folder": folder,
+             "template": template},
         )  # fmt: skip
 
     server = MCPServer(
@@ -913,9 +915,11 @@ def decide_from_app(
     if out.get("note", {}).get("status") not in ("proposed", "refused"):
         tokens.pop(nid, None)  # 정해졌으면 표를 버린다
     data = json.loads(redact(json.dumps(out, ensure_ascii=False)))
-    msg = {"created": f"📝 만들었다: {out.get('path', '')}", "declined": "버렸다"}.get(
-        str(out["outcome"]), str(out.get("message", ""))
-    )
+    msg = {
+        "created": f"📝 만들었다: {out.get('path', '')}",
+        "declined": "버렸다",
+        "template": f"템플릿을 {out.get('template', '')}(으)로 바꾼 초안",
+    }.get(str(out["outcome"]), str(out.get("message", "")))
     return CallToolResult.model_validate(
         {"content": [{"type": "text", "text": redact(msg)}], "_meta": {NOTE_META: data}}
     )
