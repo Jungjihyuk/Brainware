@@ -32,9 +32,15 @@ class VaultConfig:
     allow: tuple[str, ...] = DEFAULT_ALLOW
     deny: tuple[str, ...] = DEFAULT_DENY
     write_dir: str = ""  # 승인한 새 노트를 만드는 폴더 (볼트 기준). 비면 만들기 꺼짐
+    # 사람이 허락한 템플릿 폴더 (볼트 기준). 보호할 폴더 안이어도 바로 안의 .md만 읽는다
+    templates: str = ""
 
     def __post_init__(self) -> None:
         scope = self.scope()  # 범위가 안전하지 않으면 시작하지 않는다 (ScopeError)
+        if self.templates:
+            parts = check_rel(self.templates)
+            if any(x.startswith(".") for x in parts):
+                raise ScopeError(f"템플릿 폴더 '{self.templates}'는 숨김 폴더일 수 없습니다")
         if self.write_dir:
             check_rel(self.write_dir)
             if scope.is_denied(self.write_dir):
@@ -131,6 +137,7 @@ def load_config(home: Path | None = None) -> Config:
                 allow=_str_tuple(vd.get("allow"), DEFAULT_ALLOW),
                 deny=_str_tuple(vd.get("deny"), DEFAULT_DENY),
                 write_dir=str(vd.get("write_dir", "") or "").strip(),
+                templates=str(vd.get("templates", "") or "").strip(),
             )
         k = data.get("knowledge")
         if isinstance(k, dict):
@@ -151,6 +158,7 @@ def start(home: Path | None = None, vault_override: Path | None = None) -> Confi
         allow=cfg.vault.allow if cfg.vault else DEFAULT_ALLOW,
         deny=cfg.vault.deny if cfg.vault else DEFAULT_DENY,
         write_dir=cfg.vault.write_dir if cfg.vault else "",
+        templates=cfg.vault.templates if cfg.vault else "",
     )
     roots = (vault.path, *cfg.knowledge_roots)
     check_home_safe(cfg.home, roots)
@@ -192,6 +200,7 @@ def render(
         "# Brainware 설정 파일입니다. `brainware init`으로 다시 만들거나 직접 고쳐도 됩니다.",
         "# allow = 읽을 폴더 · deny = 보호할 폴더 (열지 않음)",
         "# write_dir = 승인한 새 노트를 만들 폴더",
+        "# templates = 읽어도 되는 템플릿 폴더 (보호할 폴더 안이어도 바로 안의 .md만 읽음)",
         "[vault]",
         f"path = {_toml(str(vault.path))}",
         f"allow = {_toml_list(vault.allow)}",
@@ -199,6 +208,8 @@ def render(
     ]
     if vault.write_dir:
         lines.append(f"write_dir = {_toml(vault.write_dir)}")
+    if vault.templates:
+        lines.append(f"templates = {_toml(vault.templates)}")
     if projects:
         lines += ["", "[projects]", f"paths = {_toml_list(projects)}"]
     if knowledge:
