@@ -32,6 +32,7 @@ from brainware.status import pace
 from fake_lantern import make_project
 from leak import find_leaks
 from test_adapters import PLAIN_NOTES, PLAIN_TODO, plain_adapter
+from tool_list import model_tools
 from vault_defaults import ALLOW, DENY, DIARY, NOTES, PRIVATE, TOML
 
 FAKE_TOKEN = "ntn_FAKE_TOKEN_board_5e6f7a8b"
@@ -163,7 +164,7 @@ def _run(home: Path, body: Any) -> Any:
 
 def test_mcp_today_carries_board(home: Path) -> None:
     async def body(c: Any) -> tuple[Any, Any, Any]:
-        tools = {t.name: t for t in (await c.list_tools()).tools}
+        tools = {t.name: t for t in model_tools((await c.list_tools()).tools)}
         res = await c.call_tool("checkpoint", {})
         ui = await c.read_resource(DASHBOARD_URI)
         return tools, res, ui
@@ -214,7 +215,7 @@ def test_prompts_are_slash_commands(home: Path) -> None:
     async def body(c: Any) -> tuple[list[str], Any, int]:
         names = [p.name for p in (await c.list_prompts()).prompts]
         got = await c.get_prompt("checkpoint", {})
-        tools = len((await c.list_tools()).tools)
+        tools = len(model_tools((await c.list_tools()).tools))
         return names, got, tools
 
     names, got, tools = _run(home, body)

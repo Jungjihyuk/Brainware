@@ -8,12 +8,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from brainware import audit
-from brainware.config import INIT_HINT, UnsafeHomeError, start
+from brainware.config import INIT_HINT, UnsafeHomeError, VaultConfig, start
 from brainware.secret import install_log_filter, redact
 
 if TYPE_CHECKING:
     from brainware.sources.notion import NotionClient
 from brainware.sources.readonly import ScopeError
+
+WAIT_STEP = 1.0  # 확인 화면에서 정해졌는지 보는 간격 (초)
 
 
 def _notion_now(home: Path) -> dict[str, str] | None:
@@ -406,7 +408,7 @@ def _cmd_note(args: argparse.Namespace) -> int:
     if d is None:
         print(f"초안이 없다: {args.id}")
         return 1
-    if d.status != notes.PROPOSED:
+    if not d.open:
         print(f"{d.id}는 이미 정해졌다 ({d.status})")
         return 1
     if args.no:
@@ -414,29 +416,37 @@ def _cmd_note(args: argparse.Namespace) -> int:
         print(f"만들지 않기로 했다: {d.id} 「{d.title}」")
         return 0
     v = cfg.vault
-    rel = f"{v.write_dir}/{notes.file_name(d.title)}" if v and v.write_dir else "(쓰기 폴더 없음)"
-    print(redact(f"📝 {d.id}  {d.title}\n경로: {rel}\n{'─' * 40}\n{d.body.rstrip()}\n{'─' * 40}"))
     if v is None or not v.write_dir:
         print("설정에 쓰기 폴더(`[vault] write_dir`)가 없어 만들기가 꺼져 있다.")
         return 1
     if w := v.write_warning():
         print(f"⚠ {w}")
     if not is_terminal():
-        print("터미널에서 직접 실행할 때만 만들 수 있다. 만들지 않았다.")
+        print("터미널에서 직접 실행할 때만 확인 화면을 연다. 열지 않았다.")
         return 2
+    return _wait_note_screen(cfg.home, v, roots, d.id)
+
+
+def _wait_note_screen(home: Path, vault: VaultConfig, roots: tuple[Path, ...], nid: str) -> int:
+    """그 초안의 확인 화면을 브라우저로 열고, 화면에서 정해질 때까지 (또는 Ctrl-C) 기다린다."""
+    import time
+
+    from brainware.interfaces import note_screen
+    from brainware.workflows import notes
+
+    url, opened = note_screen.open_local(home, vault, roots, nid)
+    print(f"📝 확인 화면: {url}" + ("" if opened else " (브라우저를 열지 못했다)"), flush=True)
+    print("화면에서 저장하거나 버리면 끝난다. 그만 기다리려면 Ctrl-C", flush=True)
     try:
-        typed = input("만들려면 제목을 그대로 입력하세요 (그냥 Enter = 그만두기)\n> ")
-    except EOFError:
-        typed = ""
-    if typed.strip() != d.title:
-        print("그만뒀다. 초안은 그대로 기다린다.")
+        while (d := notes.drafts(home)[nid]).open or d.status == notes.APPROVED:  # 만드는 중
+            time.sleep(WAIT_STEP)
+    except KeyboardInterrupt:
+        print("\n그만 기다렸다. 초안은 그대로 기다린다.")
         return 1
-    try:
-        done = notes.approve_and_create(cfg.home, v, d.id, "terminal", roots)
-    except notes.NoteError as e:
-        print(f"만들지 않았다: {e}")
-        return 1
-    print(f"📝 만들었다: {done.path}")
+    if d.status == notes.CREATED:
+        print(f"📝 만들었다: {d.path}")
+        return 0
+    print(f"만들지 않기로 했다: {d.id} 「{d.title}」")
     return 0
 
 
@@ -540,7 +550,9 @@ def _cmd_web(args: argparse.Namespace) -> int:
     from brainware.interfaces.web.server import BrainwareServer
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    srv = BrainwareServer(port=args.port, home=cfg.home, knowledge_roots=cfg.knowledge_roots)
+    srv = BrainwareServer(
+        port=args.port, home=cfg.home, knowledge_roots=cfg.knowledge_roots, vault=cfg.vault
+    )
     print(f"로컬 화면: {srv.url()}", flush=True)
     print("(이 주소의 열쇠는 이번 실행에서만 쓴다. 끝내려면 Ctrl-C)", flush=True)
     try:
@@ -671,7 +683,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_log.set_defaults(func=_cmd_log)
     p_note = sub.add_parser(
-        "note", help="노트 초안: 목록 · 보기 · 승인(터미널에서 제목 입력) · 거절"
+        "note", help="노트 초안: 목록 · 확인 화면 열기 (화면에서 고쳐 저장 · 버리기) · 거절"
     )
     p_note.add_argument("id", nargs="?", help="초안 번호 (N-001)")
     p_note.add_argument("--no", action="store_true", help="만들지 않기로 한다")

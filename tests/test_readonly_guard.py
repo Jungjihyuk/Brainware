@@ -223,10 +223,11 @@ def test_notion_writes_refused(method: str, path: str) -> None:
 
 
 def test_note_writer_only_creates_new_files() -> None:
-    """볼트에 쓰는 곳은 note_writer 하나, 그 안에서도 `os.open`(O_EXCL) 한 곳뿐이다."""
+    """볼트에 쓰는 곳은 note_writer 하나, 그 안에서도 새 파일 `os.open`(O_EXCL) 한 곳과
+    쓰기 폴더 아래 하위 폴더 만들기 `os.mkdir` · 이번에 만든 빈 폴더 되돌리기 `rmdir`뿐이다."""
     tree = ast.parse(NOTE_WRITER.read_text(encoding="utf-8"))
     calls = _write_calls(tree)
-    assert [what for _, what in calls] == ["open(mode=?)"]  # os.open(target, flags, ...)
+    assert [what for _, what in calls] == ["mkdir", "open(mode=?)", "rmdir"]
     src = NOTE_WRITER.read_text(encoding="utf-8")
     assert "os.O_EXCL" in src and "os.O_CREAT" in src
     assert "O_TRUNC" not in src and "O_APPEND" not in src

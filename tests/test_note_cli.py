@@ -1,4 +1,4 @@
-"""터미널 승인은 사람이 터미널에서 제목을 입력할 때만."""
+"""터미널 `brainware note`: 목록 · 거절, 확인 화면은 터미널에서만 연다."""
 
 from __future__ import annotations
 
@@ -51,28 +51,6 @@ def test_pipe_is_not_terminal(world: tuple[Path, Path]) -> None:
     home, vault = world  # pytest의 표준 입력은 터미널이 아니다
     assert _note(home, "N-001") == 2
     assert not (vault / NOTE).exists()
-
-
-def test_wrong_title_cancels(world: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    home, vault = world
-    monkeypatch.setattr(cli, "is_terminal", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _="": "yes")
-    assert _note(home, "N-001") == 1
-    assert not (vault / NOTE).exists()
-
-
-def test_typed_title_creates(
-    world: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    home, vault = world
-    monkeypatch.setattr(cli, "is_terminal", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda _="": "Checkpointer")
-    assert _note(home, "N-001") == 0
-    assert (vault / NOTE).read_text(encoding="utf-8") == "# Checkpointer\n"
-    capsys.readouterr()
-    assert cli.main(["--home", str(home), "log", "--notes"]) == 0
-    out = capsys.readouterr().out
-    assert "N-001  created" in out and "terminal" in out and NOTE.as_posix() in out
 
 
 def test_no_declines_without_terminal(world: tuple[Path, Path]) -> None:
