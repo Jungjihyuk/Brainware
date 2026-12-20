@@ -1,4 +1,4 @@
-"""Claude Code 훅: 입력 훅의 출력 · 기록 · 실패해도 조용히 · 속도."""
+"""Claude Code 훅: 입구 게이트 · 지시문 · 기록 · 실패해도 조용히 · 속도."""
 
 from __future__ import annotations
 
@@ -13,17 +13,23 @@ import pytest
 from brainware import index
 from brainware.config import VaultConfig
 from brainware.interfaces import hooks
-from brainware.status import signal_log
+from brainware.status import signal_log, signal_rules
 from brainware.status.signal_log import (
     ANSWERED,
     ASKED,
     DECLINED,
-    JUDGED,
+    GATE,
     MISSED,
     REPROMPTED,
     Signal,
 )
 from vault_defaults import ALLOW, DENY, NOTES, TOML
+
+
+@pytest.fixture(autouse=True)
+def human_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    """기본은 터미널에서 사람이 띄운 세션."""
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
 
 
 @pytest.fixture
@@ -56,67 +62,141 @@ def _prompt(text: str, cwd: Path, session: str = "s1") -> dict[str, Any]:
             "session_id": session}  # fmt: skip
 
 
-def test_concept_question_in_project_gets_directive(setup: tuple[Path, Path]) -> None:
-    """등록한 프로젝트 안의 개념 질문 → additionalContext에 개념과 한 줄로 묻기 지시."""
+def _context(out: str) -> str:
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_human_prompt_in_project_gets_fixed_directive(setup: tuple[Path, Path]) -> None:
+    """등록 프로젝트 안의 사람 말 → 고정 지시문. 코드가 뽑은 개념 이름은 없다."""
     home, app = setup
-    out = json.loads(_run(home, _prompt("MCP Apps는 무슨 기술이야?", app / "src")))
-    text = out["hookSpecificOutput"]["additionalContext"]
-    assert out["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
-    assert "「MCP Apps」를 이 프로젝트의 모름으로 남길까요?" in text and "맨 끝에 한 줄로" in text
+    out = _run(home, _prompt("MCP Apps는 무슨 기술이야?", app / "src"))
+    assert json.loads(out)["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
+    assert _context(out) == signal_rules.DIRECTIVE
+    assert "「MCP Apps」" not in _context(out)
     [row] = signal_log.read(home, "s1")
-    assert (row.kind, row.ask, row.rules, row.project) == (JUDGED, True, ["A1"], str(app.resolve()))
-    assert row.prompt_hash == signal_log.fingerprint("MCP Apps는 무슨 기술이야?")
+    assert (row.kind, row.ask, row.project, row.prompt_hash) == (GATE, True, str(app.resolve()), "")
 
 
-def test_outside_project_says_learning_list_and_no_signal_says_nothing(
+AGENT_MAIL = (
+    "──── From: ORCA_SESSION_ID:5E90 (orca_session_id:5e90) (status) ────\n"
+    "Subject: 확인\nKV 캐시가 뭐야?\n[Agent mail. Status never wakes]"
+)
+
+
+def test_agent_mail_and_task_notification_stop_at_gate(setup: tuple[Path, Path]) -> None:
+    """기계 표지로 시작하는 입력 → 출력 없음, 기록에는 멈춘 이유만."""
+    home, app = setup
+    assert _run(home, _prompt(AGENT_MAIL, app)) == ""
+    assert _run(home, _prompt("<task-notification>done</task-notification>", app)) == ""
+    rows = signal_log.read(home, "s1")
+    assert [(r.kind, r.ask, r.reason, r.concepts, r.prompt_hash) for r in rows] == [
+        (GATE, False, signal_rules.REASON_MACHINE, [], "")
+    ] * 2
+
+
+def test_long_paste_says_nothing(setup: tuple[Path, Path]) -> None:
+    home, app = setup
+    assert _run(home, _prompt("로그\n" * 20 + "이거 뭐야?", app)) == ""
+    assert _run(home, _prompt("가" * 501, app)) == ""
+    assert {r.reason for r in signal_log.read(home)} == {signal_rules.REASON_LONG}
+
+
+@pytest.mark.parametrize("entry", ["orca", "sdk-cli", "sdk-py", ""])
+def test_sessions_people_do_not_watch_say_and_record_nothing(
+    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    """Orca · SDK 등 사람이 보지 않는 세션 → 출력 · 기록 없음."""
+    home, app = setup
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entry)
+    assert _run(home, _prompt("MoE가 뭐야", app)) == ""
+    assert signal_log.read(home) == []
+
+
+def test_desktop_code_tab_is_a_human_session(
+    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, app = setup
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")
+    assert _context(_run(home, _prompt("MoE가 뭐야", app))) == signal_rules.DIRECTIVE
+
+
+def test_outside_registered_projects_says_and_records_nothing(
     setup: tuple[Path, Path], tmp_path: Path
 ) -> None:
     home, _ = setup
-    out = json.loads(_run(home, _prompt("양자화가 뭐야", tmp_path)))
-    assert "「양자화」를 학습 목록에 남길까요?" in out["hookSpecificOutput"]["additionalContext"]
-    assert _run(home, _prompt("오늘 날씨 좋다", tmp_path)) == ""
-    assert [r.ask for r in signal_log.read(home, "s1")] == [True, False]
+    assert _run(home, _prompt("양자화가 뭐야", tmp_path)) == ""
+    assert signal_log.read(home) == []
 
 
-def test_decline_and_missed_report_are_recorded(setup: tuple[Path, Path]) -> None:
-    """물은 뒤 "아니" → 거절 기록, 신호 없던 문장 뒤 "왜 안 물어봐?" → 놓침 기록 · 다음엔 잡힘."""
+FALSE_POSITIVES = [
+    "봇이라는건 터미널로 켜서 요청하는거지?",
+    "무슨 일이 있었던 거야",
+    "설계 다시 보여 줘",
+    "작",
+    "고칠 곳 정리해 줘",
+    "...",
+    "MCP",
+    "Command 목록이 떴네",
+]
+FRAGMENTS = ["봇이라는건", "터미널로 켜서 요청하는거", "무슨", "설계", "작", "고칠 곳", "...",
+             "MCP", "Command"]  # fmt: skip
+
+
+def test_false_positive_inputs_never_become_concepts(setup: tuple[Path, Path]) -> None:
+    """예전에 잘못 뽑던 조각이 든 입력 → 지시문에 그 조각이 물을 개념으로 들어가지 않는다."""
+    home, app = setup
+    for i, prompt in enumerate(FALSE_POSITIVES):
+        text = _context(_run(home, _prompt(prompt, app, f"s{i}")))
+        assert not [f for f in FRAGMENTS if f"「{f}」" in text], prompt
+
+
+def test_decline_after_question_is_kept_across_sessions(setup: tuple[Path, Path]) -> None:
+    """물은 뒤 "아니" → 거절 기록 · 지시 없음. 다른 세션의 지시문 거절 목록에 그 개념이 있다."""
     home, app = setup
     _run(home, _prompt("MoE가 뭐야", app))
     signal_log.record(home, Signal(signal_log.read(home)[0].at, "s1", ASKED, ["MoE"]))
     assert _run(home, _prompt("아니 괜찮아", app)) == ""
     assert signal_log.read(home, "s1")[-1].kind == DECLINED
-    quiet = "Rust 소유권 정리 좀"
-    assert _run(home, _prompt(quiet, app, "s2")) == ""
-    assert _run(home, _prompt("왜 안 물어봐?", app, "s2")) != ""
-    kinds = [r.kind for r in signal_log.read(home, "s2")]
-    assert kinds == [JUDGED, MISSED, JUDGED]
-    assert _run(home, _prompt(quiet, app, "s3")) != ""  # 놓친 문장은 이제 잡힌다
+    assert _run(home, _prompt("아니 이건 뭐야", app, "s2")) != ""  # 묻지 않았으면 거절이 아님
+    text = _context(_run(home, _prompt("양자화는 뭐야", app, "s3")))
+    assert "묻지 않을 개념 — 거절함: 「MoE」" in text
+
+
+def test_asked_and_known_are_listed(setup: tuple[Path, Path]) -> None:
+    """이 세션에서 이미 물은 개념 · 이미 앎으로 남긴 개념이 목록에 붙는다."""
+    from brainware.interfaces.dashboard import set_known
+
+    home, app = setup
+    set_known(home, "양자화", yes=True, who="cli")
+    _run(home, _prompt("MoE가 뭐야", app))
+    signal_log.record(home, Signal(signal_log.read(home)[0].at, "s1", ASKED, ["MoE"]))
+    text = _context(_run(home, _prompt("KV 캐시는?", app)))
+    assert "이미 앎: 「양자화」" in text and "이 대화에서 이미 물음: 「MoE」" in text
+
+
+def test_missed_report_is_recorded_and_still_gets_directive(setup: tuple[Path, Path]) -> None:
+    home, app = setup
+    assert _context(_run(home, _prompt("왜 안 물어봐?", app))) == signal_rules.DIRECTIVE
+    assert [r.kind for r in signal_log.read(home, "s1")] == [MISSED, GATE]
 
 
 def test_failures_are_silent(setup: tuple[Path, Path], tmp_path: Path) -> None:
-    """깨진 입력 · 깨진 색인 · 쓸 수 없는 기록 폴더여도 출력 없이 0."""
+    """깨진 입력 · 쓸 수 없는 기록 폴더여도 출력 없이 0."""
     home, app = setup
     assert _run(home, "not json") == ""
     assert _run(home, "[1, 2]") == ""
-    (home / "index" / "obsidian.json").write_text("{broken", encoding="utf-8")
-    assert _run(home, _prompt("MoE가 뭐야", app)) == ""
     bad = tmp_path / "not-a-folder"
     bad.write_text("x", encoding="utf-8")  # 기록 폴더 자리에 파일 → 쓰기 실패
     assert _run(bad, _prompt("MoE가 뭐야", app)) == ""
 
 
-def test_prompt_hook_is_fast_with_a_big_index(setup: tuple[Path, Path]) -> None:
-    """볼트 용어 3000개 · 기록 2000줄이어도 1초 안."""
+def test_prompt_hook_is_fast_with_a_long_log(setup: tuple[Path, Path]) -> None:
+    """기록 2000줄이어도 1초 안."""
     home, app = setup
-    f = home / "index" / "obsidian.json"
-    data = json.loads(f.read_text(encoding="utf-8"))
-    for i in range(1000):
-        data["entries"][f"n{i}.md"] = {"note": {"title": f"개념 {i}", "aliases": [f"alias{i}"],
-                                                "links": [f"링크 {i}"]}}  # fmt: skip
-    f.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     for i in range(2000):
-        signal_log.record(home, Signal(signal_log.read(home)[0].at if i else _now(), f"x{i}",
-                                       JUDGED, [f"개념 {i}"], True))  # fmt: skip
+        signal_log.record(
+            home, Signal(_now(), f"x{i}", DECLINED if i % 2 else ASKED, [f"개념 {i}"])
+        )
     t = time.perf_counter()
     _run(home, _prompt("KV 캐시가 뭐야", app))
     assert time.perf_counter() - t < 1.0
@@ -145,7 +225,7 @@ def test_stop_blocks_once_when_question_is_missing(setup: tuple[Path, Path]) -> 
     _run(home, _prompt("MCP Apps는 무슨 기술이야?", app))
     out = json.loads(_stop(home, "MCP Apps는 MCP 위의 화면 확장입니다."))
     assert out["decision"] == "block"
-    assert "「MCP Apps」를 이 프로젝트의 모름으로 남길까요?" in out["reason"]
+    assert "남길까요?" in out["reason"]
     assert _stop(home, "MCP Apps는 MCP 위의 화면 확장입니다.") == ""  # 같은 판정에 다시 막지 않음
     assert [r.kind for r in signal_log.read(home, "s1")][-1] == REPROMPTED
 
@@ -158,12 +238,9 @@ def test_stop_passes_and_records_asked_when_question_is_there(setup: tuple[Path,
     )
     assert _stop(home, msg) == ""
     rows = signal_log.read(home, "s1")
-    assert [r.kind for r in rows] == [JUDGED, ANSWERED, ASKED]
+    assert [r.kind for r in rows] == [GATE, ANSWERED, ASKED]
     assert rows[1].concepts == ["postMessage", "MCP Apps"] and rows[2].concepts == ["MCP Apps"]
-    # 다음 입력에서 같은 개념은 이미 물음 · "그게 무슨 말이야"는 직전 답의 용어로
-    assert _run(home, _prompt("MCP Apps가 뭐야", app)) == ""
-    again = json.loads(_run(home, _prompt("그게 무슨 말이야?", app)))
-    assert "「postMessage」" in again["hookSpecificOutput"]["additionalContext"]
+    assert "이미 물음: 「MCP Apps」" in _context(_run(home, _prompt("그게 무슨 말이야?", app)))
 
 
 def test_stop_does_nothing_without_a_pending_ask_or_when_already_continuing(
@@ -180,13 +257,14 @@ def test_stop_does_nothing_without_a_pending_ask_or_when_already_continuing(
 
 
 def test_unknown_left_after_hook_question_keeps_rule(setup: tuple[Path, Path]) -> None:
-    """훅이 묻기로 판정한 개념을 남기면 rule이 붙고, 판정 없이 남긴 것은 비어 있다."""
+    """훅 지시 뒤 물은 개념을 남기면 rule이 hook, 묻지 않고 남긴 것은 비어 있다."""
     from brainware.interfaces.dashboard import set_known
     from brainware.status import events
 
     home, app = setup
     _run(home, _prompt("그 KV 캐시가 뭐야", app))
+    _stop(home, "KV 캐시는 …\n\n「KV 캐시」를 이 프로젝트의 모름으로 남길까요?")
     set_known(home, "KV 캐시", yes=False, who="mcp", where=app)
     set_known(home, "양자화", yes=False, who="cli", where=app)
     got = {e.what: e.rule for e in events.from_own(home)}
-    assert got == {"KV 캐시": "A1", "양자화": ""}
+    assert got == {"KV 캐시": "hook", "양자화": ""}

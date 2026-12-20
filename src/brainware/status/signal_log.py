@@ -1,9 +1,9 @@
 """모름 신호 기록: `~/.brainware/signals.jsonl`에 덧붙이기만 한다.
 
-훅이 판정할 때마다 한 줄, 그 뒤의 일(답의 용어 · 물음 · 다시 쓰게 함 · 거절 · 놓침 신고)도 한 줄씩.
-세션 안의 "이미 물음 · 거절", 직전 답의 용어, 같은 개념을 또 물었는지, 놓친 문장은
-모두 이 기록만으로 계산하므로 같은 기록 · 같은 입력이면 늘 같은 판정이 나온다.
-입력 문장은 적지 않고 정리한 문장의 지문(`fingerprint`)만 적는다.
+입력이 게이트를 지나거나 멈출 때마다 한 줄, 그 뒤의 일(물음 · 거절 · 놓침 신고)도 한 줄씩.
+이미 물음 · 거절 목록과 "물은 비율"은 모두 이 기록만으로 계산한다.
+입력 문장은 적지 않는다 (놓침 신고만 정리한 문장의 지문 `fingerprint`).
+옛 줄(`judged` · `answered` · `reprompted`)은 지우지 않고 읽기만 한다.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ __all__ = [
     "ANSWERED",
     "ASKED",
     "DECLINED",
+    "GATE",
     "JUDGED",
     "MISSED",
     "REPROMPTED",
@@ -33,18 +34,19 @@ __all__ = [
 ]
 
 LOG_REL = "signals.jsonl"
-JUDGED = "judged"  # 입력 하나를 판정함
-ANSWERED = "answered"  # AI 답에 나온 용어 (되물음 재료)
+GATE = "gate"  # 입력이 게이트를 지남(ask) · 멈춤(reason)
+JUDGED = "judged"  # 옛 줄: 규칙표로 입력 하나를 판정함
+ANSWERED = "answered"  # 옛 줄: AI 답에 나온 용어
 ASKED = "asked"  # AI가 답 끝에 남길지 물음
-REPROMPTED = "reprompted"  # 질문이 빠져 한 번 다시 쓰게 함
+REPROMPTED = "reprompted"  # 옛 줄: 질문이 빠져 한 번 다시 쓰게 함
 DECLINED = "declined"  # 사용자가 남기지 않겠다고 함
 MISSED = "missed"  # 사용자가 "왜 안 물어봐?"로 놓침을 알림
-KINDS = (JUDGED, ANSWERED, ASKED, REPROMPTED, DECLINED, MISSED)
+KINDS = (GATE, JUDGED, ANSWERED, ASKED, REPROMPTED, DECLINED, MISSED)
 
 
 @dataclass
 class Signal:
-    """신호 기록 한 줄. 판정이 아닌 줄은 `ask` · `rules` · `strength`를 비워 둔다."""
+    """신호 기록 한 줄. `ask`는 게이트를 지났나, `rules` · `strength`는 옛 판정 줄에만."""
 
     at: datetime
     session: str

@@ -522,6 +522,5 @@ def test_prompt_and_unknown_directions_use_dashboard(home: Path) -> None:
 
     prompts = run(home, body)
     assert "dashboard" in prompts and "checkpoint" not in prompts
-    j = signals.Judgment(True, ("A1",), "중", ("MoE",))
-    for guide in (INSTRUCTIONS, signals.directive(j, in_project=True)):
+    for guide in (INSTRUCTIONS, signals.directive()):
         assert "dashboard(known=" in guide and "checkpoint" not in guide
