@@ -212,3 +212,46 @@ def test_cli_not_terminal_opens_nothing(
     monkeypatch.setattr(cli, "is_terminal", lambda: False)
     assert cli.main(["--home", str(home), "note", "N-001"]) == 2
     assert opened == [] and notes.drafts(home)["N-001"].open
+
+
+# ---- 채팅 안 화면이 막힐 때: 이 초안만 여는 표로 브라우저 화면을 연다 ----------------
+
+
+def _get_no_redirect(s: BrainwareServer, path: str) -> tuple[int, dict[str, str]]:
+    import http.client
+
+    c = http.client.HTTPConnection("127.0.0.1", s.port)
+    c.request("GET", path)
+    r = c.getresponse()
+    r.read()
+    return r.status, dict(r.getheaders())
+
+
+def test_pass_link_opens_only_that_open_draft(
+    srv: BrainwareServer, world: tuple[Path, VaultConfig]
+) -> None:
+    home, v = world
+    srv.note_passes["N-001"] = "p" * 43
+    assert _get_no_redirect(srv, "/note/N-001?pass=wrong")[0] == 403
+    assert _get_no_redirect(srv, "/note/N-002?pass=" + "p" * 43)[0] == 403
+    code, head = _get_no_redirect(srv, "/note/N-001?pass=" + "p" * 43)
+    assert code == 303 and head["Location"] == "/note/N-001"
+    assert f"bw_key={KEY}" in head["Set-Cookie"]
+    notes.decline(home, "N-001", "screen", (v.path,))
+    assert _get_no_redirect(srv, "/note/N-001?pass=" + "p" * 43)[0] == 403  # 정해지면 못 쓴다
+
+
+def test_carry_encoding_roundtrip() -> None:
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node가 없다")
+    html = note_screen.template()
+    fns = [ln for ln in html.splitlines() if ln.startswith(("function b64(", "function unb64("))]
+    text = '# 제목 ✓\n본문 — </script> & "따옴표"\n'
+    js = "\n".join(fns) + f"\nconst t={json.dumps(text)};const e=b64(t);"
+    js += "process.stdout.write(JSON.stringify([/^[A-Za-z0-9_-]+$/.test(e), unb64(e)===t]));"
+    out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [True, True]

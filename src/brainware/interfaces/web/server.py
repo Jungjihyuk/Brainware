@@ -117,8 +117,34 @@ class _Handler(BaseHTTPRequestHandler):
         return True
 
     # ---- 요청 ----
+    def _note_pass(self) -> bool:
+        """채팅 안 화면이 연 링크 `/note/<번호>?pass=…`: 표가 맞으면 열쇠 쿠키를 주고 연다.
+
+        표는 초안마다 따로이고, 초안이 아직 정해지지 않았을 때만 쓸 수 있다.
+        """
+        split = urlsplit(self.path)
+        given = parse_qs(split.query).get("pass")
+        if not given or not split.path.startswith("/note/") or not self._host_ok():
+            return False
+        nid = unquote(split.path.rsplit("/", 1)[1])
+        want = self.server.note_passes.get(nid, "")
+        ok = bool(want) and hmac.compare_digest(want.encode(), given[0].encode())
+        if ok and self.server.home is not None:
+            from brainware.workflows import notes
+
+            d = notes.drafts(self.server.home).get(nid)
+            ok = d is not None and d.open
+        if not ok:
+            self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
+            return True
+        cookie = f"{COOKIE}={self.server.key}; HttpOnly; SameSite=Strict; Path=/"
+        self._send(
+            HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": split.path, "Set-Cookie": cookie}
+        )
+        return True
+
     def do_GET(self) -> None:  # noqa: N802
-        if not self._guard():
+        if self._note_pass() or not self._guard():
             return
         given, from_query = self._given_key()
         path = urlsplit(self.path).path
@@ -304,6 +330,7 @@ class BrainwareServer(ThreadingHTTPServer):
         self.home = home
         self.knowledge_roots = knowledge_roots
         self.vault = vault
+        self.note_passes: dict[str, str] = {}  # 초안 번호 → 채팅 안 화면이 브라우저로 넘길 표
         p = self.server_address[1]
         self.allowed_hosts = {f"{LOOPBACK}:{p}", f"localhost:{p}"}
         self.allowed_origins = {f"http://{LOOPBACK}:{p}", f"http://localhost:{p}"}

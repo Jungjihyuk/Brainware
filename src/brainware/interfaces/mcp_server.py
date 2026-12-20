@@ -789,6 +789,10 @@ async def document_note(
         note = note_screen.view(v, d)
         meta = {NOTE_META: json.loads(redact(json.dumps({"note": note}, ensure_ascii=False)))}
         meta[NOTE_META]["token"] = tokens[d.id]
+        # 앱이 화면의 도구 부르기를 막을 때 (예: Code 탭) 브라우저로 이어 저장할 링크
+        meta[NOTE_META]["browser"] = note_screen.browser_link(
+            cfg.home, v, cfg.knowledge_roots, d.id
+        )
         text = f"{head}\n(사용자 화면에 초안 확인 화면이 떠 있다.) {tail}\n{again}{warn}"
         return CallToolResult.model_validate(
             {"content": [{"type": "text", "text": redact(text)}], "_meta": meta}

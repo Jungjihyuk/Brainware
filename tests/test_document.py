@@ -196,3 +196,18 @@ def test_model_cannot_save_with_app_tool(world: tuple[Path, Path], browser: list
     r = _session(home, body)
     assert "하지 않았다" in r.content[0].text
     assert not (vault / NOTE).exists() and notes.drafts(home)["N-001"].open
+
+
+def test_in_chat_result_carries_browser_link_without_key(
+    world: tuple[Path, Path], apps: None, browser: list[str]
+) -> None:
+    home, _ = world
+    from brainware.interfaces.mcp_server import NOTE_META
+
+    r = _session(home, lambda c: c.call_tool("document", ARGS))
+    link = r.meta[NOTE_META]["browser"]
+    (srv,) = note_screen._servers.values()  # pyright: ignore[reportPrivateUsage]
+    assert link.startswith("http://127.0.0.1:") and "/note/N-001?pass=" in link
+    assert srv.key not in link and browser == []  # 브라우저는 사람이 누를 때만 연다
+    assert link.split("?pass=", 1)[1] == srv.note_passes["N-001"]
+    assert link not in "\n".join(x.text for x in r.content)

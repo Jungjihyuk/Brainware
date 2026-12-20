@@ -7,6 +7,7 @@ from typing import Any
 
 def model_tools(tools: list[Any]) -> list[Any]:
     """앱 전용(`_meta.ui.visibility == ["app"]`)을 뺀 도구."""
+
     def app_only(t: Any) -> bool:
         meta: dict[str, Any] = dict(t.meta or {})
         ui: dict[str, Any] = dict(meta.get("ui") or {})

@@ -131,3 +131,12 @@ def open_local(
     srv = local_server(home, vault, roots)
     opened = open_browser(srv.url_for(f"/note/{nid}"))
     return srv.url_for(f"/note/{nid}", with_key=False), opened
+
+
+def browser_link(home: Path, vault: VaultConfig | None, roots: tuple[Path, ...], nid: str) -> str:
+    """채팅 안 화면이 막힐 때 열 로컬 화면 주소 (이 초안만 여는 표, 열쇠 없음)."""
+    import secrets
+
+    srv = local_server(home, vault, roots)
+    token = srv.note_passes.setdefault(nid, secrets.token_urlsafe(32))
+    return srv.url_for(f"/note/{nid}", with_key=False) + f"?pass={token}"

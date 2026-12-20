@@ -220,7 +220,7 @@ function checkFolder(f) {
 }
 
 // ---- 상태 ----
-const S = { note: null, title: "", body: "", folder: "", newFolder: "", tab: "view", busy: false, banner: null, sure: false, via: "none" };
+const S = { note: null, title: "", body: "", folder: "", newFolder: "", tab: "view", busy: false, banner: null, sure: false, via: "none", browser: "", blocked: false };
 function edited() { return S.note && (S.title !== S.note.title || S.body !== S.note.body); }
 function chosenFolder() { return S.folder === NEW ? S.newFolder.trim().replace(/^\/+|\/+$/g, "") : S.folder; }
 function wherePath() {
@@ -258,7 +258,7 @@ function render() {
     el("div", { class: "pill " + state[0] }, state[1])));
   if (S.banner) {
     const b = S.banner;
-    app.append(el("div", { class: "banner " + b.kind, role: "status" }, el("b", {}, b.head), b.path ? el("div", { class: "mono" }, b.path) : null, b.text ? el("p", {}, b.text) : null));
+    app.append(el("div", { class: "banner " + b.kind, role: "status" }, el("b", {}, b.head), b.path ? el("div", { class: "mono" }, b.path) : null, b.text ? el("p", {}, b.text) : null, b.small ? el("p", { class: "mono", style: "font-size:12px;opacity:.8" }, b.small) : null));
   }
   app.append(el("div", { class: "cols" }, mainCard(open), open ? sidePanel(ed) : closedSide()));
   sizeChanged();
@@ -323,16 +323,19 @@ function sidePanel(ed) {
       el("input", { id: "newdir", value: S.newFolder, placeholder: "예: MCP/확장", oninput: (e) => { S.newFolder = e.target.value; refreshSide(true); } }),
       el("div", { class: folderErr ? "err" : "hint" }, folderErr || "/ 로 두 단계까지. .. · 숨김 폴더 · 닫힌 폴더는 안 돼요"),
     ] : null);
-  const save = el("button", { class: "btn go", disabled: S.busy || !!bad, title: bad || null, onclick: () => decide("save") }, S.busy ? "저장하는 중…" : ed ? "고친 대로 저장" : "이대로 저장");
+  const save = S.blocked
+    ? el("button", { class: "btn go", disabled: !S.browser, onclick: openBrowser }, "브라우저에서 열어 저장")
+    : el("button", { class: "btn go", disabled: S.busy || !!bad, title: bad || null, onclick: () => decide("save") }, S.busy ? "저장하는 중…" : ed ? "고친 대로 저장" : "이대로 저장");
   const acts = el("div", { class: "acts" }, save,
     S.tab === "view" && !ed ? el("button", { class: "btn line", disabled: S.busy, onclick: () => { S.tab = "edit"; render(); } }, "고치기") : null,
     ed ? el("button", { class: "btn plain", disabled: S.busy, onclick: () => { S.title = n.title; S.body = n.body; render(); } }, "고친 것 되돌리기") : null,
-    el("button", { class: "btn drop" + (S.sure ? " sure" : ""), disabled: S.busy, onclick: () => { if (!S.sure) { S.sure = true; refreshSide(); } else decide("discard"); } },
+    S.blocked ? null : el("button", { class: "btn drop" + (S.sure ? " sure" : ""), disabled: S.busy, onclick: () => { if (!S.sure) { S.sure = true; refreshSide(); } else decide("discard"); } },
       S.sure ? "한 번 더 누르면 버려요" : "버리기"));
   return el("div", { class: "side" }, where, acts,
-    bad && !S.busy ? el("div", { class: "err" }, bad) : null,
+    bad && !S.busy && !S.blocked ? el("div", { class: "err" }, bad) : null,
     el("div", { class: "foot" }, "저장은 이 화면에서 누른 버튼으로만 돼요. AI는 대신 저장할 수 없어요."),
-    S.via === "app" ? el("div", { class: "foot" }, `브라우저에서 크게 보기: brainware note ${n.id}`) : null);
+    S.via === "app" && S.browser && !S.blocked ? el("button", { class: "btn plain", onclick: openBrowser }, "브라우저에서 크게 보기") : null,
+    S.via === "app" ? el("div", { class: "foot" }, `터미널에서 다시 열기: brainware note ${n.id}`) : null);
 }
 function refreshSide(keepFocus) {
   const side = document.querySelector(".side");
@@ -356,6 +359,11 @@ const OUTCOME = {
   refused: (r) => ({ kind: "no", head: "이 위치에는 저장할 수 없어요", path: r.path, text: (r.message ? r.message + " — " : "") + "볼트에는 아무것도 만들지 않았어요." }),
   declined: (r) => ({ kind: "gone", head: "버린 초안", text: `${r.note ? r.note.id : ""} 「${r.note ? r.note.title : ""}」는 저장하지 않기로 했어요. 기록에는 남고, 볼트에는 아무것도 없어요.` }),
   error: (r) => ({ kind: "no", head: "정하지 못했어요", text: r.message || "다시 시도해 주세요." }),
+  blocked: (r) => ({ kind: "part", head: "이 앱은 화면에서 저장을 보낼 수 없어요",
+    text: (S.browser ? "초안은 그대로 기다려요. '브라우저에서 열어 저장'을 누르면 같은 화면이 브라우저에 열리고, 지금 고친 내용 그대로 저장할 수 있어요."
+      : `초안은 그대로 기다려요. 터미널에서 brainware note ${S.note ? S.note.id : ""} 로 브라우저 화면을 열어 저장해 주세요.`),
+    small: r.message ? `앱이 보낸 말: ${r.message}` : "" }),
+  opened: () => ({ kind: "ok", head: "브라우저에 확인 화면을 열었어요", text: "브라우저 화면에서 저장하거나 버려 주세요. 이 화면은 닫아도 돼요." }),
 };
 async function decide(action) {
   if (S.busy || !isOpen()) return;
@@ -368,9 +376,39 @@ async function decide(action) {
   const keep = { title: S.title, body: S.body, folder: S.folder, newFolder: S.newFolder, tab: S.tab };
   if (r.note) load(r.note);
   if (isOpen()) Object.assign(S, keep);  // 다시 정할 수 있으면 고친 것을 그대로 둔다
+  if (r.outcome === "blocked") S.blocked = true;
   S.banner = (OUTCOME[r.outcome] || OUTCOME.error)(r);
   render();
   window.scrollTo(0, 0);
+}
+
+// ---- 채팅 안 → 브라우저: 고친 것은 주소의 # 뒤에만 (서버로 가지 않는다) ----
+const CARRY_MAX = 60000;
+function b64(s) { const b = new TextEncoder().encode(s); let t = ""; for (const x of b) t += String.fromCharCode(x); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64(s) { const t = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return new TextDecoder().decode(Uint8Array.from(t, c => c.charCodeAt(0))); }
+function openBrowser() {
+  if (!S.browser) return;
+  let url = S.browser;
+  if (edited() || chosenFolder()) {
+    const carry = b64(JSON.stringify({ title: S.title, body: S.body, folder: chosenFolder() }));
+    if (carry.length <= CARRY_MAX) url += "#d=" + carry;
+  }
+  post({ jsonrpc: "2.0", id: ++rpcId, method: "ui/open-link", params: { url } });
+  S.banner = OUTCOME.opened(); render();
+}
+function takeCarried() {
+  const m = /^#d=([A-Za-z0-9_-]+)$/.exec(location.hash || "");
+  if (!m || !isOpen()) return;
+  try {
+    const c = JSON.parse(unb64(m[1]));
+    if (typeof c.title === "string") S.title = c.title;
+    if (typeof c.body === "string") S.body = c.body;
+    if (typeof c.folder === "string" && c.folder) {
+      if ((S.note.folders || []).includes(c.folder)) S.folder = c.folder; else { S.folder = NEW; S.newFolder = c.folder; }
+    }
+    S.banner = { kind: "ok", head: "채팅 안 화면에서 고친 내용을 가져왔어요", text: "확인하고 저장하거나 버려 주세요." };
+  } catch (_) { /* 깨진 주소면 원래 초안 그대로 */ }
+  history.replaceState(null, "", location.pathname);
 }
 
 // ---- 주고받기: 로컬 화면(/api/note) 또는 채팅 안(MCP Apps) ----
@@ -390,14 +428,19 @@ const T = {
   async decide(id, payload) {
     if (S.via === "app") {
       const reqId = ++rpcId;
-      const res = await new Promise((resolve, reject) => {
-        waiting.set(reqId, { resolve, reject });
-        post({ jsonrpc: "2.0", id: reqId, method: "tools/call", params: { name: "note_decide", arguments: { id, token, ...payload } } });
-      });
+      let res;
+      try {
+        res = await new Promise((resolve, reject) => {
+          waiting.set(reqId, { resolve, reject });
+          post({ jsonrpc: "2.0", id: reqId, method: "tools/call", params: { name: "note_decide", arguments: { id, token, ...payload } } });
+        });
+      } catch (e) {  // 앱이 화면의 도구 부르기를 막았다 — Brainware까지 오지 않았다
+        return { outcome: "blocked", message: String(e && e.message || e) };
+      }
       const got = fromResult(res);
       if (got && got.outcome) return got;
       const text = ((res && res.content) || []).map(c => c.text || "").join(" ");
-      return { outcome: "error", message: text || "앱이 답을 주지 않았어요" };
+      return { outcome: res && res.isError ? "blocked" : "error", message: text || "앱이 답을 주지 않았어요" };
     }
     const resp = await fetch(`/api/note/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), credentials: "same-origin" });
     const got = await resp.json().catch(() => ({}));
@@ -411,6 +454,8 @@ window.addEventListener("message", ev => {
   if (!m || m.jsonrpc !== "2.0") return;
   if (m.id != null && m.id === initId) {
     post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+    const caps = (m.result && m.result.hostCapabilities) || {};
+    if (!caps.serverTools) { S.blocked = true; if (S.note) { S.banner = OUTCOME.blocked({ message: "" }); render(); } }
     const theme = m.result && m.result.hostContext && m.result.hostContext.theme;
     if (theme === "dark" || theme === "light") document.documentElement.setAttribute("data-theme", theme);
     return;
@@ -422,14 +467,17 @@ window.addEventListener("message", ev => {
   }
   if (m.method === "ui/notifications/tool-result") {
     const got = fromResult(m.params || {});
-    if (got && got.note) { token = got.token || ""; S.via = "app"; S.banner = null; load(got.note); render(); }
+    if (got && got.note) {
+      token = got.token || ""; S.browser = got.browser || ""; S.via = "app";
+      load(got.note); S.banner = S.blocked && isOpen() ? OUTCOME.blocked({ message: "" }) : S.banner; render();
+    }
   }
 });
 (function start() {
   const raw = document.getElementById("note-data").textContent.trim();
   let data = null;
   try { data = JSON.parse(raw.replace("/*__NOTE_DATA__*/", "")); } catch (_) { data = null; }
-  if (data && data.note) { S.via = "local"; load(data.note); render(); return; }
+  if (data && data.note) { S.via = "local"; load(data.note); takeCarried(); render(); return; }
   if (window.parent !== window) {
     S.via = "app-wait"; render();
     initId = ++rpcId;
