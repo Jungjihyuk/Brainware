@@ -119,10 +119,13 @@ WEEK = timedelta(days=7)
 
 
 def week_line(sigs: list[Signal], now: datetime, span: timedelta = WEEK) -> str:
-    """최근 7일 한 줄: 게이트 지남 · 물음 · 비율 · 멈춤(이유별) · 거절."""
+    """최근 7일 한 줄: 게이트 지남 · 물음 · 비율 · 멈춤(이유별) · 거절.
+
+    물음은 프로젝트가 적힌 줄만 센다 (옛 끝내기 훅 줄에는 프로젝트가 없다).
+    """
     recent = [s for s in sigs if now - s.at <= span]
     passed = sum(1 for s in recent if s.kind == GATE and s.ask)
-    asked = sum(1 for s in recent if s.kind == ASKED)
+    asked = sum(1 for s in recent if s.kind == ASKED and s.project)
     stops = Counter(s.reason for s in recent if s.kind == GATE and not s.ask)
     no = sum(1 for s in recent if s.kind == DECLINED)
     rate = f" ({asked * 100 // passed}%)" if passed else ""

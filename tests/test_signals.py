@@ -120,7 +120,8 @@ def test_week_line_counts_only_the_last_seven_days() -> None:
         old,
         _sig("s1", GATE, ask=True),
         _sig("s1", GATE, ask=True),
-        _sig("s1", ASKED, ("MoE",)),
+        Signal(datetime(2026, 12, 20, 10), "s1", ASKED, ["MoE"], project="/p"),
+        _sig("s0", ASKED, ("양자화",)),  # 옛 끝내기 훅 줄 (프로젝트 없음)은 세지 않는다
     ]
     sigs.append(Signal(now, "s2", GATE, reason=signal_rules.REASON_MACHINE))
     line = signals.week_line(sigs, now)
