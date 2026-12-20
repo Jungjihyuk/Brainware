@@ -483,15 +483,17 @@ def test_ai_asks_in_one_line_before_recording_unknown() -> None:
     assert "where=" in INSTRUCTIONS and "묻지 않고 남기지 않는다" in INSTRUCTIONS
 
 
-def test_ai_asks_after_answering_a_concept_question() -> None:
-    """안내문: 개념 질문에 답한 끝에 꼭 묻고, 도구를 안 부른 답에도 적용하며, 앞쪽에 둔다."""
+def test_unknown_paragraph_suggests_only_when_sure_and_defers_to_hook() -> None:
+    """안내문: 확실할 때만 한 줄로 제안하고 훅 지시를 따른다 ("꼭"은 없다). 앞쪽에 둔다."""
     from brainware.interfaces.mcp_server import INSTRUCTIONS
 
     assert "무엇인지" in INSTRUCTIONS and "어떻게 동작하는지" in INSTRUCTIONS
-    assert "맨 끝에 한 줄로 꼭" in INSTRUCTIONS
+    assert "꼭" not in INSTRUCTIONS.split("모름 (")[1].split("복습할 때")[0]
+    assert "확실할 때만 한 줄로 제안한다" in INSTRUCTIONS
+    assert "Brainware 훅 지시가 있으면 그것을 따른다" in INSTRUCTIONS
     assert "도구를 부르지 않은 답에도" in INSTRUCTIONS
     assert "한 번만 묻고" in INSTRUCTIONS
-    assert INSTRUCTIONS.index("모름 —") < INSTRUCTIONS.index("복습할 때")
+    assert INSTRUCTIONS.index("모름 (") < INSTRUCTIONS.index("복습할 때")
 
 
 def test_dashboard_request_goes_to_dashboard_not_map(home: Path) -> None:
