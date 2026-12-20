@@ -552,6 +552,39 @@ def _cmd_web(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hook(args: argparse.Namespace) -> int:
+    from brainware.interfaces import hooks
+
+    home = Path(args.home).expanduser() if args.home else None
+    return hooks.run(args.kind, sys.stdin, sys.stdout, home)
+
+
+def _cmd_hooks(args: argparse.Namespace) -> int:
+    from brainware.interfaces import hooks
+    from brainware.store import claude_settings
+
+    cfg = start(Path(args.home).expanduser() if args.home else None)
+    path = Path(args.settings).expanduser() if args.settings else claude_settings.default_path()
+
+    def confirm(question: str) -> bool:
+        if not sys.stdin.isatty():
+            print(question.rsplit("\n", 1)[0])
+            print("터미널이 아니라 묻지 못했습니다. 승인하려면 --yes를 붙여 다시 실행하세요")
+            return False
+        return input(question).strip().lower() in ("y", "yes", "예", "네")
+
+    roots = cfg.knowledge_roots
+    if args.action == "install":
+        out = hooks.install(cfg.home, path, command=args.command, yes=args.yes, confirm=confirm,
+                            roots=roots)  # fmt: skip
+    elif args.action == "uninstall":
+        out = hooks.uninstall(cfg.home, path, yes=args.yes, confirm=confirm, roots=roots)
+    else:
+        out = hooks.status(cfg.home, path)
+    print(out)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="brainware")
     parser.add_argument("--home", help="기록 폴더 (기본 ~/.brainware)")
@@ -658,6 +691,17 @@ def main(argv: list[str] | None = None) -> int:
     p_evidence.add_argument("--alias", action="append", help="다른 이름 (여러 번)")
     p_evidence.add_argument("--json", action="store_true", help="JSON으로 (schema 값이 붙는다)")
     p_evidence.set_defaults(func=_cmd_evidence)
+    p_hook = sub.add_parser("hook", help="Claude Code 훅 입구 (표준 입력 JSON → 표준 출력 JSON)")
+    p_hook.add_argument(
+        "kind", choices=["prompt", "stop"], help="prompt: 입력 훅 · stop: 끝내기 훅"
+    )
+    p_hook.set_defaults(func=_cmd_hook)
+    p_hooks = sub.add_parser("hooks", help="Claude Code 훅 켜기 · 끄기 · 보기 (모름을 물을 때)")
+    p_hooks.add_argument("action", choices=["install", "uninstall", "status"])
+    p_hooks.add_argument("--yes", action="store_true", help="묻지 않고 쓴다")
+    p_hooks.add_argument("--command", default="", help="훅이 부를 brainware 명령 (기본: 지금 것)")
+    p_hooks.add_argument("--settings", default="", help="설정 파일 (기본 ~/.claude/settings.json)")
+    p_hooks.set_defaults(func=_cmd_hooks)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")
     p_web.set_defaults(func=_cmd_web)

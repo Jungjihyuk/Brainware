@@ -125,7 +125,9 @@ WRITE_ATTRS = {
     "truncate", "move", "copy", "copy2", "copyfile",
 }  # fmt: skip
 NOTE_WRITER = SRC / "store" / "note_writer.py"
-ALLOWED_WRITERS = {SRC / "store" / "__init__.py", NOTE_WRITER}
+# Claude Code 설정 파일 쓰기: 사람이 승인한 Brainware 훅 줄만 (기록 폴더 밖의 유일한 예외)
+CLAUDE_SETTINGS = SRC / "store" / "claude_settings.py"
+ALLOWED_WRITERS = {SRC / "store" / "__init__.py", NOTE_WRITER, CLAUDE_SETTINGS}
 
 
 def _write_calls(tree: ast.AST) -> list[tuple[int, str]]:

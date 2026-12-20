@@ -113,6 +113,16 @@ claude mcp add bw -s user -- uvx --from brainware brainware-mcp
 
 말로 해도 된다: "오늘 뭐 해야 해?", "D-002 복습하자", "이거 이번 주는 미룰게".
 
+**모름을 늘 같게 묻기 (훅, 선택)** — 개념을 묻거나("X가 뭐야") 모른다고 하거나("헷갈려") 방금 들은 말을 되물으면, AI가 답 끝에 "「X」를 이 프로젝트의 모름으로 남길까요?"를 한 줄로 묻게 한다. 안내문만 있을 때는 AI가 잊기도 하지만, 훅을 켜면 정해진 규칙표가 입력을 판정해 같은 입력이면 늘 같게 묻고, 질문이 빠지면 한 번 다시 쓰게 한다:
+```sh
+brainware hooks install    # 바꿀 내용을 보여 주고 승인하면 ~/.claude/settings.json에 Brainware 훅 두 줄만 더한다
+brainware hooks status     # 설치 여부와 최근 판정
+brainware hooks uninstall  # Brainware 줄만 뺀다
+```
+- 다른 훅 · 설정은 그대로 두고, 쓰기 전 원본을 `~/.brainware/backup/`에 남긴다. 새로 여는 세션부터 적용된다.
+- 판정은 `~/.brainware/signals.jsonl`에 남는다 — 입력 문장은 적지 않고 지문만 적는다. 묻지 않았는데 물었어야 했다면 "왜 안 물어봐?"라고 하면, 다음부터 같은 문장은 잡는다.
+- 이미 아는 개념 · 이 세션에서 이미 물었거나 거절한 개념 · 저장소 안 파일 이름은 묻지 않는다.
+
 ### 2. Codex (CLI · 데스크톱)
 `~/.codex/config.toml`에 더한다:
 ```toml
@@ -209,6 +219,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware tui [--on 날짜]` | 터미널 대시보드 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware unknown <개념>` | 모르는 개념을 남긴다 (지금 폴더가 든 등록 프로젝트 몫, 밖이면 학습 목록): 남긴 날 + 7일이 마감 |
+| `brainware hooks install · uninstall · status [--yes] [--command …]` | Claude Code 훅 켜기 · 끄기 · 보기: 개념 질문이면 답 끝에 남길지 묻게 한다. 승인 뒤 `~/.claude/settings.json`에 Brainware 줄만 쓴다 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware find <용어> [--alias <별칭> …] [--json]` | 용어에 닿는 노트와 이은 근거 (`same_title` · `same_concept` · `linked` · `title_has` · `heading_has`). `--json`은 다른 도구가 읽는 형식이고 `schema` 값(`brainware.find/1`)이 붙는다 — 칸을 더할 때는 번호가 그대로, 빼거나 뜻을 바꾸면 큰 번호가 오른다 |
 | `brainware evidence <개념> [--alias <별칭> …] [--json]` | 개념의 이해 증거: 노트 · 복습 기록(날짜 · 결과) · 🔁 기억함(생긴 다음 날 이후 힌트 없이 맞힘)과 그날 · 10분 만들기 기록 · Brainware에 남긴 모름(`unknown`, 남긴 날). `--json`은 `brainware.evidence/1`. 카드를 닫을지는 적지 않는다 — 카드 주인(사람 · LanternSpec)이 정한다 |
