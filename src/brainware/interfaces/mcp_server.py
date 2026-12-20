@@ -34,7 +34,7 @@ from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
-from brainware.interfaces import dashboard
+from brainware.interfaces import dashboard, note_screen
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
 from brainware.status.gaps import tidy as tidy_items
@@ -757,7 +757,7 @@ def make_finish(cfg: Config, mid: str, link: str, feeling: str, surface: str) ->
 async def document_note(
     cfg: Config, title: str, body: str, concept: str, ctx: Context[Any] | None
 ) -> str:
-    """초안을 기록에 남기고, 사람에게 직접 뜨는 창에서만 승인을 받아 만든다."""
+    """초안을 기록에 남기고, 사람이 보고 고르는 확인 화면을 연다. 저장은 그 화면의 버튼으로만."""
     try:
         d = notes.propose(cfg.home, title, body, cfg.knowledge_roots, concept, _client(ctx))
     except notes.NoteError as e:
@@ -769,33 +769,18 @@ async def document_note(
             f"{head}\n설정에 쓰기 폴더(`[vault] write_dir`)가 없어 노트 만들기가 꺼져 있다. "
             "사용자가 `~/.brainware/config.toml`에 쓰기 폴더를 적으면 켜진다."
         )
-    rel = f"{v.write_dir}/{notes.file_name(d.title)}"
     warn = f"\n⚠ {w}" if (w := v.write_warning()) else ""
-    later = (
-        f"사용자가 터미널에서 직접 `brainware note {d.id}`로 승인할 수 있다 (AI는 승인할 수 없다)."
+    again = f"다시 열기: 터미널에서 `brainware note {d.id}`"
+    url, opened = note_screen.open_local(cfg.home, v, cfg.knowledge_roots, d.id)
+    shown = (
+        f"브라우저에 확인 화면을 열었다 ({url})."
+        if opened
+        else "브라우저를 열지 못했다 — 사용자가 터미널에서 다시 열어야 한다."
     )
-    if ctx is None or not can_ask(ctx):
-        return f"{head}\n이 앱은 승인 창을 띄울 수 없어 만들지 않았다. {later}{warn}"
-    if hooked := elicitation_hooked():
-        return (
-            f"{head}\n창에 자동으로 답하는 hook이 설정돼 있어({hooked}) 창으로 승인받지 않았다. "
-            f"{later}{warn}"
-        )
-    msg = (
-        f"📝 새 노트를 만들까요?\n경로: {rel}\n(같은 이름의 파일이 있으면 만들지 않습니다)\n"
-        f"────────────────\n{d.body}\n────────────────"
+    return (
+        f"{head}\n{shown} 사용자가 화면에서 보고 고쳐 저장하거나 버린다. "
+        f"AI는 저장할 수 없다 — 사용자에게 화면을 확인해 달라고만 말한다.\n{again}{warn}"
     )
-    opened, form = await elicit(ctx, msg, MakeNoteForm)
-    if not opened:
-        return f"{head}\n승인 창을 띄우지 못해 만들지 않았다. {later}"
-    if form is None or not form.make:
-        notes.decline(cfg.home, d.id, "mcp", cfg.knowledge_roots)
-        return f"사용자가 노트를 만들지 않기로 했다: {d.id} 「{d.title}」"
-    try:
-        done = notes.approve_and_create(cfg.home, v, d.id, "mcp", cfg.knowledge_roots)
-    except notes.NoteError as e:
-        return f"만들지 않았다: {e}"
-    return f"📝 만들었다: {done.path}{warn}"
 
 
 def main() -> None:

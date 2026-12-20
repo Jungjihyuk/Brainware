@@ -19,7 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from brainware.config import VaultConfig
 
 LOOPBACK = "127.0.0.1"
 COOKIE = "bw_key"
@@ -127,6 +129,9 @@ class _Handler(BaseHTTPRequestHandler):
                 HTTPStatus.SEE_OTHER, b"", "text/plain", {"Location": path, "Set-Cookie": cookie}
             )
             return
+        if path.startswith(("/note/", "/api/note/")) and self.server.home is not None:
+            self._get_note(path)
+            return
         if path == "/":  # 첫 화면은 학습 대시보드 (데이터는 /api/dashboard에서)
             from brainware.interfaces import dashboard
 
@@ -164,6 +169,23 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
+    def _get_note(self, path: str) -> None:
+        """노트 초안 확인 화면 (`/note/N-001`) · 그 데이터 (`/api/note/N-001`)."""
+        from brainware.interfaces import note_screen
+
+        assert self.server.home is not None
+        nid = unquote(path.rsplit("/", 1)[1])
+        note = note_screen.find(self.server.home, self.server.vault, nid)
+        if path.startswith("/api/"):
+            if note is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": f"초안이 없다: {nid}"})
+            else:
+                self._json(HTTPStatus.OK, {"note": note})
+            return
+        html = note_screen.page({"note": note} if note is not None else None)
+        status = HTTPStatus.OK if note is not None else HTTPStatus.NOT_FOUND
+        self._send(status, html.encode("utf-8"), "text/html; charset=utf-8")
+
     def do_HEAD(self) -> None:  # noqa: N802
         self.do_GET()
 
@@ -190,6 +212,17 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._guard():
             return
         path = urlsplit(self.path).path
+        if path.startswith("/api/note/") and self.server.home is not None:
+            body = self._body()
+            if body is not None:
+                from brainware.interfaces import note_screen
+
+                out = note_screen.act(
+                    self.server.home, self.server.vault, unquote(path.rsplit("/", 1)[1]),
+                    "screen", self.server.knowledge_roots, body,
+                )  # fmt: skip
+                self._json(HTTPStatus.OK, out)
+            return
         paths = ("/api/review/start", "/api/review/material", "/api/review/answer")
         if path not in paths or self.server.home is None:
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -262,6 +295,7 @@ class BrainwareServer(ThreadingHTTPServer):
         key: str | None = None,
         home: Path | None = None,
         knowledge_roots: tuple[Path, ...] = (),
+        vault: VaultConfig | None = None,
     ) -> None:
         if host != LOOPBACK:
             raise NotLoopbackError(f"로컬 화면은 {LOOPBACK} 에서만 연다 (받은 값: {host})")
@@ -269,6 +303,7 @@ class BrainwareServer(ThreadingHTTPServer):
         self.key = key or secrets.token_urlsafe(32)
         self.home = home
         self.knowledge_roots = knowledge_roots
+        self.vault = vault
         p = self.server_address[1]
         self.allowed_hosts = {f"{LOOPBACK}:{p}", f"localhost:{p}"}
         self.allowed_origins = {f"http://{LOOPBACK}:{p}", f"http://localhost:{p}"}
@@ -279,6 +314,11 @@ class BrainwareServer(ThreadingHTTPServer):
 
     def url(self, with_key: bool = True) -> str:
         base = f"http://{LOOPBACK}:{self.port}/"
+        return base + (f"?key={self.key}" if with_key else "")
+
+    def url_for(self, path: str, with_key: bool = True) -> str:
+        """이 화면의 한 주소. 열쇠는 브라우저에 넘길 때만 붙인다."""
+        base = f"http://{LOOPBACK}:{self.port}{path}"
         return base + (f"?key={self.key}" if with_key else "")
 
     def start_background(self) -> threading.Thread:
