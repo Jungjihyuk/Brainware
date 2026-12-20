@@ -5,6 +5,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
 ### 추가
 
 - **`brainware find <용어> --json`** — 용어에 닿는 노트(경로 · 제목 · 원천 · 있음/일부)와 왜 이었는지 근거를 JSON으로 낸다. 다른 도구(예: LanternSpec)가 노트를 찾을 때 읽는 공개 형식이고 `schema` 값으로 형식을 지킨다. 노트가 없으면 빈 목록과 종료 코드 0
@@ -55,6 +57,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **LanternSpec 프로젝트 읽기** — 부채 카드 · 할 일 문서로 프로젝트에서 쓰는 개념을 모은다 (없어도 된다).
 - **원천이 바뀌지 않았는지 확인** — `brainware audit snapshot` · `compare`.
 
-[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jungjihyuk/Brainware/releases/tag/v0.1.0
