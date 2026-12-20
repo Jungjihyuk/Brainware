@@ -45,6 +45,8 @@ from brainware.secret import install_log_filter, redact
 from brainware.status.gaps import tidy as tidy_items
 from brainware.status.gaps import tidy_text
 from brainware.workflows import make, material, notes, review
+from brainware.workflows.note_format import fit
+from brainware.workflows.note_plan import Plan, UnknownTemplate, index_notes, make_plan
 
 MAP_URI = "ui://brainware/map.html"
 DASHBOARD_URI = "ui://brainware/dashboard.html"
@@ -65,7 +67,9 @@ INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으
 사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false,
 where=지금 작업 폴더의 절대 경로)로 남긴다. 묻지 않고 남기지 않는다.
 작업 폴더가 없으면 where를 비운다.
-사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 노트는 사용자가
+사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 먼저 body 없이
+document(title, concept)로 추천 위치 · 템플릿 후보(또는 이웃 노트 형식)를 받고, 내용에 맞는
+템플릿을 골라 그 틀대로 body를 채워 template · why와 함께 다시 부른다. 노트는 사용자가
 초안 확인 화면(채팅 안 또는 브라우저)에서 보고 고쳐 저장을 누를 때만 생긴다.
 복습할 때: review(concept)로 노트의 그 절을 받아 구체적인 질문과 채점 기준을 만들고,
 question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **질문만** 보여 준 뒤 (채점 기준은 답을
@@ -535,16 +539,25 @@ def build_server(home: Path | None = None) -> MCPServer:
         name="document",
         title="노트 초안",
         description=(
-            "사용자가 남기고 싶다고 할 때만: 이해한 것을 노트 초안으로 내민다 (title = 파일 이름, "
-            "body = 마크다운 전체, concept = 관련 개념). 저장은 사람이 확인 화면에서만 한다."
+            "사용자가 남기고 싶다고 할 때만: 이해한 것을 노트 초안으로 내민다. 두 단계 — "
+            "① body 없이 (title = 파일 이름, concept = 관련 개념) 부르면 추천 위치 · 템플릿 후보와 "
+            "사용 가이드(또는 이웃 노트 형식)만 돌려준다. "
+            "② 고른 템플릿 틀대로 body(마크다운 전체)를 채워 "
+            "template = 템플릿 이름 · why = 고른 이유와 함께 다시 부르면 초안을 남긴다. "
+            "저장은 사람이 확인 화면에서만 한다."
         ),
     )
     async def document(
-        title: str, body: str, concept: str = "", ctx: Context[Any] | None = None
+        title: str,
+        body: str = "",
+        concept: str = "",
+        template: str = "",
+        why: str = "",
+        ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         if need := setup_text(cfg.home):
             return _text_result(need)
-        return await document_note(cfg, title, body, concept, ctx, tokens)
+        return await document_note(cfg, title, body, concept, ctx, tokens, template, why)
 
     @apps.tool(
         resource_uri=NOTE_URI,
@@ -761,18 +774,47 @@ async def document_note(
     concept: str,
     ctx: Context[Any] | None,
     tokens: dict[str, str] | None = None,
+    template: str = "",
+    why: str = "",
 ) -> CallToolResult:
-    """초안을 기록에 남기고, 사람이 보고 고르는 확인 화면을 연다. 저장은 그 화면의 버튼으로만.
+    """`document`: 본문이 없으면 추천만 돌려주고(기록 없음), 있으면 초안을 틀에 맞춰 남기고
+    사람이 보고 고르는 확인 화면을 연다. 저장은 그 화면의 버튼으로만.
 
     MCP Apps를 협상한 앱이면 채팅 안 화면(데이터 · 일회용 표는 `_meta`에만), 아니면 로컬 화면을
     브라우저로 연다 (열쇠는 결과 글에 없다).
     """
+    v = cfg.vault
+    plan: Plan | None = None
+    if v is not None and v.write_dir:
+        try:
+            plan = make_plan(v, index_notes(cfg.home), title, concept, template)
+        except UnknownTemplate as e:
+            return _text_result(
+                redact(f"초안을 남기지 않았다 — {e}. 후보 이름 중에서 다시 골라라.")
+            )
+    if not body.strip():
+        if v is None or not v.write_dir:
+            return _text_result(
+                "설정에 쓰기 폴더(`[vault] write_dir`)가 없어 노트 만들기가 꺼져 있다. "
+                "사용자가 `~/.brainware/config.toml`에 쓰기 폴더를 적으면 켜진다."
+            )
+        if plan is None:  # 위에서 쓰기 폴더가 있으면 늘 만든다
+            return _text_result("추천을 만들지 못했다.")
+        return _text_result(redact(plan_text(v.write_dir, plan)))
+    kw: dict[str, Any] = {}
+    shown = ""
+    if plan is not None:
+        nb = tuple(n.path for n in plan.suggestion.neighbors)
+        kw = {"shape": plan.shape, "suggested": plan.suggestion.folder, "neighbors": nb,
+              "template_why": why if template.strip() else "", "choices": plan.choices}  # fmt: skip
+        shown = "\n" + format_line(v.write_dir if v else "", plan)
+        if dropped := fit(body, plan.shape).dropped:
+            shown += f"\n템플릿에 없어 뺀 속성: {' · '.join(dropped)}"
     try:
-        d = notes.propose(cfg.home, title, body, cfg.knowledge_roots, concept, _client(ctx))
+        d = notes.propose(cfg.home, title, body, cfg.knowledge_roots, concept, _client(ctx), **kw)
     except notes.NoteError as e:
         return _text_result(f"초안을 받지 못했다: {e}")
-    v = cfg.vault
-    head = f"📝 초안 {d.id} 「{d.title}」을 Brainware 기록에만 남겼다."
+    head = f"📝 초안 {d.id} 「{d.title}」을 Brainware 기록에만 남겼다.{shown}"
     if v is None or not v.write_dir:
         return _text_result(
             f"{head}\n설정에 쓰기 폴더(`[vault] write_dir`)가 없어 노트 만들기가 꺼져 있다. "
@@ -804,6 +846,58 @@ async def document_note(
         else "브라우저를 열지 못했다 — 사용자가 터미널에서 다시 열어야 한다."
     )
     return _text_result(redact(f"{head}\n{shown} {tail}\n{again}{warn}"))
+
+
+def format_line(write_dir: str, plan: Plan) -> str:
+    """추천 위치 · 형식 두 줄 (결과 글 · 1단계 글이 함께 쓴다)."""
+    where = "/".join(p for p in (write_dir.strip("/"), plan.suggestion.folder) if p)
+    lines = [f"📍 추천 위치: {where} — {plan.suggestion.reason}"]
+    s = plan.shape
+    if s is not None and s.kind == "template":
+        lines.append(f"🧩 템플릿: {s.name}")
+    elif s is not None:
+        lines.append(f"🧩 형식: 이웃 노트 {s.n}개에서")
+    else:
+        lines.append("🧩 형식: 없음 (본문 그대로)")
+    return "\n".join(lines)
+
+
+def plan_text(write_dir: str, plan: Plan) -> str:
+    """`document` 1단계 결과: 추천 위치 · 템플릿 후보와 사용 가이드, 또는 이웃 형식 (기록 없음)."""
+    where = "/".join(p for p in (write_dir.strip("/"), plan.suggestion.folder) if p)
+    out = [f"📍 추천 위치: {where} — {plan.suggestion.reason}"]
+    tset = plan.templates
+    if tset is not None and tset.templates:
+        out.append(f"\n🧩 템플릿 후보 {len(tset.templates)}개 (이름순):")
+        for t in tset.templates:
+            out += [f"\n### {t.name}", "```markdown", t.text.rstrip("\n"), "```"]
+        for g in tset.guides:
+            out += [f"\n📖 사용 가이드 — {g.name}", g.text.rstrip("\n")]
+        out.append(
+            "\n내용에 맞는 템플릿을 하나 골라 그 틀(속성 · 소제목)대로 body를 채우고, "
+            "template = 템플릿 이름 · why = 고른 이유와 함께 document를 다시 불러라. "
+            "이중 중괄호의 date · time · title은 그대로 두면 저장할 때 채워진다."
+        )
+        return "\n".join(out)
+    s = plan.neighbor_shape
+    if s is not None:
+        out.append(f"\n🧩 형식: 이웃 노트 {s.n}개에서")
+        if s.keys:
+            vals = [f"{k}" + (f" ({' · '.join(s.values[k])})" if s.values.get(k) else "")
+                    for k in s.keys]  # fmt: skip
+            out.append("- 속성 키 (이 순서로): " + ", ".join(vals))
+        if s.headings:
+            out.append("- 자주 쓰는 소제목: " + " · ".join(s.headings))
+        out.append("- 본문 첫 줄 `# 제목`: " + ("쓴다" if s.title_line else "쓰지 않는다"))
+        out.append(
+            "\n이 형식대로 body를 채워 document를 다시 불러라 (template은 비운다). "
+            "모르는 속성 값은 비워 두면 사용자가 확인 화면에서 고른다."
+        )
+    else:
+        out.append("\n🧩 형식: 없음 — 본문을 자유롭게 써서 document를 다시 불러라.")
+    if tset is None:
+        out.append("(템플릿 폴더를 쓰려면 사용자가 터미널에서 `brainware init`을 실행한다.)")
+    return "\n".join(out)
 
 
 def decide_from_app(

@@ -211,3 +211,97 @@ def test_in_chat_result_carries_browser_link_without_key(
     assert srv.key not in link and browser == []  # 브라우저는 사람이 누를 때만 연다
     assert link.split("?pass=", 1)[1] == srv.note_passes["N-001"]
     assert link not in "\n".join(x.text for x in r.content)
+
+
+TPL_A = "---\ntags:\nstarted: {{date}}\nprogress:\n---\n# {{title}}\n\n## 개념\n\n## 실습\n"
+
+
+def _two_step_world(home: Path, vault: Path, *, templates: bool) -> None:
+    """이웃 노트 3개가 있는 하위 폴더와 (고르면) 보호할 폴더 안의 템플릿 폴더, 색인까지."""
+    from brainware import index
+    from brainware.config import load_config
+    from vault_defaults import PRIVATE
+
+    mcp = vault / NOTES / "Brainware" / "AI"
+    mcp.mkdir(parents=True)
+    for i, name in enumerate(("MCP 구현 방법", "MCP 도구", "MCP 보안")):
+        (mcp / f"{name}.md").write_text(
+            f"---\nprogress: {'50% - 진행중' if i else '100% - 완료'}\ntags: [mcp]\n---\n"
+            "## 정의\n글\n",
+            encoding="utf-8",
+        )
+    lines = (home / "config.toml").read_text(encoding="utf-8")
+    if templates:
+        tpl = vault / PRIVATE / "Template"
+        tpl.mkdir(parents=True)
+        (tpl / "02 실습 학습 노트.md").write_text(TPL_A, encoding="utf-8")
+        (tpl / "01 개념 노트.md").write_text("## 핵심\n", encoding="utf-8")
+        (tpl / "템플릿 사용 가이드.md").write_text("실습이 있으면 02를 쓴다\n", encoding="utf-8")
+        lines = lines.replace("deny = []", f'deny = ["{PRIVATE}"]')
+        lines += f'templates = "{PRIVATE}/Template"\n'
+    (home / "config.toml").write_text(lines, encoding="utf-8")
+    cfg = load_config(home)
+    assert cfg.vault is not None
+    index.build(home, cfg.vault, (vault,))
+
+
+def test_first_step_returns_plan_only_and_is_stable(world: tuple[Path, Path]) -> None:
+    """본문 없이 부르면 추천 위치 · 템플릿 후보 · 사용 가이드만, 기록 없음, 두 번 같다."""
+    home, vault = world
+    _two_step_world(home, vault, templates=True)
+    args = {"title": "MCP Apps", "concept": "MCP"}
+    first = _call(home, args)
+    assert first == _call(home, args)
+    assert notes.drafts(home) == {}
+    assert (
+        f"추천 위치: {NOTES}/Brainware/AI — 옆에: 「MCP 구현 방법」 · 「MCP 도구」 · 「MCP 보안」"
+        in first
+    )
+    assert first.index("### 01 개념 노트") < first.index("### 02 실습 학습 노트")
+    assert "started: {{date}}" in first and "실습이 있으면 02를 쓴다" in first
+    assert "template" in first and "why" in first
+
+
+def test_second_step_fits_template_and_records_choice(
+    world: tuple[Path, Path], browser: list[str]
+) -> None:
+    home, vault = world
+    _two_step_world(home, vault, templates=True)
+    body = "---\nprogress: 50% - 진행중\nsource: x\n---\n# {{title}}\n\n## 실습\n해 봄\n"
+    args = {"title": "MCP Apps", "concept": "MCP", "body": body,
+            "template": "02 실습 학습 노트", "why": "실습이 있어서"}  # fmt: skip
+    text = _call(home, args)
+    d = notes.drafts(home)["N-001"]
+    assert (d.format, d.template, d.template_why) == (
+        "template",
+        "02 실습 학습 노트",
+        "실습이 있어서",
+    )
+    assert d.suggested == "AI" and len(d.neighbors) == 3
+    assert d.choices["progress"] == ("50% - 진행중", "100% - 완료")  # 많은 순
+    assert d.body.startswith("---\ntags:\nstarted: {{date}}\nprogress: 50% - 진행중\n---\n")
+    assert "템플릿: 02 실습 학습 노트" in text and "뺀 속성: source" in text
+    assert browser  # 확인 화면을 열었다
+
+
+def test_unknown_template_records_nothing(world: tuple[Path, Path]) -> None:
+    home, vault = world
+    _two_step_world(home, vault, templates=True)
+    text = _call(home, {"title": "T", "body": "본문\n", "template": "없는 것"})
+    assert notes.drafts(home) == {}
+    assert "모르는 템플릿: 없는 것" in text and "01 개념 노트 · 02 실습 학습 노트" in text
+
+
+def test_without_templates_follows_neighbor_format(
+    world: tuple[Path, Path], browser: list[str]
+) -> None:
+    home, vault = world
+    _two_step_world(home, vault, templates=False)
+    plan = _call(home, {"title": "MCP Apps", "concept": "MCP"})
+    assert "형식: 이웃 노트 3개에서" in plan and "progress (50% - 진행중 · 100% - 완료)" in plan
+    assert "쓰지 않는다" in plan and "brainware init" in plan
+    text = _call(home, {"title": "MCP Apps", "concept": "MCP", "body": "# MCP Apps\n\n본문\n"})
+    d = notes.drafts(home)["N-001"]
+    assert d.format == "neighbors" and d.format_n == 3
+    assert d.body == "---\nprogress:\ntags:\n---\n본문\n"  # 이웃 키 · 첫 줄 제목 없음
+    assert "형식: 이웃 노트 3개에서" in text
