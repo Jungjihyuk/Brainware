@@ -250,7 +250,7 @@ def test_status_shows_last_week_counts(setup: tuple[Path, Path], tmp_path: Path)
     _run(home, _prompt("가" * 600, app))
     _stop(home, ASK, app, "s0")
     _run(home, _prompt("아니", app, "s0"))
-    out = hooks.status(home, tmp_path / ".claude" / "settings.json")
+    out = hooks.status(home)
     assert "최근 7일: 게이트 지남 4 · 물음 1 (25%) · 멈춤 1 (너무 김 1) · 거절 1" in out
 
 

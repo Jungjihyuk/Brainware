@@ -6,8 +6,8 @@
   게이트 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
 - `brainware hook stop` (끝내기 훅): 답에 "남길까요?" 줄이 있으면 그 「개념」을 물음으로 남긴다.
   질문이 없어도 다시 쓰게 하지 않는다. 사용자 화면에는 따로 표시하지 않는다.
-- `brainware hooks install · uninstall · status`: 사용자 설정에 두 훅을 켜고 끈다. 바꿀 내용을 먼저
-  보여 주고 승인받은 뒤에만 쓴다.
+- `brainware hooks install · uninstall · status`: 등록 프로젝트의 `.claude/settings.local.json`에
+  두 훅을 켜고 끈다 (전역 설정의 옛 줄은 빼기만). 바꿀 내용을 먼저 보여 주고 승인받은 뒤에만 쓴다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
 - 재료는 기록 폴더의 파일(설정 · 기록 · 색인)과 프로젝트의 아는 기술 목록만 읽는다.
   볼트 원본 · Notion · 그래프 계산은 하지 않는다.
@@ -20,6 +20,7 @@ import os
 import shutil
 import sys
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
@@ -141,45 +142,138 @@ def launcher() -> str:
 Confirm = Callable[[str], bool]
 
 
-def _show(plan: cs.Plan, path: Path) -> str:
-    lines = [f"설정 파일: {path}"]
-    lines += [f"  + {event}: {cmd}" for event, cmd in plan.added]
-    lines += [f"  - {event}: {cmd}" for event, cmd in plan.removed]
+@dataclass
+class _Target:
+    """설정 파일 하나와 바꿀 계획. `root`가 비었으면 사용자 전역 설정(빼기만)."""
+
+    path: Path
+    plan: cs.Plan
+    root: str = ""
+    git: str = cs.NOT_REPO
+
+
+def _roots(home: Path, project: Path | None) -> list[Path]:
+    roots = [Path(r) for r in registered_projects(home)]
+    if project is None:
+        return roots
+    want = project.expanduser().resolve()
+    picked = [r for r in roots if r.expanduser().resolve() == want]
+    if not picked:
+        raise ValueError(f"등록한 프로젝트가 아닙니다: {project} (brainware init으로 먼저 등록)")
+    return picked
+
+
+def _old_global(path: Path) -> list[_Target]:
+    plan = cs.plan_uninstall(cs.read(path))
+    return [_Target(path, plan)] if plan.changed else []
+
+
+def _show(targets: list[_Target]) -> str:
+    lines: list[str] = []
+    for t in targets:
+        where = f"프로젝트 {t.root}" if t.root else "사용자 전역 설정 (옛 Brainware 줄 빼기)"
+        lines.append(f"{where}\n  설정 파일: {t.path}")
+        lines += [f"  + {event}: {cmd}" for event, cmd in t.plan.added]
+        lines += [f"  - {event}: {cmd}" for event, cmd in t.plan.removed]
+        if t.git == cs.OPEN:
+            lines.append(
+                f"  ! 이 파일이 git에서 무시되지 않습니다 — .gitignore에 {cs.LOCAL_REL} "
+                "한 줄을 더할지 따로 묻습니다"
+            )
     return "\n".join(lines)
 
 
-def _apply(plan: cs.Plan, path: Path, home: Path, roots: tuple[Path, ...], yes: bool,
-           confirm: Confirm, what: str) -> str:  # fmt: skip
-    if not plan.changed:
-        return f"바꿀 것이 없습니다 — {what}"
-    shown = _show(plan, path)
+def _write(t: _Target, home: Path, roots: tuple[Path, ...]) -> str:
+    backup = cs.write(t.path, t.plan, home, roots)
+    kept = f" (원본 보관: {backup})" if backup else ""
+    return f"✔ {t.path}{kept}"
+
+
+def install(
+    home: Path,
+    *,
+    project: Path | None = None,
+    command: str = "",
+    yes: bool = False,
+    confirm: Confirm = lambda _: False,
+    roots: tuple[Path, ...] = (),
+) -> str:
+    """등록 프로젝트마다 settings.local.json에 두 훅을 더하고 전역의 옛 줄을 뺄 계획을 보여 주고,
+    승인받으면 쓴다. git에서 무시되지 않는 프로젝트는 `.gitignore` 한 줄을 따로 묻는다."""
+    launch = command or launcher()
+    targets: list[_Target] = []
+    notes: list[str] = []
+    for r in _roots(home, project):
+        path = cs.project_path(r)
+        plan = cs.plan_install(cs.read(path), launch)
+        if not plan.changed:
+            continue
+        git = cs.git_state(r)
+        if git == cs.TRACKED:
+            notes.append(f"건너뜀: {path}가 이미 git에 올라가 있어 쓰지 않습니다")
+            continue
+        targets.append(_Target(path, plan, str(r), git))
+    targets += _old_global(cs.default_path())
+    if not targets:
+        return "\n".join([*notes, "바꿀 것이 없습니다 — 이미 설치돼 있습니다"])
+    shown = "\n".join([_show(targets), *notes])
     if not yes and not confirm(f"{shown}\n이대로 쓸까요? 다른 훅과 설정은 그대로 둡니다 [y/N] "):
         return f"{shown}\n쓰지 않았습니다"
-    backup = cs.write(path, plan, home, roots)
-    kept = f"\n원본 보관: {backup}" if backup else ""
-    return f"{shown}\n✔ 썼습니다. 새로 여는 Claude Code 세션부터 적용됩니다{kept}"
+    done: list[str] = []
+    for t in targets:
+        if t.git == cs.OPEN:
+            ask = (
+                f"{t.root}: .gitignore에 {cs.LOCAL_REL} 한 줄을 더할까요? "
+                "거절하면 이 프로젝트에는 쓰지 않습니다 [y/N] "
+            )
+            if not yes and not confirm(ask):
+                done.append(f"건너뜀: {t.root} (.gitignore를 고치지 않기로 해 쓰지 않음)")
+                continue
+            backup = cs.add_ignore(Path(t.root), home, roots)
+            kept = f" (원본 보관: {backup})" if backup else ""
+            done.append(f"✔ {Path(t.root) / '.gitignore'}에 {cs.LOCAL_REL} 한 줄{kept}")
+        done.append(_write(t, home, roots))
+    return "\n".join([shown, *done, "새로 여는 Claude Code 세션부터 적용됩니다"])
 
 
-def install(home: Path, path: Path, *, command: str = "", yes: bool = False,
-            confirm: Confirm = lambda _: False, roots: tuple[Path, ...] = ()) -> str:  # fmt: skip
-    """두 훅을 더할 내용을 보여 주고, 승인받으면 쓴다. 결과 글을 돌려준다."""
-    plan = cs.plan_install(cs.read(path), command or launcher())
-    return _apply(plan, path, home, roots, yes, confirm, "이미 설치돼 있습니다")
+def uninstall(
+    home: Path,
+    *,
+    project: Path | None = None,
+    yes: bool = False,
+    confirm: Confirm = lambda _: False,
+    roots: tuple[Path, ...] = (),
+) -> str:
+    """등록 프로젝트 · 전역 설정에서 Brainware 훅 줄만 뺄 계획을 보여 주고, 승인받으면 쓴다."""
+    targets: list[_Target] = []
+    for r in _roots(home, project):
+        path = cs.project_path(r)
+        plan = cs.plan_uninstall(cs.read(path))
+        if plan.changed:
+            targets.append(_Target(path, plan, str(r)))
+    targets += _old_global(cs.default_path())
+    if not targets:
+        return "바꿀 것이 없습니다 — 설치돼 있지 않습니다"
+    shown = _show(targets)
+    if not yes and not confirm(f"{shown}\n이대로 쓸까요? 다른 훅과 설정은 그대로 둡니다 [y/N] "):
+        return f"{shown}\n쓰지 않았습니다"
+    return "\n".join([shown, *(_write(t, home, roots) for t in targets)])
 
 
-def uninstall(home: Path, path: Path, *, yes: bool = False,
-              confirm: Confirm = lambda _: False, roots: tuple[Path, ...] = ()) -> str:  # fmt: skip
-    """Brainware 훅 줄만 뺄 내용을 보여 주고, 승인받으면 쓴다."""
-    return _apply(
-        cs.plan_uninstall(cs.read(path)), path, home, roots, yes, confirm, "설치돼 있지 않습니다"
-    )
-
-
-def status(home: Path, path: Path) -> str:
-    """설치 여부와 최근 7일 한 줄 (게이트 지남 · 물음 · 비율 · 멈춤 · 거절)."""
-    have = cs.installed(cs.read(path))
-    lines = [f"설정 파일: {path}"]
-    lines += [f"  {event}: {have.get(event, '(없음)')}" for event in cs.EVENTS]
+def status(home: Path) -> str:
+    """등록 프로젝트마다 설치 여부, 전역의 옛 줄, 최근 7일 한 줄."""
+    lines: list[str] = []
+    for r in _roots(home, None):
+        have = cs.installed(cs.read(cs.project_path(r)))
+        on = "켜짐" if len(have) == len(cs.EVENTS) else ("일부만" if have else "꺼짐")
+        lines.append(f"{r}: {on}")
+    if not lines:
+        lines.append("등록한 프로젝트가 없습니다 — 훅은 등록 프로젝트에서만 켭니다")
+    if cs.installed(cs.read(cs.default_path())):
+        lines.append(
+            f"! 전역 {cs.default_path()}에 옛 Brainware 훅 줄이 있습니다 — "
+            "hooks install이 빼자고 합니다"
+        )
     lines.append(signals.week_line(signal_log.read(home), datetime.now()))
     return "\n".join(lines)
 

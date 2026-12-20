@@ -1,12 +1,17 @@
-"""Claude Code 사용자 설정(`~/.claude/settings.json`)에 Brainware 훅 줄만 더하고 뺀다.
+"""Claude Code 설정에 Brainware 훅 줄만 더하고 뺀다.
 
-기록 폴더 밖에 쓰는 유일한 곳이다. 그래서:
+등록 프로젝트의 `.claude/settings.local.json`(이 컴퓨터에만 · git에 올리지 않는 파일)에 더하고,
+사용자 전역 `~/.claude/settings.json`에서는 옛 Brainware 줄을 빼기만 한다. 그 프로젝트에서
+`settings.local.json`이 git에서 무시되지 않으면, 사람이 승인할 때만 `.gitignore`에 한 줄을 덧붙인다.
+
+기록 폴더 밖에 쓰는 곳이라:
 - 바꿀 내용을 먼저 만들어 보여 주고(`plan_install` · `plan_uninstall`),
-  사람이 승인한 뒤에만 쓴다(`write`)
+  사람이 승인한 뒤에만 쓴다(`write` · `add_ignore`)
 - Brainware 줄(명령이 `brainware … hook prompt|stop`으로 끝나는 것)만 더하고 뺀다.
   다른 키 · 다른 훅은 값 그대로 둔다
 - 쓰기 전 원본을 기록 폴더 `backup/`에 남긴다
-- 대상은 이름이 `settings.json`이고 `.claude` 폴더 안인 파일뿐이며, 지식 저장소 안이면 거부한다
+- 대상은 `.claude` 폴더 안의 `settings.json` · `settings.local.json`과 프로젝트 뿌리의 `.gitignore`
+  뿐이며, 지식 저장소 안이면 거부한다
 """
 
 from __future__ import annotations
@@ -14,6 +19,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import subprocess
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -23,12 +29,20 @@ from brainware.config import UnsafeHomeError, check_home_safe
 
 __all__ = [
     "EVENTS",
+    "IGNORED",
+    "LOCAL_REL",
+    "NOT_REPO",
+    "OPEN",
+    "TRACKED",
     "Plan",
+    "add_ignore",
     "default_path",
+    "git_state",
     "installed",
     "is_ours",
     "plan_install",
     "plan_uninstall",
+    "project_path",
     "read",
     "write",
 ]
@@ -38,8 +52,43 @@ TIMEOUT = 5  # 초
 BACKUP_DIR = "backup"
 
 
+LOCAL_REL = ".claude/settings.local.json"  # 프로젝트 뿌리에서 본 훅 설정 파일
+GIT_TIMEOUT = 5  # 초
+
+# 프로젝트 저장소에서 훅 설정 파일의 처지
+NOT_REPO = "저장소 아님"
+IGNORED = "무시됨"
+OPEN = "무시 안 됨"  # 그대로 쓰면 git에 올라갈 수 있다
+TRACKED = "이미 올라감"
+
+
 def default_path() -> Path:
+    """사용자 전역 설정 (옛 Brainware 줄을 빼기만 하는 곳)."""
     return Path.home() / ".claude" / "settings.json"
+
+
+def project_path(root: Path) -> Path:
+    """등록 프로젝트의 훅 설정 파일."""
+    return root / LOCAL_REL
+
+
+def git_state(root: Path) -> str:
+    """그 프로젝트에서 `settings.local.json`이 git에 어떤 처지인가 (읽기만 한다)."""
+
+    def git(*args: str) -> int:
+        done = subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, timeout=GIT_TIMEOUT, check=False
+        )
+        return done.returncode
+
+    try:
+        if git("rev-parse", "--is-inside-work-tree") != 0:
+            return NOT_REPO
+        if git("ls-files", "--error-unmatch", LOCAL_REL) == 0:
+            return TRACKED
+        return IGNORED if git("check-ignore", "-q", LOCAL_REL) == 0 else OPEN
+    except (OSError, subprocess.SubprocessError):
+        return NOT_REPO
 
 
 def is_ours(command: str) -> bool:
@@ -140,15 +189,46 @@ def plan_uninstall(settings: dict[str, Any]) -> Plan:
     return Plan(new, [], removed)
 
 
-def _check_target(path: Path, knowledge_roots: tuple[Path, ...]) -> Path:
-    target = path.expanduser().resolve()
-    if target.name != "settings.json" or target.parent.name != ".claude":
-        raise UnsafeHomeError(f"Claude Code 설정 파일이 아니다: {path}")
+def _outside(target: Path, path: Path, knowledge_roots: tuple[Path, ...]) -> Path:
     for root in knowledge_roots:
         r = root.expanduser().resolve()
         if target == r or r in target.parents:
             raise UnsafeHomeError(f"지식 저장소 안이다: {path}")
     return target
+
+
+def _check_target(path: Path, knowledge_roots: tuple[Path, ...]) -> Path:
+    target = path.expanduser().resolve()
+    if (
+        target.name not in ("settings.json", "settings.local.json")
+        or target.parent.name != ".claude"
+    ):
+        raise UnsafeHomeError(f"Claude Code 설정 파일이 아니다: {path}")
+    return _outside(target, path, knowledge_roots)
+
+
+def _backup(target: Path, home: Path, prefix: str) -> Path | None:
+    if not target.is_file():
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = home.expanduser().resolve() / BACKUP_DIR / f"{prefix}-{stamp}.{os.getpid()}.bak"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.write_bytes(target.read_bytes())
+    return backup
+
+
+def add_ignore(root: Path, home: Path, knowledge_roots: tuple[Path, ...] = ()) -> Path | None:
+    """승인받은 프로젝트의 `.gitignore` 끝에 `settings.local.json` 한 줄만 덧붙인다 (원본 보관)."""
+    check_home_safe(home, knowledge_roots)
+    target = _outside((root / ".gitignore").expanduser().resolve(), root, knowledge_roots)
+    old = target.read_text(encoding="utf-8") if target.is_file() else ""
+    if LOCAL_REL in old.splitlines():
+        return None
+    backup = _backup(target, home, "gitignore")
+    sep = "" if not old or old.endswith("\n") else "\n"
+    with target.open("a", encoding="utf-8") as f:
+        f.write(f"{sep}{LOCAL_REL}\n")
+    return backup
 
 
 def write(
@@ -157,12 +237,7 @@ def write(
     """승인받은 계획을 쓴다. 원본이 있으면 기록 폴더 `backup/`에 먼저 남기고 그 경로를 돌려준다."""
     check_home_safe(home, knowledge_roots)
     target = _check_target(path, knowledge_roots)
-    backup: Path | None = None
-    if target.is_file():
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup = home.expanduser().resolve() / BACKUP_DIR / f"claude-settings-{stamp}.json"
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        backup.write_bytes(target.read_bytes())
+    backup = _backup(target, home, "claude-settings")
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(plan.settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
