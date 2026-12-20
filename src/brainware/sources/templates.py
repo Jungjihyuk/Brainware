@@ -143,3 +143,51 @@ def obsidian_template_folder(vault: Path) -> str:
     if not isinstance(value, str):
         return ""
     return value.strip().strip("/")
+
+
+NAME_WORDS = ("template", "템플릿")
+NAME_DEPTH = 3  # 이름으로 찾을 때 볼트 아래 몇 단계까지 볼까
+
+
+def _named_folders(vault: Path) -> list[str]:
+    """이름에 Template · 템플릿이 든 폴더 (세 단계까지, 폴더 이름만, 숨김 · 링크 제외)."""
+    found: list[str] = []
+    level = [vault]
+    for _ in range(NAME_DEPTH):
+        nxt: list[Path] = []
+        for d in level:
+            try:
+                with os.scandir(d) as it:
+                    subs = [
+                        e
+                        for e in it
+                        if not e.name.startswith(".")
+                        and not e.is_symlink()
+                        and e.is_dir(follow_symlinks=False)
+                    ]
+            except OSError:
+                continue
+            for e in subs:
+                p = Path(e.path)
+                name = unicodedata.normalize("NFC", e.name).casefold()
+                if any(w in name for w in NAME_WORDS):
+                    found.append(unicodedata.normalize("NFC", p.relative_to(vault).as_posix()))
+                nxt.append(p)
+        level = nxt
+    return sorted(found)
+
+
+def template_folder_candidates(vault: Path) -> list[str]:
+    """`brainware init`이 보여 줄 템플릿 폴더 후보 (볼트 기준, 이름순). 파일은 열지 않는다.
+
+    `.obsidian/templates.json`의 폴더가 볼트에 있으면 그것 하나, 없으면 이름에
+    Template · 템플릿이 든 폴더 (세 단계까지). 템플릿 파일은 읽지 않는다.
+    """
+    rel = obsidian_template_folder(vault)
+    if rel:
+        try:
+            if _real_folder(vault, rel) is not None:
+                return [unicodedata.normalize("NFC", rel)]
+        except ScopeError:
+            pass
+    return _named_folders(vault)

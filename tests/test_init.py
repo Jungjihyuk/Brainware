@@ -266,3 +266,56 @@ def test_init_takes_dragged_write_dir(tmp_path: Path) -> None:
     assert load_config(home).vault == VaultConfig(
         v.resolve(), ("Notes", "Topics"), ("Private",), "Notes/새 노트"
     )
+
+
+def test_init_asks_obsidian_template_folder_and_writes_templates(tmp_path: Path) -> None:
+    """`.obsidian/templates.json`의 폴더가 있으면 그것 하나를 묻고, 예면 templates에 적는다."""
+    from brainware.interfaces import init
+
+    v = _vault(tmp_path)
+    (v / "Private" / "Tpl").mkdir()
+    (v / "Notes" / "Template 옛").mkdir()  # templates.json이 있으면 이름 후보는 보지 않는다
+    (v / ".obsidian" / "templates.json").write_text('{"folder": "Private/Tpl"}', "utf-8")
+    home = tmp_path / "home"
+    out: list[str] = []
+    said, ask = _script(str(v), "1", "2", "", "y")
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    assert any("'Private/Tpl'" in p for p in said)
+    got = load_config(home).vault
+    assert got is not None and got.templates == "Private/Tpl"
+
+
+def test_init_lists_named_template_folders_up_to_three_levels(tmp_path: Path) -> None:
+    """설정이 없으면 이름에 Template · 템플릿이 든 폴더를 세 단계까지 보여 주고 번호로 고른다."""
+    from brainware.interfaces import init
+
+    v = _vault(tmp_path)
+    (v / "Private" / "Res" / "Template").mkdir(parents=True)
+    (v / "Notes" / "내 템플릿").mkdir()
+    (v / "Notes" / "a" / "b" / "c" / "Template").mkdir(parents=True)  # 네 단계 — 안 봄
+    (v / ".trash" / "Template").mkdir()  # 숨김 — 안 봄
+    (v / ".obsidian" / "templates.json").write_text('{"folder": "없는 폴더"}', "utf-8")
+    home = tmp_path / "home"
+    out: list[str] = []
+    _, ask = _script(str(v), "1", "2", "", "1,2", "9", "2")
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    text = "\n".join(out)
+    assert "  1. Notes/내 템플릿\n  2. Private/Res/Template" in text
+    assert "c/Template" not in text and ".trash" not in text
+    assert text.count("번호 하나로") == 2  # 1,2 · 9
+    got = load_config(home).vault
+    assert got is not None and got.templates == "Private/Res/Template"
+
+
+def test_init_without_template_permission_leaves_templates_empty(tmp_path: Path) -> None:
+    from brainware.interfaces import init
+
+    v = _vault(tmp_path)
+    (v / "Notes" / "Templates").mkdir()
+    home = tmp_path / "home"
+    out: list[str] = []
+    _, ask = _script(str(v), "1", "", "", "n")
+    assert init.run(home, ask, out.append) == 0  # type: ignore[arg-type]
+    assert "이웃 노트 형식" in "\n".join(out)
+    got = load_config(home).vault
+    assert got is not None and got.templates == ""

@@ -16,7 +16,7 @@ from brainware.sources.templates import (
     obsidian_template_folder,
     read_templates,
 )
-from vault_defaults import ALLOW, DENY, PRIVATE
+from vault_defaults import ALLOW, DENY, NOTES, PRIVATE
 
 TPL = f"{PRIVATE}/Template"
 
@@ -126,3 +126,33 @@ def test_config_templates_round_trip_and_inside_deny(tmp_path: Path) -> None:
 def test_config_templates_refuses_unsafe(tmp_path: Path, bad: str) -> None:
     with pytest.raises(ScopeError):
         VaultConfig(tmp_path, ALLOW, DENY, templates=bad)
+
+
+def test_template_folder_candidates_open_only_settings_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """후보 찾기는 폴더 이름만 보고, 여는 파일은 `.obsidian/templates.json` 하나뿐이다."""
+    import builtins
+    import io
+
+    from brainware.sources.templates import template_folder_candidates
+
+    v = _vault(tmp_path)
+    obs = v / ".obsidian"
+    obs.mkdir()
+    (obs / "templates.json").write_text('{"folder": "없음"}', "utf-8")
+    (obs / "app.json").write_text("{}", "utf-8")
+    opened: list[str] = []
+    real = builtins.open
+
+    def spy(file: object, *a: object, **k: object) -> object:
+        opened.append(str(file))
+        return real(file, *a, **k)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(builtins, "open", spy)
+    monkeypatch.setattr(io, "open", spy)
+    assert template_folder_candidates(v) == [TPL]  # 설정 폴더가 없어 이름으로
+    assert [Path(p).name for p in opened] == ["templates.json"]
+    (v / NOTES).mkdir(exist_ok=True)
+    (obs / "templates.json").write_text(f'{{"folder": "{NOTES}"}}', "utf-8")
+    assert template_folder_candidates(v) == [NOTES]
