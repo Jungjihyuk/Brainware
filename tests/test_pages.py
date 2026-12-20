@@ -113,9 +113,9 @@ def test_screen_dashboard_gets_every_page(two: Path) -> None:
     assert data["dashboard"] == data["pages"][0]  # type: ignore[index]
 
 
-def test_mcp_checkpoint_carries_every_page(two: Path) -> None:
+def test_mcp_dashboard_carries_every_page(two: Path) -> None:
     async def body(c: Any) -> Any:
-        return await c.call_tool("checkpoint", {})
+        return await c.call_tool("dashboard", {})
 
     from mcp import Client
 
@@ -155,5 +155,5 @@ def _cli(main: Any, home: Path) -> str:
 
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        main(["--home", str(home), "checkpoint", "--on", TODAY.isoformat()])
+        main(["--home", str(home), "dashboard", "--on", TODAY.isoformat()])
     return buf.getvalue()

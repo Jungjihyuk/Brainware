@@ -73,16 +73,16 @@ def test_five_tools_or_fewer(home: Path) -> None:
     assert len(names) == 5
     assert "show_map" not in names and "show_concept" not in names
     # 하는 일로 지은 이름, 옛 이름은 별칭 없이 없앴다
-    assert set(names) == {"brain_map", "checkpoint", "review", "grade", "document"}
+    assert set(names) == {"brain_map", "dashboard", "review", "grade", "document"}
     assert not {"today", "start_question", "record_answer"} & set(names)
 
 
-def test_checkpoint_args_are_grouped(home: Path) -> None:
-    """checkpoint의 짝 인자를 묶어 8개를 넘지 않는다 (작업 폴더 where를 더해 8개)."""
+def test_dashboard_args_are_grouped(home: Path) -> None:
+    """dashboard의 짝 인자를 묶어 8개를 넘지 않는다 (작업 폴더 where를 더해 8개)."""
 
     async def body(c: Any) -> dict[str, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
-        return dict(tools["checkpoint"].input_schema["properties"])
+        return dict(tools["dashboard"].input_schema["properties"])
 
     props = run(home, body)
     assert set(props) == {"defer", "why", "until", "link", "known", "yes", "where", "organize"}
@@ -109,7 +109,7 @@ def test_review_done_with_text_only(home: Path) -> None:
     """화면 없이: 오늘 할 것 → 개념 보기 → 질문 고정 → 답 기록 → 다시 오늘 할 것."""
 
     async def body(c: Any) -> list[str]:
-        out = [text(await c.call_tool("checkpoint", {}))]
+        out = [text(await c.call_tool("dashboard", {}))]
         out.append(text(await c.call_tool("brain_map", {"name": "Checkpoint"})))
         q = text(
             await c.call_tool(
@@ -138,7 +138,7 @@ def test_review_done_with_text_only(home: Path) -> None:
                 )  # fmt: skip
             )
         )
-        out.append(text(await c.call_tool("checkpoint", {})))
+        out.append(text(await c.call_tool("dashboard", {})))
         out.append(text(await c.call_tool("brain_map", {"name": "Checkpoint"})))
         return out
 
@@ -203,7 +203,7 @@ def test_no_denied_and_no_token_in_responses(home: Path) -> None:
 
     async def body(c: Any) -> str:
         parts = [text(await c.call_tool("brain_map", {}))]
-        parts.append(text(await c.call_tool("checkpoint", {})))
+        parts.append(text(await c.call_tool("dashboard", {})))
         for n in ("Checkpoint", "State", "MOC", "Secret"):
             parts.append(text(await c.call_tool("brain_map", {"name": n})))
         parts.append(text(await c.call_tool("review", {"concept": "State"})))
@@ -317,7 +317,7 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
         prompts = (await c.list_prompts()).prompts
         texts = [f"{t.name} {t.title} {t.description}" for t in tools]
         texts += [f"{p.name} {p.title} {p.description}" for p in prompts]
-        for name, args in (("checkpoint", {}), ("review", {"concept": "X"}),
+        for name, args in (("dashboard", {}), ("review", {"concept": "X"}),
                            ("defer", {"concept": "X", "why": "Y"})):  # fmt: skip
             got = await c.get_prompt(name, args)
             texts.append(getattr(got.messages[0].content, "text", ""))
@@ -339,7 +339,11 @@ def test_old_tool_names_are_gone_from_guides(home: Path) -> None:
     # README는 바뀐 이름을 알리는 한 줄에만 옛 이름이 있다
     lines = [ln for ln in readme.splitlines() if old.search(ln)]
     assert len(lines) == 1 and "0.1.0" in lines[0] and "`today` → `checkpoint`" in lines[0]
-    assert "brainware today" not in page and "brainware checkpoint" in page
+    assert "brainware today" not in page and "brainware dashboard" in page
+    # checkpoint → dashboard (0.2.0): README는 바뀐 이름을 알리는 두 줄에만, 대시보드 화면에는 없다
+    renamed = [ln for ln in readme.splitlines() if re.search(r"\bcheckpoint\b", ln)]
+    assert len(renamed) == 2 and "0.2.0" in renamed[0] and "0.3.0" in renamed[0]
+    assert renamed[1] == lines[0] and "checkpoint" not in page
     with (root / "pyproject.toml").open("rb") as f:
         declared = tomllib.load(f)["project"]["version"]
     assert brainware.__version__ == declared == version  # 버전은 pyproject.toml 한 곳에서
@@ -399,7 +403,7 @@ def test_four_tools_work_without_any_project(home: Path) -> None:
 
     async def body(c: Any) -> list[Any]:
         return [
-            await c.call_tool("checkpoint", {}),
+            await c.call_tool("dashboard", {}),
             await c.call_tool("review", {"concept": "Checkpoint"}),
             await c.call_tool("brain_map", {"name": "Checkpoint"}),
             await c.call_tool(
@@ -425,7 +429,7 @@ def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> 
 
     async def body(c: Any) -> list[Any]:
         return [
-            await c.call_tool("checkpoint", {}),
+            await c.call_tool("dashboard", {}),
             await c.call_tool("review", {"concept": "MoE"}),
             await c.call_tool("brain_map", {"name": "MoE"}),
             await c.call_tool("document", {"title": "MoE 정리", "body": "# MoE\n전문가 여럿\n"}),
@@ -434,13 +438,13 @@ def test_unknown_is_recorded_only_when_asked_without_any_project(home: Path) -> 
     run(home, body)
     assert not events.log_path(home).exists()  # 말하지 않았으면 아무것도 남기지 않는다
 
-    r = run(home, lambda c: c.call_tool("checkpoint", {"known": "MoE", "yes": False}))
+    r = run(home, lambda c: c.call_tool("dashboard", {"known": "MoE", "yes": False}))
     assert not r.is_error and "🌱 모름으로 남김: MoE" in text(r)
     got = learning.unknowns(events.from_own(home))
     assert [(u.name, u.who.startswith("mcp")) for u in got.values()] == [("MoE", True)]
     assert len(events.log_path(home).read_text(encoding="utf-8").splitlines()) == 1
     assert sorted((p, p.read_bytes()) for p in vault.rglob("*") if p.is_file()) == before
-    out = text(run(home, lambda c: c.call_tool("checkpoint", {})))
+    out = text(run(home, lambda c: c.call_tool("dashboard", {})))
     assert "학습 목록" in out and "MoE" in out  # 채팅에도 같은 학습 목록 판
 
 
@@ -455,10 +459,10 @@ def test_unknown_goes_to_project_of_where(home: Path) -> None:
 
     async def body(c: Any) -> list[Any]:
         return [
-            await c.call_tool("checkpoint", {"known": "MoE", "yes": False,
+            await c.call_tool("dashboard", {"known": "MoE", "yes": False,
                                              "where": str(proj / "src")}),
-            await c.call_tool("checkpoint", {"known": "KV 캐시", "yes": False}),
-            await c.call_tool("checkpoint", {"known": "양자화", "yes": False,
+            await c.call_tool("dashboard", {"known": "KV 캐시", "yes": False}),
+            await c.call_tool("dashboard", {"known": "양자화", "yes": False,
                                              "where": str(home.parent)}),
         ]  # fmt: skip
 
@@ -488,3 +492,36 @@ def test_ai_asks_after_answering_a_concept_question() -> None:
     assert "도구를 부르지 않은 답에도" in INSTRUCTIONS
     assert "한 번만 묻고" in INSTRUCTIONS
     assert INSTRUCTIONS.index("모름 —") < INSTRUCTIONS.index("복습할 때")
+
+
+def test_dashboard_request_goes_to_dashboard_not_map(home: Path) -> None:
+    """학습 대시보드 요청은 dashboard로: 안내문 첫머리 · 고르기 문장 · 두 설명이 서로를 가른다."""
+    from brainware.interfaces.mcp_server import INSTRUCTIONS
+
+    async def body(c: Any) -> dict[str, str]:
+        return {t.name: t.description or "" for t in (await c.list_tools()).tools}
+
+    desc = run(home, body)
+    assert "checkpoint" not in desc  # 옛 이름은 별칭 없이 없앴다
+    first = INSTRUCTIONS.split("\n고르기:")[0]
+    assert "학습 대시보드(dashboard)" in first and "뇌 지도(brain_map)" in first
+    pick = next(ln for ln in INSTRUCTIONS.splitlines() if ln.startswith("고르기:"))
+    assert pick.index("학습 대시보드") < pick.index("dashboard를 인자 없이")
+    assert "뇌 지도 · 지도" in INSTRUCTIONS and "요청은 brain_map" in INSTRUCTIONS
+    assert desc["dashboard"].startswith("학습 대시보드를 보여 준다 — 인자 없이 부르면")
+    assert "학습 대시보드 · 오늘 할 공부 요청에는 쓰지 않는다 (dashboard)" in desc["brain_map"]
+
+
+def test_prompt_and_unknown_directions_use_dashboard(home: Path) -> None:
+    """슬래시 명령은 /mcp__bw__dashboard, 모름을 남기라는 안내는 모두 dashboard(known=…)."""
+    from brainware.interfaces.mcp_server import INSTRUCTIONS
+    from brainware.status import signals
+
+    async def body(c: Any) -> list[str]:
+        return [p.name for p in (await c.list_prompts()).prompts]
+
+    prompts = run(home, body)
+    assert "dashboard" in prompts and "checkpoint" not in prompts
+    j = signals.Judgment(True, ("A1",), "중", ("MoE",))
+    for guide in (INSTRUCTIONS, signals.directive(j, in_project=True)):
+        assert "dashboard(known=" in guide and "checkpoint" not in guide

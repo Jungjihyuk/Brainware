@@ -3,7 +3,7 @@
 | 도구 | 하는 일 |
 |---|---|
 | `brain_map` | 뇌 지도: 이름 없음 → 지도, 개념 → 확대, 분야 → 좁힘. 화면 `ui://…/map.html` |
-| `checkpoint` | 학습 대시보드 · 미룸 · 연결 · 앎. 화면 `ui://…/dashboard.html` |
+| `dashboard` | 학습 대시보드 · 미룸 · 연결 · 앎. 화면 `ui://…/dashboard.html` |
 | `review` | 노트의 그 절 → 질문 · 기준 고정. `make=true`면 10분 만들기 과제 |
 | `grade` | 답 · 판정 기록 · 대기 목록 · AI 채점. `m-` id면 만들기 끝냄 (결과 링크) |
 | `document` | 사용자가 이해한 것을 노트 초안으로 내민다. 화면 `ui://…/note.html` (또는 로컬 화면) |
@@ -55,16 +55,18 @@ PAGES_META = "brainware/pages"  # 프로젝트마다 한 장씩 전체 페이지
 MAP_META = "brainware/map"
 NOTE_URI = "ui://brainware/note.html"
 NOTE_META = "brainware/note"  # 초안 확인 화면 데이터 (+ 일회용 표). 모델이 읽는 글에는 없다
-TOOL_NAMES = ("brain_map", "checkpoint", "review", "grade", "document")
+TOOL_NAMES = ("brain_map", "dashboard", "review", "grade", "document")
 
 INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으면) 프로젝트 기록을 읽기만 해서
-뇌 지도(brain_map) · 부족한 곳(checkpoint) · 복습을 돕는다. 노트를 고치지 않는다.
+학습 대시보드(dashboard) · 뇌 지도(brain_map) · 복습을 돕는다. 노트를 고치지 않는다.
+고르기: 학습 대시보드 · 대시보드 · 오늘 뭐 공부 · 진도 요청은 dashboard를 인자 없이,
+뇌 지도 · 지도 · 개념 사이 연결 요청은 brain_map.
 모름 — 답할 때마다 확인한다 (Brainware 도구를 부르지 않은 답에도):
 사용자가 개념 · 기술 · 용어가 무엇인지, 어떻게 동작하는지, 왜 그런지 물었거나
 구현 중 이해가 막혔으면, 답을 다 한 뒤 **맨 끝에 한 줄로 꼭** 묻는다:
 "「개념」을 이 프로젝트의 모름으로 남길까요?" (작업 폴더가 없으면 "학습 목록에 남길까요?").
 같은 개념은 한 대화에서 한 번만 묻고, 거절하면 다시 묻지 않는다.
-사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false,
+사용자가 남기라고 할 때만 dashboard(known=개념, yes=false,
 where=지금 작업 폴더의 절대 경로)로 남긴다. 묻지 않고 남기지 않는다.
 작업 폴더가 없으면 where를 비운다.
 사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 먼저 body 없이
@@ -387,7 +389,8 @@ def build_server(home: Path | None = None) -> MCPServer:
         title="뇌 지도",
         description=(
             "뇌 지도. name을 비우면 전체 지도(분야 · 연결이 많은 개념), 개념 이름이면 그 개념"
-            "(문서 · 이어진 것과 근거 · 복습 기록), 분야 이름이면 그 분야로 좁힌 지도."
+            "(문서 · 이어진 것과 근거 · 복습 기록), 분야 이름이면 그 분야로 좁힌 지도. "
+            "학습 대시보드 · 오늘 할 공부 요청에는 쓰지 않는다 (dashboard)."
         ),
     )
     def brain_map(name: str = "", ctx: Context[Any] | None = None) -> CallToolResult:
@@ -399,10 +402,12 @@ def build_server(home: Path | None = None) -> MCPServer:
 
     @apps.tool(
         resource_uri=DASHBOARD_URI,
-        name="checkpoint",
-        title="체크포인트 · 학습 대시보드",
+        name="dashboard",
+        title="학습 대시보드",
         description=(
-            "학습 대시보드: 따라가고 있나 · 오늘 할 것 · 언제까지. 사용자가 말했을 때만 덧붙인다: "
+            "학습 대시보드를 보여 준다 — 인자 없이 부르면 따라가고 있나 · 오늘 할 것 · 언제까지. "
+            "사용자가 학습 대시보드 · 대시보드 · 오늘 뭐 공부할지 · 진도를 물으면 이것을 부른다. "
+            "사용자가 말했을 때만 덧붙인다: "
             "미루기 defer(개념) + why(이유) [+ until YYYY-MM-DD, 기본 내일] · "
             "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
             "known은 모름으로 남김 — 개념을 묻는 질문에 답했으면 답 끝에 한 줄로 남길지 묻고 "
@@ -412,7 +417,7 @@ def build_server(home: Path | None = None) -> MCPServer:
             "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
     )
-    async def checkpoint(
+    async def dashboard_tool(
         defer: str = "",
         why: str = "",
         until: str = "",
@@ -506,7 +511,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         if b and (todo := dashboard.unlabelled(cfg.home, b)):
             note += (
                 "🗂 (AI에게) 쉬운 제목 · 묶음이 없는 개념: " + ", ".join(todo[:20])
-                + " — checkpoint(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
+                + " — dashboard(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
             )  # fmt: skip
         path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
         text = redact(
@@ -682,15 +687,15 @@ def build_server(home: Path | None = None) -> MCPServer:
             f"다음 복습 {v['next_due']} ({v['interval_days']}일 뒤)"
         )
 
-    # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__bw__checkpoint 등), 도구 수에 안 듦 ----
+    # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__bw__dashboard 등), 도구 수에 안 듦 ----
     @server.prompt(
-        name="checkpoint",
-        title="체크포인트 · 학습 대시보드",
+        name="dashboard",
+        title="학습 대시보드",
         description="학습 대시보드: 따라가나 · 오늘 · 언제까지",
     )
-    def checkpoint_prompt() -> str:
+    def dashboard_prompt() -> str:
         return (
-            "Brainware의 checkpoint 도구를 불러 학습 대시보드를 받아.\n"
+            "Brainware의 dashboard 도구를 불러 학습 대시보드를 받아.\n"
             "- 화면에 화면 대시보드(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
             "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '화면 대시보드 파일'을 옆에 열어 줘 — "
             "지금 쓰는 ADE에 브라우저 탭을 여는 명령이 있으면 그것으로, "
@@ -728,7 +733,7 @@ def build_server(home: Path | None = None) -> MCPServer:
     def defer_prompt(concept: str, why: str, until: str = "") -> str:
         when = f", until={until}" if until.strip() else ""
         return (
-            f"Brainware의 checkpoint를 defer={concept}, why={why}{when}로 불러 "
+            f"Brainware의 dashboard를 defer={concept}, why={why}{when}로 불러 "
             "미룸을 기록하고, 결과 학습 대시보드를 그대로 보여 줘."
         )
 

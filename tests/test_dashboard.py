@@ -136,10 +136,10 @@ def test_defer_keeps_verdict_but_hides_from_today(home: Path) -> None:
     assert later is not None and target in [i.concept for i in later.today]
 
 
-def test_cli_checkpoint_writes_board_and_defer(
+def test_cli_dashboard_writes_board_and_defer(
     home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
+    assert main(["--home", str(home), "dashboard", "--on", "2026-12-05"]) == 0
     out = capsys.readouterr().out
     assert "따라가나" in out and f"🖼 학습 대시보드: {home / 'dashboard.html'}" in out
     # 옛 명령 이름은 없다 (별칭 없음)
@@ -150,6 +150,27 @@ def test_cli_checkpoint_writes_board_and_defer(
     assert main(["--home", str(home), "defer", "Checkpoint", "--why", "내일 하자"]) == 0
     assert "⏸ 미룸: Checkpoint" in capsys.readouterr().out
     assert main(["--home", str(home), "defer", "Checkpoint", "--why", " "]) == 4
+
+
+def test_cli_dashboard_line_and_old_name(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`--line`은 한 줄, 옛 `checkpoint`는 경고 한 줄과 같은 결과를 내고 도움말 목록에는 없다."""
+    assert main(["--home", str(home), "dashboard", "--line", "--on", "2026-12-05"]) == 0
+    line = capsys.readouterr().out
+    assert line.count("\n") == 1
+    assert main(["--home", str(home), "dashboard", "--on", "2026-12-05"]) == 0
+    new = capsys.readouterr()
+    assert main(["--home", str(home), "checkpoint", "--on", "2026-12-05"]) == 0
+    old = capsys.readouterr()
+    assert old.out == new.out
+    assert (
+        old.err == "`brainware checkpoint`는 `brainware dashboard`로 바뀌었다. 0.3.0에서 없어진다\n"
+    )
+    assert main(["--home", str(home), "checkpoint", "--line", "--on", "2026-12-05"]) == 0
+    assert capsys.readouterr().out == line
+    with pytest.raises(SystemExit):
+        main(["-h"])
+    listed = capsys.readouterr().out
+    assert "dashboard" in listed and "checkpoint" not in listed
 
 
 def _run(home: Path, body: Any) -> Any:
@@ -165,13 +186,13 @@ def _run(home: Path, body: Any) -> Any:
 def test_mcp_today_carries_board(home: Path) -> None:
     async def body(c: Any) -> tuple[Any, Any, Any]:
         tools = {t.name: t for t in model_tools((await c.list_tools()).tools)}
-        res = await c.call_tool("checkpoint", {})
+        res = await c.call_tool("dashboard", {})
         ui = await c.read_resource(DASHBOARD_URI)
         return tools, res, ui
 
     tools, res, ui = _run(home, body)
     assert sorted(tools) == sorted(TOOL_NAMES) and len(tools) == 5
-    meta: dict[str, Any] = dict(tools["checkpoint"].meta or {})
+    meta: dict[str, Any] = dict(tools["dashboard"].meta or {})
     ui_meta: dict[str, Any] = meta.get("ui") or {}
     assert ui_meta.get("resourceUri") == DASHBOARD_URI
     text = "\n".join(getattr(x, "text", "") for x in res.content)
@@ -190,7 +211,7 @@ def test_mcp_today_carries_board(home: Path) -> None:
 
 def test_mcp_defer(home: Path) -> None:
     async def body(c: Any) -> Any:
-        return await c.call_tool("checkpoint", {"defer": "Checkpoint", "why": "오늘은 회의"})
+        return await c.call_tool("dashboard", {"defer": "Checkpoint", "why": "오늘은 회의"})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)
@@ -210,18 +231,18 @@ def test_fake_adapter_drives_board() -> None:
 
 
 def test_prompts_are_slash_commands(home: Path) -> None:
-    """MCP 프롬프트 = Claude Code의 /mcp__bw__checkpoint 등. 도구 수(5)에는 들지 않는다."""
+    """MCP 프롬프트 = Claude Code의 /mcp__bw__dashboard 등. 도구 수(5)에는 들지 않는다."""
 
     async def body(c: Any) -> tuple[list[str], Any, int]:
         names = [p.name for p in (await c.list_prompts()).prompts]
-        got = await c.get_prompt("checkpoint", {})
+        got = await c.get_prompt("dashboard", {})
         tools = len(model_tools((await c.list_tools()).tools))
         return names, got, tools
 
     names, got, tools = _run(home, body)
-    assert set(names) == {"checkpoint", "review", "defer"} and tools == 5
+    assert set(names) == {"dashboard", "review", "defer"} and tools == 5
     msg = got.messages[0].content
-    assert "checkpoint" in getattr(msg, "text", "")
+    assert "dashboard" in getattr(msg, "text", "")
 
 
 def test_apps_host_gets_structured_and_no_repeat(
@@ -236,7 +257,7 @@ def test_apps_host_gets_structured_and_no_repeat(
     monkeypatch.setattr(mcp_server, "client_supports_apps", always)
 
     async def body(c: Any) -> Any:
-        return await c.call_tool("checkpoint", {})
+        return await c.call_tool("dashboard", {})
 
     res = _run(home, body)
     text = "\n".join(getattr(x, "text", "") for x in res.content)

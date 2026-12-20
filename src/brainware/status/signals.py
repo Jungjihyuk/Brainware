@@ -328,7 +328,7 @@ def directive(j: Judgment, in_project: bool) -> str:
     return (
         f"[Brainware] 이 입력은 모를 수 있는 개념 신호입니다 (규칙 {', '.join(j.rules)}). "
         f'답을 다 한 뒤 맨 끝에 한 줄로 꼭 물으세요: "{names}{obj} {where} 남길까요?" '
-        "사용자가 남기라고 할 때만 checkpoint(known=개념, yes=false, where=지금 작업 폴더)로 "
+        "사용자가 남기라고 할 때만 dashboard(known=개념, yes=false, where=지금 작업 폴더)로 "
         "남기고, 묻지 않고 남기지 않습니다."
     )
 

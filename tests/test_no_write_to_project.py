@@ -68,7 +68,7 @@ def test_every_entry_leaves_the_project_as_it_was(
     before = fingerprint(proj)
     h = ["--home", str(home)]
     for args in (
-        ["checkpoint"], ["checkpoint", "--line"], ["gaps"], ["project"],
+        ["dashboard"], ["dashboard", "--line"], ["gaps"], ["project"],
         ["find", "Checkpoint", "--json"], ["evidence", "Checkpoint", "--json"],
         ["review", "Checkpoint", "--answer", "이전 상태를 잇는다", "--result", "correct"],
         ["known", "Reducer"], ["known", "Reducer", "--undo"],
@@ -83,7 +83,7 @@ def test_every_entry_leaves_the_project_as_it_was(
         from mcp import Client
 
         async with Client(build_server(home)) as c:
-            await c.call_tool("checkpoint", {"known": "Structured Output"})
+            await c.call_tool("dashboard", {"known": "Structured Output"})
             await c.call_tool("brain_map", {"name": "Checkpoint"})
             await c.call_tool("review", {"concept": "Reducer"})
             await c.call_tool("document", {"title": "Reducer 정리", "body": "# Reducer\n합친다\n"})
