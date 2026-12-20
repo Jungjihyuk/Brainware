@@ -438,7 +438,7 @@ def _wait_note_screen(home: Path, vault: VaultConfig, roots: tuple[Path, ...], n
     print(f"📝 확인 화면: {url}" + ("" if opened else " (브라우저를 열지 못했다)"), flush=True)
     print("화면에서 저장하거나 버리면 끝난다. 그만 기다리려면 Ctrl-C", flush=True)
     try:
-        while (d := notes.drafts(home)[nid]).open:
+        while (d := notes.drafts(home)[nid]).open or d.status == notes.APPROVED:  # 만드는 중
             time.sleep(WAIT_STEP)
     except KeyboardInterrupt:
         print("\n그만 기다렸다. 초안은 그대로 기다린다.")
