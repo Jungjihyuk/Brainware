@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from brainware.workflows.note_format import fill_vars, fit, from_neighbors, from_template
+from brainware.workflows.note_format import (
+    fill_vars,
+    fit,
+    from_neighbors,
+    from_template,
+    rebuild,
+)
 
 TPL = """---
 tags: [study]
@@ -109,3 +115,54 @@ def test_fill_vars_date_time_title_and_moment_format() -> None:
 def test_fill_vars_leaves_placeholders_and_templater() -> None:
     text = "{{핵심 특징}} <% tp.date.now() %> {{datex}} {{date}}"
     assert fill_vars(text, "t", NOW) == "{{핵심 특징}} <% tp.date.now() %> {{datex}} 2026-12-20"
+
+
+OTHER = """---
+type: concept
+tags:
+progress:
+---
+# {{title}}
+
+## 정의
+{{핵심 특징}}
+
+## 실습
+
+## 질문
+"""
+
+
+def test_rebuild_moves_values_and_sections_and_keeps_all_text() -> None:
+    body = (
+        "---\ntags: [mcp]\nstarted: 2026-12-20\nprogress: 50% - 진행중\nstack:\n---\n"
+        "# MCP Apps\n\n앞 글\n\n## 개념\n개념 글\n### 세부\n세부 글\n\n"
+        "## 실습\n```\n## 코드 안\n```\n실습 글\n\n## 회고\n회고 글\n"
+    )
+    out = rebuild(body, OTHER)
+    head, rest = out.body.split("---\n", 2)[1:]
+    assert head.splitlines() == ["type:", "tags: [mcp]", "progress: 50% - 진행중"]
+    assert out.dropped == ("started", "stack")
+    # 새 틀 순서: 제목 · 정의(템플릿 글) · 실습(지금 글) · 질문, 그 뒤 남는 것을 원래 순서로
+    order = ["# {{title}}", "## 정의", "{{핵심 특징}}", "## 실습", "## 코드 안", "실습 글"]
+    order += ["## 질문", "앞 글", "## 개념", "개념 글", "### 세부", "세부 글", "## 회고", "회고 글"]
+    idx = [rest.index(x) for x in order]
+    assert idx == sorted(idx)
+    assert out.moved == 3  # 앞 글 · 개념 · 회고
+    assert "# MCP Apps" not in rest
+
+
+def test_rebuild_back_and_forth_loses_no_section_text() -> None:
+    body = fit("## 개념\n뜻\n\n## 실습\n해 봄\n", from_template("t", TPL)).body
+    there = rebuild(body, OTHER)
+    back = rebuild(there.body, TPL)
+    assert (
+        back.body == rebuild(body, TPL).body
+    )  # 갔다 와도 같다 — 빈 절 · 템플릿 자리만 있는 절은 따라오지 않는다
+    assert back.moved == 0
+
+
+def test_rebuild_into_template_without_frontmatter_or_headings() -> None:
+    out = rebuild("---\na: 1\n---\n## 개념\n뜻\n", "그냥 글\n")
+    assert out.body == "그냥 글\n\n## 개념\n뜻\n"
+    assert out.dropped == ("a",) and out.moved == 1

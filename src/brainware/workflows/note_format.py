@@ -25,6 +25,7 @@ _FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 _VAR = re.compile(r"\{\{\s*(date|time|title)\s*(?::([^}]*))?\}\}")
 _ONLY_VARS = re.compile(r"^(?:\s*\{\{\s*(?:date|time|title)\s*(?::[^}]*)?\}\}\s*)+$")
 _MOMENT = re.compile(r"\[[^\]]*\]|YYYY|YY|MM|M|DD|D|HH|H|mm|ss|dddd|ddd")
+_PLACEHOLDER = re.compile(r"\{\{[^}]*\}\}")
 _DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
@@ -47,10 +48,11 @@ class Shape:
 
 @dataclass(frozen=True)
 class Fitted:
-    """틀에 맞춘 본문과, 템플릿에 없어 뺀 속성 키."""
+    """틀에 맞춘 본문과, 템플릿에 없어 뺀 속성 키, 맞는 자리가 없어 맨 끝으로 옮긴 덩어리 수."""
 
     body: str
     dropped: tuple[str, ...] = ()
+    moved: int = 0
 
 
 def _split(text: str) -> tuple[list[tuple[str, str]] | None, str]:
@@ -222,6 +224,89 @@ def fit(body: str, shape: Shape | None) -> Fitted:
     if not shape.title_line:
         rest = _drop_title(rest)
     return Fitted(_join(out, rest), dropped)
+
+
+_Section = tuple[str, list[str]]  # (제목줄, 그 아래 줄들)
+
+
+def _sections(rest: str, level: int) -> tuple[list[str], list[_Section]]:
+    """본문을 `level` 단계 이하 제목줄마다 나눈다 (더 깊은 제목은 위 절 안에 남는다).
+
+    코드 블록 안의 `#`은 제목이 아니다. (첫 제목 앞 줄들, 절 목록)
+    """
+    pre: list[str] = []
+    out: list[_Section] = []
+    fence = ""
+    for line in rest.split("\n"):
+        m = _FENCE.match(line)
+        if m and not fence:
+            fence = m.group(1)
+        elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+            fence = ""
+        h = None if fence or m else _HEAD.match(line)
+        if h and len(h.group(1)) <= level:
+            out.append((line, []))
+        elif out:
+            out[-1][1].append(line)
+        else:
+            pre.append(line)
+    return pre, out
+
+
+def _head_key(line: str) -> str:
+    h = _HEAD.match(line)
+    return nfc(h.group(2).strip()).casefold() if h else ""
+
+
+def _chunk(lines: list[str]) -> str:
+    return "\n".join(lines).strip("\n")
+
+
+def rebuild(body: str, template: str) -> Fitted:
+    """템플릿을 바꿀 때: 새 템플릿의 틀을 깔고 지금 초안의 내용을 옮긴다. 글은 버리지 않는다.
+
+    같은 이름 속성의 값을 옮기고(템플릿에 없는 키는 dropped로 알림), 지금 본문의 절은
+    같은 소제목 자리에 넣는다. 맞는 자리가 없는 절과 첫 소제목 앞 글(맨 앞 `# 제목` 줄은 빼고)은
+    맨 끝에 원래 순서대로 붙이고, 그 수를 moved로 알린다. 빈 절과 이중 중괄호 자리만 있는 절은
+    사람이 쓴 글이 아니므로 옮기지 않는다. 빠진 속성은 `fit`과 같이 빈 값(변수뿐이면 그 줄).
+    """
+    t_entries, t_rest = _split("\n".join(nfc(template).splitlines()))
+    entries, rest = _split(body)
+    have = dict(e for e in entries or [] if e[0])
+    t_kept = [(k, raw) for k, raw in t_entries or [] if k]
+    t_keys = {k for k, _ in t_kept}
+    props = [e for e in entries or [] if not e[0]]
+    props += [(k, have.get(k) or _empty_entry(k, raw)) for k, raw in t_kept]
+    dropped = tuple(k for k in have if k not in t_keys)
+
+    levels = [lv for lv, _ in _headings(t_rest) if lv >= 2]
+    level = min(levels) if levels else 2
+    t_pre, t_secs = _sections(t_rest, level)
+    pre, secs = _sections(_drop_title(rest), level)
+    mine: dict[str, list[str]] = {}
+    for line, lines in secs:
+        mine.setdefault(_head_key(line), lines)
+    used: set[str] = set()
+    parts = [_chunk(t_pre)] if _chunk(t_pre) else []
+    for line, lines in t_secs:
+        key = _head_key(line)
+        filled = key in mine and key not in used
+        if filled:
+            used.add(key)
+        text = _chunk(mine[key] if filled else lines)
+        parts.append(line + ("\n" + text if text else ""))
+    leftover: list[str] = [_chunk(pre)] if _chunk(pre) else []
+    seen: set[str] = set()
+    for line, lines in secs:
+        key = _head_key(line)
+        if key in used and key not in seen:
+            seen.add(key)
+            continue
+        text = _chunk(lines)
+        if _PLACEHOLDER.sub("", text).strip():  # 빈 절 · 템플릿 자리만 있는 절은 옮기지 않는다
+            leftover.append(line + "\n" + text)
+    parts += leftover
+    return Fitted(_join(props, "\n\n".join(parts) + "\n"), dropped, len(leftover))
 
 
 def _moment(fmt: str, now: datetime) -> str:
