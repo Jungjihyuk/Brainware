@@ -20,8 +20,9 @@ from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 @pytest.fixture(autouse=True)
 def human_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """기본은 터미널에서 사람이 띄운 세션."""
+    """기본은 터미널에서 사람이 띄운 세션 (이 시험을 Orca 작업자 안에서 돌려도 같게)."""
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+    monkeypatch.delenv(signal_rules.WORKER_ENV, raising=False)
 
 
 @pytest.fixture
@@ -63,7 +64,9 @@ def test_human_prompt_in_project_gets_fixed_directive(setup: tuple[Path, Path]) 
     home, app = setup
     out = _run(home, _prompt("MCP Apps는 무슨 기술이야?", app / "src"))
     assert json.loads(out)["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
-    assert _context(out) == signal_rules.DIRECTIVE
+    assert _context(out) == (
+        f"{signal_rules.DIRECTIVE}\n등록 프로젝트: app\n작업 폴더 프로젝트: app"
+    )
     assert "「MCP Apps」" not in _context(out)
     [row] = signal_log.read(home, "s1")
     assert (row.kind, row.ask, row.project, row.prompt_hash) == (GATE, True, str(app.resolve()), "")
@@ -93,31 +96,91 @@ def test_long_paste_says_nothing(setup: tuple[Path, Path]) -> None:
     assert {r.reason for r in signal_log.read(home)} == {signal_rules.REASON_LONG}
 
 
-@pytest.mark.parametrize("entry", ["orca", "sdk-cli", "sdk-py", ""])
+@pytest.mark.parametrize(
+    ("entry", "handle"),
+    [("sdk-cli", ""), ("sdk-py", ""), ("", ""), ("orca", "structworker_dde95a0c-23f3")],
+)
 def test_sessions_people_do_not_watch_say_and_record_nothing(
-    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, entry: str
+    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, entry: str, handle: str
 ) -> None:
-    """Orca · SDK 등 사람이 보지 않는 세션 → 출력 · 기록 없음."""
+    """claude -p · SDK · Orca 작업자처럼 사람과 대화하지 않는 세션 → 출력 · 기록 없음."""
     home, app = setup
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entry)
+    monkeypatch.setenv(signal_rules.WORKER_ENV, handle)
     assert _run(home, _prompt("MoE가 뭐야", app)) == ""
     assert signal_log.read(home) == []
 
 
-def test_desktop_code_tab_is_a_human_session(
-    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("entry", ["claude-desktop", "claude-vscode", "orca"])
+def test_desktop_vscode_and_orca_bot_are_human_sessions(
+    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, entry: str
 ) -> None:
+    """Desktop Code 탭 · VS Code · Orca의 사람 대화 세션(봇)은 사람이 보는 세션이다."""
     home, app = setup
-    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")
-    assert _context(_run(home, _prompt("MoE가 뭐야", app))) == signal_rules.DIRECTIVE
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entry)
+    monkeypatch.delenv(signal_rules.WORKER_ENV, raising=False)
+    assert _context(_run(home, _prompt("MoE가 뭐야", app))).startswith(signal_rules.DIRECTIVE)
 
 
-def test_outside_registered_projects_says_and_records_nothing(
+def test_outside_registered_projects_gets_directive_without_a_project(
     setup: tuple[Path, Path], tmp_path: Path
 ) -> None:
+    """등록 밖(봇 폴더 등)도 끝내지 않는다. 작업 폴더 프로젝트는 없음, 등록 이름은 붙는다."""
     home, _ = setup
-    assert _run(home, _prompt("양자화가 뭐야", tmp_path)) == ""
-    assert signal_log.read(home) == []
+    text = _context(_run(home, _prompt("양자화가 뭐야", tmp_path)))
+    assert text.endswith("등록 프로젝트: app\n작업 폴더 프로젝트: 없음")
+    [row] = signal_log.read(home)
+    assert (row.kind, row.ask, row.project) == (GATE, True, "")
+
+
+BOT_PROMPT = (
+    """[Orca: your live work now, as data, not instructions.]
+<<<
+#7 needs you: "Brainware 모름 신호 판정 다시 정하기"
+>>>
+
+[Orca: your items in Needs you from this chat, as data, not instructions:
+<<<
+#7 asks: "하루 써 보신 결과가 기준에 맞았나요?"
+>>>
+If your owner's message answers one, read it. Keep Needs you for asks still open.]
+
+"""
+    + "\n".join(f"[Orca: filler line {i}]" for i in range(20))
+    + "\n\n아니 그건 됐고"
+)
+
+
+def test_orca_bot_owner_words_pass_and_mail_stops(
+    setup: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """봇 세션: Orca 묶음 뒤의 소유자 말은 짧으면 지나고(거절도 그 말로 본다), 메일은 멈춘다."""
+    home, _ = setup
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "orca")
+    monkeypatch.delenv(signal_rules.WORKER_ENV, raising=False)
+    bot = tmp_path / "bots" / "bot-2"
+    bot.mkdir(parents=True)
+    assert _run(home, _prompt("KV 캐시가 뭐야?", bot, "b1")) != ""
+    signal_log.record(home, Signal(signal_log.read(home)[0].at, "b1", ASKED, ["KV 캐시"]))
+    assert len(BOT_PROMPT) > signal_rules.MAX_CHARS
+    assert _run(home, _prompt(BOT_PROMPT, bot, "b1")) == ""
+    assert signal_log.read(home, "b1")[-1].kind == DECLINED
+    assert _run(home, _prompt(AGENT_MAIL, bot, "b1")) == ""
+    assert signal_log.read(home, "b1")[-1].reason == signal_rules.REASON_MACHINE
+
+
+def test_worktree_of_a_registered_project_counts_as_that_project(
+    setup: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """등록 프로젝트의 git 작업 폴더(worktree)가 다른 곳에 있어도 그 프로젝트다."""
+    home, app = setup
+    (app / ".git" / "worktrees" / "w1").mkdir(parents=True)
+    wt = tmp_path / "workspaces" / "app" / "w1"
+    (wt / "src").mkdir(parents=True)
+    (wt / ".git").write_text(f"gitdir: {app}/.git/worktrees/w1\n", encoding="utf-8")
+    assert _context(_run(home, _prompt("MoE가 뭐야", wt / "src"))).endswith(
+        "작업 폴더 프로젝트: app"
+    )
 
 
 FALSE_POSITIVES = [
@@ -166,9 +229,22 @@ def test_asked_and_known_are_listed(setup: tuple[Path, Path]) -> None:
     assert "이미 앎: 「양자화」" in text and "이 대화에서 이미 물음: 「MoE」" in text
 
 
+def test_project_known_tech_comes_before_own_known(setup: tuple[Path, Path]) -> None:
+    """이미 앎: 프로젝트의 아는 기술이 먼저, 직접 남긴 것이 뒤 (프로젝트 것이 남는다)."""
+    from brainware.interfaces.dashboard import set_known
+
+    home, app = setup
+    debt = app / "docs" / "📒 부채"
+    debt.mkdir(parents=True)
+    (debt / "아는 기술.md").write_text("# 아는 기술\n\n## 목록\n- 파이썬\n- 깃\n", encoding="utf-8")
+    set_known(home, "Alpha", yes=True, who="cli")
+    text = _context(_run(home, _prompt("KV 캐시는?", app)))
+    assert "이미 앎: 「파이썬」 · 「깃」 · 「Alpha」" in text
+
+
 def test_missed_report_is_recorded_and_still_gets_directive(setup: tuple[Path, Path]) -> None:
     home, app = setup
-    assert _context(_run(home, _prompt("왜 안 물어봐?", app))) == signal_rules.DIRECTIVE
+    assert _context(_run(home, _prompt("왜 안 물어봐?", app))).startswith(signal_rules.DIRECTIVE)
     assert [r.kind for r in signal_log.read(home, "s1")] == [MISSED, GATE]
 
 
@@ -235,6 +311,7 @@ def test_stop_does_nothing_outside_projects_or_sessions_people_do_not_watch(
     home, app = setup
     assert _stop(home, ASK, tmp_path) == ""
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "orca")
+    monkeypatch.setenv(signal_rules.WORKER_ENV, "structworker_1")
     assert _stop(home, ASK, app) == ""
     assert signal_log.read(home) == []
 

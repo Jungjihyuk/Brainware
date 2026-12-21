@@ -1,15 +1,16 @@
 """Claude Code 훅 입구: 표준 입력의 JSON을 받아 판정하고 표준 출력에 JSON을 낸다.
 
-- `brainware hook prompt` (입력 훅): 사람이 보는 세션 · 등록 프로젝트에서 사람이 직접 한 짧은 말이면
-  `additionalContext`에 "개념 질문이고 확실할 때만 답 끝에 한 줄로 물어라" 지시와 묻지 말 목록
-  (거절 · 이미 앎 · 이미 물음)을 넣는다. 물을지 · 어떤 개념인지는 메인 모델이 정한다.
+- `brainware hook prompt` (입력 훅): 사람이 보는 세션에서 사람이 직접 한 짧은 말이면 (Orca가 붙인
+  묶음은 걷어 내고 잰다) `additionalContext`에 "개념 질문이고 확실할 때만 답 끝에 한 줄로 물어라"
+  지시와 묻지 말 목록(거절 · 이미 앎 · 이미 물음), 등록 프로젝트 이름 · 작업 폴더 프로젝트를 넣는다.
+  물을지 · 어떤 개념인지 · 어느 프로젝트에 남길지는 메인 모델이 정한다.
   게이트 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
 - `brainware hook stop` (끝내기 훅): 답에 "남길까요?" 줄이 있으면 그 「개념」을 물음으로 남긴다.
   질문이 없어도 다시 쓰게 하지 않는다. 사용자 화면에는 따로 표시하지 않는다.
 - `brainware hooks install · uninstall · status`: 등록 프로젝트의 `.claude/settings.local.json`에
   두 훅을 켜고 끈다 (전역 설정의 옛 줄은 빼기만). 바꿀 내용을 먼저 보여 주고 승인받은 뒤에만 쓴다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
-- 재료는 기록 폴더의 파일(설정 · 기록 · 색인)과 프로젝트의 아는 기술 목록만 읽는다.
+- 재료는 기록 폴더의 파일(설정 · 기록)과 등록 프로젝트의 아는 기술 목록만 읽는다.
   볼트 원본 · Notion · 그래프 계산은 하지 않는다.
 """
 
@@ -35,20 +36,24 @@ from brainware.store import claude_settings as cs
 __all__ = ["allowed", "install", "launcher", "on_prompt", "on_stop", "run", "status", "uninstall"]
 
 
-def _known(home: Path, root: str) -> list[str]:
-    """이미 앎: 직접 남긴 것 + 그 프로젝트의 아는 기술 (이름순, 못 읽으면 있는 것만)."""
-    names = set(learning.known(events.from_own(home)))
-    try:
-        names |= set(known_tech(Path(root)))
-    except Exception:  # noqa: BLE001 — 프로젝트 문서를 못 읽어도 지시는 낸다
-        pass
-    return sorted(names)
+def _known(home: Path, root: str, roots: list[Path]) -> list[str]:
+    """이미 앎: 프로젝트의 아는 기술(작업 폴더 프로젝트, 없으면 등록 프로젝트 전부)을 먼저,
+    그 뒤에 직접 남긴 것 (이름순). 못 읽는 프로젝트는 건너뛴다."""
+    names: list[str] = []
+    for r in [Path(root)] if root else roots:
+        try:
+            names += known_tech(r)
+        except Exception:  # noqa: BLE001 — 프로젝트 문서를 못 읽어도 지시는 낸다
+            pass
+    return names + sorted(learning.known(events.from_own(home)))
 
 
 def allowed(env: Mapping[str, str] | None = None) -> bool:
-    """사람이 보는 세션인가 (터미널 · Desktop Code 탭). Orca · SDK 등은 아니다."""
+    """사람이 보는 세션인가: 터미널 · Desktop Code 탭 · VS Code · Orca (작업자 · SDK는 아니다)."""
     env = os.environ if env is None else env
-    return env.get("CLAUDE_CODE_ENTRYPOINT", "") in signal_rules.ENTRYPOINTS
+    if env.get("CLAUDE_CODE_ENTRYPOINT", "") not in signal_rules.ENTRYPOINTS:
+        return False
+    return not env.get(signal_rules.WORKER_ENV, "").startswith(signal_rules.WORKER_HANDLE)
 
 
 def on_prompt(
@@ -59,34 +64,41 @@ def on_prompt(
 ) -> dict[str, Any]:
     """입력 훅 한 번: 게이트 → 거절 · 놓침 → 지시문(JSON). 지시가 없으면 빈 사전.
 
-    사람이 보는 세션 · 등록 프로젝트가 아니면 기록도 남기지 않고 바로 끝난다.
+    사람이 보는 세션이 아니면 기록도 남기지 않고 바로 끝난다. 등록 프로젝트 밖이어도 끝내지 않고
+    작업 폴더 프로젝트를 "없음"으로 둔다 (어느 프로젝트 이야기인지는 모델이 고른다).
     """
     prompt = str(payload.get("prompt", ""))
     session = str(payload.get("session_id", ""))
     if not prompt.strip() or not session or not allowed(env):
         return {}
-    root = learning.owner(registered_projects(home), Path(str(payload.get("cwd") or ".")))
-    if not root:
-        return {}
+    projects = registered_projects(home)
+    root = learning.owner(projects, Path(str(payload.get("cwd") or ".")))
     now = datetime.now()
-    stop = signals.gate(prompt)
+    text = signals.said(prompt)
+    stop = signals.gate(text)
     if stop:
         signal_log.record(home, Signal(now, session, GATE, reason=stop, project=root), roots)
         return {}
     sigs = signal_log.read(home)
     last = signals.last_asked(sigs, session)
-    if last and signal_rules.DECLINE.search(prompt):
+    if last and signal_rules.DECLINE.search(text):
         signal_log.record(home, Signal(now, session, DECLINED, last), roots)
         return {}
-    if signal_rules.MISSED.search(prompt):
+    if signal_rules.MISSED.search(text):
         signal_log.record(
-            home, Signal(now, session, MISSED, prompt_hash=signal_log.fingerprint(prompt)), roots
+            home, Signal(now, session, MISSED, prompt_hash=signal_log.fingerprint(text)), roots
         )
     signal_log.record(home, Signal(now, session, GATE, ask=True, project=root), roots)
-    text = signals.directive(
-        signals.declined(sigs), _known(home, root), signals.session_asked(sigs, session)
+    context = signals.directive(
+        signals.declined(sigs),
+        _known(home, root, projects),
+        signals.session_asked(sigs, session),
+        [Path(p).name for p in projects],
+        Path(root).name if root else "",
     )
-    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
+    return {
+        "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}
+    }
 
 
 def on_stop(
