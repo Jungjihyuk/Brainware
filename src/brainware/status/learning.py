@@ -98,11 +98,15 @@ def owner(roots: list[Path], where: Path | None) -> str:
     """`where`(작업 폴더)가 들어 있는 가장 깊은 등록 프로젝트 뿌리. 없거나 밖이면 빈 글자.
 
     등록 프로젝트의 git 작업 폴더(worktree)가 다른 곳에 있어도 그 프로젝트로 본다.
+    `where`가 경로가 아니라 등록 프로젝트의 폴더 이름(예: `Brainware`)이면 그 뿌리.
     """
     if where is None:
         return ""
-    here = where.expanduser().resolve()
     inside = [r.expanduser().resolve() for r in roots]
+    if not where.is_absolute() and len(where.parts) == 1 and not str(where).startswith("."):
+        named = [r for r in inside if r.name.casefold() == where.name.casefold()]
+        return str(named[0]) if len(named) == 1 else ""
+    here = where.expanduser().resolve()
 
     def deepest(p: Path) -> str:
         hit = [r for r in inside if p == r or r in p.parents]

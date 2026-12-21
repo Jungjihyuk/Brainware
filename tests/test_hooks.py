@@ -354,3 +354,17 @@ def test_unknown_left_after_hook_question_keeps_rule(setup: tuple[Path, Path]) -
     set_known(home, "양자화", yes=False, who="cli", where=app)
     got = {e.what: e.rule for e in events.from_own(home)}
     assert got == {"KV 캐시": "hook", "양자화": ""}
+
+
+def test_unknown_goes_to_the_project_named_in_the_question(
+    setup: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """등록 밖(봇 대화)에서도 물음에 쓴 등록 프로젝트 이름(where)으로 그 프로젝트에 남는다."""
+    from brainware.interfaces.dashboard import set_known
+
+    home, app = setup
+    assert set_known(home, "KV 캐시", yes=False, who="mcp", where=Path("app")).project == str(
+        app.resolve()
+    )
+    assert set_known(home, "CRDT", yes=False, who="mcp", where=Path("없는이름")).project == ""
+    assert set_known(home, "MoE", yes=False, who="mcp", where=tmp_path).project == ""

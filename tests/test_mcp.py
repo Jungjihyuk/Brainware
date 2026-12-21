@@ -493,6 +493,22 @@ def test_unknown_paragraph_suggests_only_when_sure_and_defers_to_hook() -> None:
     assert "Brainware 훅 지시가 있으면 그것을 따른다" in INSTRUCTIONS
     assert "도구를 부르지 않은 답에도" in INSTRUCTIONS
     assert "한 번만 묻고" in INSTRUCTIONS
+
+
+def test_unknown_paragraph_names_three_questions_and_registered_projects(tmp_path: Path) -> None:
+    """안내문: 물음 세 가지 · 사람 말에만 · 서버를 띄울 때 등록 프로젝트 이름 한 줄."""
+    from brainware.interfaces.mcp_server import INSTRUCTIONS, instructions
+
+    for ask in ("이 프로젝트의 모름으로 남길까요?", "〈이름〉 프로젝트의 모름으로 남길까요?",
+                "「개념」을 학습 목록에 남길까요?"):  # fmt: skip
+        assert ask in INSTRUCTIONS
+    assert "에이전트 메일" in INSTRUCTIONS
+    (tmp_path / "config.toml").write_text(
+        f'[projects]\npaths = ["{tmp_path / "Lantern"}", "{tmp_path / "Brainware"}"]\n',
+        encoding="utf-8",
+    )
+    assert instructions(tmp_path).endswith("\n등록 프로젝트: Lantern · Brainware")
+    assert instructions(tmp_path / "none") == INSTRUCTIONS
     assert INSTRUCTIONS.index("모름 (") < INSTRUCTIONS.index("복습할 때")
 
 
