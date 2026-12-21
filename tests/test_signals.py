@@ -198,13 +198,15 @@ def test_orca_bundles_are_removed_before_the_gate(
 
 def test_week_line_counts_only_the_last_seven_days() -> None:
     now = datetime(2026, 12, 20, 10)
-    old = Signal(datetime(2026, 12, 1), "s0", GATE, ask=True)
+    old = Signal(datetime(2026, 12, 1), "s9", GATE, ask=True)
     sigs = [
         old,
         _sig("s1", GATE, ask=True),
         _sig("s1", GATE, ask=True),
-        Signal(datetime(2026, 12, 20, 10), "s1", ASKED, ["MoE"], project="/p"),
-        _sig("s0", ASKED, ("양자화",)),  # 옛 끝내기 훅 줄 (프로젝트 없음)은 세지 않는다
+        _sig("s1", ASKED, ("MoE",)),  # 바로 앞이 게이트 지남 → 셈 (프로젝트 없어도)
+        _sig("s0", ASKED, ("양자화",)),  # 앞에 게이트 지남이 없음 (안내문만 보고 물음) → 안 셈
+        _sig("s3", "judged"),
+        _sig("s3", ASKED, ("옛",)),  # 옛 끝내기 훅 줄 (앞이 judged)은 세지 않는다
     ]
     sigs.append(Signal(now, "s2", GATE, reason=signal_rules.REASON_MACHINE))
     line = signals.week_line(sigs, now)

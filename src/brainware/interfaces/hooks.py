@@ -5,7 +5,8 @@
   지시와 묻지 말 목록(거절 · 이미 앎 · 이미 물음), 등록 프로젝트 이름 · 작업 폴더 프로젝트를 넣는다.
   물을지 · 어떤 개념인지 · 어느 프로젝트에 남길지는 메인 모델이 정한다.
   게이트 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
-- `brainware hook stop` (끝내기 훅): 답에 "남길까요?" 줄이 있으면 그 「개념」을 물음으로 남긴다.
+- `brainware hook stop` (끝내기 훅): 답에 "남길까요?" 줄이 있으면 그 「개념」을 물음으로 남긴다
+  (등록 밖 세션에서도).
   질문이 없어도 다시 쓰게 하지 않는다. 사용자 화면에는 따로 표시하지 않는다.
 - `brainware hooks install · uninstall · status`: 등록 프로젝트의 `.claude/settings.local.json`에
   두 훅을 켜고 끈다 (전역 설정의 옛 줄은 빼기만). 바꿀 내용을 먼저 보여 주고 승인받은 뒤에만 쓴다.
@@ -107,14 +108,18 @@ def on_stop(
     roots: tuple[Path, ...] = (),
     env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """끝내기 훅 한 번: 답에 "남길까요?" 줄이 있으면 그 개념을 물음으로 남긴다. 막지 않는다."""
+    """끝내기 훅 한 번: 답에 "남길까요?" 줄이 있으면 그 개념을 물음으로 남긴다. 막지 않는다.
+
+    사람이 보는 세션이면 등록 프로젝트 밖(봇 대화 등)에서도 남긴다 — 다음 입력의 거절 판정과
+    "이미 물음" 목록에 쓴다. 프로젝트 칸은 작업 폴더가 든 등록 프로젝트 (없으면 빈 값).
+    """
     session = str(payload.get("session_id", ""))
     if not session or not allowed(env):
         return {}
-    root = learning.owner(registered_projects(home), Path(str(payload.get("cwd") or ".")))
     asked = signals.asked_in(str(payload.get("last_assistant_message", "")))
-    if not root or asked is None:
+    if asked is None:
         return {}
+    root = learning.owner(registered_projects(home), Path(str(payload.get("cwd") or ".")))
     signal_log.record(home, Signal(datetime.now(), session, ASKED, asked, project=root), roots)
     return {}
 

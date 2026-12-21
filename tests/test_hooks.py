@@ -305,15 +305,19 @@ def test_stop_never_blocks_and_records_every_question(setup: tuple[Path, Path]) 
     assert "이미 물음: 「MCP Apps」" in _context(_run(home, _prompt("그게 무슨 말이야?", app)))
 
 
-def test_stop_does_nothing_outside_projects_or_sessions_people_do_not_watch(
+def test_stop_records_outside_projects_but_not_in_worker_sessions(
     setup: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """등록 밖(봇 대화)의 물음도 남긴다 (프로젝트 빈 값). Orca 작업자 세션은 남기지 않는다."""
     home, app = setup
-    assert _stop(home, ASK, tmp_path) == ""
+    named = "답입니다.\n\n「KV 캐시」를 Lantern 프로젝트의 모름으로 남길까요?"
+    assert _stop(home, named, tmp_path, "b1") == ""
+    [row] = signal_log.read(home)
+    assert (row.kind, row.concepts, row.project) == (ASKED, ["KV 캐시"], "")
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "orca")
     monkeypatch.setenv(signal_rules.WORKER_ENV, "structworker_1")
-    assert _stop(home, ASK, app) == ""
-    assert signal_log.read(home) == []
+    assert _stop(home, ASK, app, "w1") == ""
+    assert len(signal_log.read(home)) == 1
 
 
 # --- 상태 한 줄 ---------------------------------------------------------------
@@ -327,8 +331,12 @@ def test_status_shows_last_week_counts(setup: tuple[Path, Path], tmp_path: Path)
     _run(home, _prompt("가" * 600, app))
     _stop(home, ASK, app, "s0")
     _run(home, _prompt("아니", app, "s0"))
+    _run(home, _prompt(AGENT_MAIL, app, "m1"))
+    _stop(home, ASK, app, "m1")  # 게이트에서 멈춘 입력 뒤 물음은 "지시 뒤 물음"이 아니다
     out = hooks.status(home)
-    assert "최근 7일: 게이트 지남 4 · 물음 1 (25%) · 멈춤 1 (너무 김 1) · 거절 1" in out
+    assert (
+        "최근 7일: 게이트 지남 4 · 물음 1 (25%) · 멈춤 2 (기계 표지 1 · 너무 김 1) · 거절 1" in out
+    )
 
 
 # --- 모름에 규칙 번호 ------------------------------------------------------------

@@ -191,13 +191,25 @@ WEEK = timedelta(days=7)
 def week_line(sigs: list[Signal], now: datetime, span: timedelta = WEEK) -> str:
     """최근 7일 한 줄: 게이트 지남 · 물음 · 비율 · 멈춤(이유별) · 거절.
 
-    물음은 프로젝트가 적힌 줄만 센다 (옛 끝내기 훅 줄에는 프로젝트가 없다).
+    물음은 같은 세션의 바로 앞 일이 게이트 지남인 것만 센다 — 게이트에서 멈춘 입력에 안내문만
+    보고 물은 것과 옛 끝내기 훅 줄은 "지시 뒤 물음" 비율에 넣지 않는다.
     """
-    recent = [s for s in sigs if now - s.at <= span]
-    passed = sum(1 for s in recent if s.kind == GATE and s.ask)
-    asked = sum(1 for s in recent if s.kind == ASKED and s.project)
-    stops = Counter(s.reason for s in recent if s.kind == GATE and not s.ask)
-    no = sum(1 for s in recent if s.kind == DECLINED)
+    passed = asked = no = 0
+    stops: Counter[str] = Counter()
+    before: dict[str, Signal] = {}
+    for s in sigs:
+        prev = before.get(s.session)
+        before[s.session] = s
+        if now - s.at > span:
+            continue
+        if s.kind == GATE and s.ask:
+            passed += 1
+        elif s.kind == GATE:
+            stops[s.reason] += 1
+        elif s.kind == ASKED and prev is not None and prev.kind == GATE and prev.ask:
+            asked += 1
+        elif s.kind == DECLINED:
+            no += 1
     rate = f" ({asked * 100 // passed}%)" if passed else ""
     why = " · ".join(f"{r} {n}" for r, n in sorted(stops.items()))
     stopped = f"멈춤 {sum(stops.values())}" + (f" ({why})" if why else "")
