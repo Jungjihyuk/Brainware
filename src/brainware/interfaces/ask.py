@@ -28,14 +28,18 @@ from brainware.secret import redact
 ASK_BY_RESULT = "2026-07-28"  # 이 판부터 "입력이 필요하다"를 결과로 돌려준다
 LINE_WIDTH = 56  # 60칸 터미널의 창에서 한 줄에 들어가는 폭 (한글은 두 칸)
 
+TOGGLE = "스페이스바로 Yes · No 바꾸기"  # 터미널 창의 켜고 끄는 칸에 붙이는 안내
+
 
 class AnswerForm(BaseModel):
     answer: str = Field(default="", description="노트를 보지 않고 쓴 답")
-    dont_know: bool = Field(default=False, description="모르겠어요 (정답과 노트를 본다)")
+    dont_know: bool = Field(
+        default=False, description=f"모르겠어요 — 정답과 노트를 본다 ({TOGGLE})"
+    )
 
 
 class ConfirmForm(BaseModel):
-    ok: bool = Field(default=False, description="연결한다")
+    ok: bool = Field(default=False, description=f"Yes면 연결한다 ({TOGGLE})")
 
 
 class DeferForm(BaseModel):
@@ -77,7 +81,7 @@ def with_full_text[T: BaseModel](form: type[T], text: str) -> type[T]:
     Claude Code는 설명이 화면 한 줄에 들어가면 줄바꿈 글자를 깨진 글자로 보이므로 한 줄로 잇는다.
     """
     name, info = next(iter(form.model_fields.items()))
-    full = Field(info.default, description=f"{text} ({info.description})")
+    full = Field(info.default, description=f"{text} — {info.description}")
     fields: dict[str, Any] = {name: (info.annotation, full)}
     return create_model(form.__name__, __base__=form, **fields)
 

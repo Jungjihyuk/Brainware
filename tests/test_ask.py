@@ -107,6 +107,11 @@ def test_long_text_goes_whole_into_first_field(version: str) -> None:
     long = "긴 질문 " * 40 + "끝"
     assert description("짧은 질문") == "노트를 보지 않고 쓴 답"
     assert description(long).startswith(long)
-    assert description("첫 줄\n둘째 줄").startswith("첫 줄 둘째 줄 (")
+    assert description("첫 줄\n둘째 줄").startswith("첫 줄 둘째 줄 — ")
     assert description("짧음", long).startswith(f"짧음 · {long}")
     assert AnswerForm.model_fields["answer"].description == "노트를 보지 않고 쓴 답"
+
+
+def test_toggle_fields_say_which_key_changes_them() -> None:
+    for form, name in ((ConfirmForm, "ok"), (AnswerForm, "dont_know")):
+        assert "스페이스바로 Yes · No" in (form.model_fields[name].description or "")
