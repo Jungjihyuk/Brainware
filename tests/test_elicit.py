@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import mcp_types as types
 import pytest
 
+from brainware.core.model import DEFERRED
 from brainware.interfaces import dashboard
 from brainware.interfaces.load import load_graph
 from brainware.interfaces.mcp_server import build_server
+from brainware.status import events
 from brainware.workflows import links, review
 from test_links import (  # 픽스처
     _index,  # pyright: ignore[reportPrivateUsage]
@@ -219,13 +222,76 @@ def test_dialog_text_is_masked(home: Path) -> None:
     assert token not in asked[0]
 
 
-def test_link_is_not_approved_without_dialog(world: tuple[Path, Path, Path]) -> None:  # noqa: F811
+def _suggestion(world: tuple[Path, Path, Path]) -> tuple[Path, str]:  # noqa: F811
     vault, proj, home = world
     _move_renamed(vault, proj)
     _index(home)
-    sid = dashboard.suggestions(home, load_graph(home))[0].id
-    res, _ = _run(home, [], lambda c: c.call_tool("dashboard", {"link": sid}), mode="auto")
-    assert links.approved(home) == {} and "brainware link --yes" in _text(res)
+    return home, dashboard.suggestions(home, load_graph(home))[0].id
+
+
+NOBODY = {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}
+
+
+@pytest.mark.parametrize("supported", [True, False], ids=["창 지원", "창 미지원"])
+def test_nobody_to_answer_approves_nothing(
+    world: tuple[Path, Path, Path],  # noqa: F811
+    supported: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """답할 사람이 없는 세션에서는 묻지 않고, 연결도 미룸도 기록하지 않는다."""
+    from mcp import Client
+
+    home, sid = _suggestion(world)
+    for k, v in NOBODY.items():
+        monkeypatch.setenv(k, v)
+    asked: list[str] = []
+
+    async def on_elicit(context: Any, params: Any) -> types.ElicitResult:
+        asked.append(params.message)
+        return types.ElicitResult(action="accept", content={"ok": True, "why": "x"})
+
+    async def go() -> list[str]:
+        kw: dict[str, Any] = {"mode": PROTOCOL["mode"]}
+        if supported:
+            kw["elicitation_callback"] = on_elicit
+        async with Client(build_server(home), **kw) as c:
+            return [
+                _text(await c.call_tool("dashboard", a))
+                for a in ({"link": sid}, {"defer": "Checkpoint"})
+            ]
+
+    link, defer = asyncio.run(go())
+    assert asked == [] and links.approved(home) == {} and not dashboard.defers(home)
+    assert f"brainware link --yes {sid}" in link and "미룸을 기록하지 못했다" in defer
+
+
+@pytest.mark.parametrize("bad", ["error", "empty"])
+def test_broken_link_dialog_approves_nothing(
+    world: tuple[Path, Path, Path],  # noqa: F811
+    bad: str,
+) -> None:
+    from mcp import Client
+
+    home, sid = _suggestion(world)
+
+    async def on_elicit(context: Any, params: Any) -> Any:
+        if bad == "error":
+            return types.ErrorData(code=-32000, message="x")
+        return types.ElicitResult(action="accept", content=None)
+
+    async def go() -> Any:
+        mode: Any = PROTOCOL["mode"]
+        async with Client(build_server(home), elicitation_callback=on_elicit, mode=mode) as c:
+            return await c.call_tool("dashboard", {"link": sid})
+
+    if PROTOCOL["mode"] == "legacy":
+        assert "brainware link --yes" in _text(asyncio.run(go()))
+    elif bad == "error":  # 앱이 호출을 끝낸다
+        with pytest.raises(BaseExceptionGroup):
+            asyncio.run(go())
+    else:
+        assert asyncio.run(go()).is_error
+    assert links.approved(home) == {}
 
 
 def test_pending_reviews_come_with_answer_and_note(home: Path) -> None:
@@ -248,14 +314,21 @@ def test_link_needs_human_yes(world: tuple[Path, Path, Path]) -> None:  # noqa: 
     _index(home)
     sid = dashboard.suggestions(home, load_graph(home))[0].id
     # 사람이 아니요 → 승인되지 않는다 (AI가 link를 불러도)
-    res, asked = _run(
-        home, [{"ok": False}], lambda c: c.call_tool("dashboard", {"link": sid}), "legacy"
-    )
+    res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("dashboard", {"link": sid}))
     assert asked[0].startswith("💡 연결할까요?") and "사용자가 연결을 승인하지 않았다" in _text(res)
     assert links.approved(home) == {}
-    # 사람이 예 → 승인
-    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("dashboard", {"link": sid}), "legacy")
-    assert "👍 연결 승인" in _text(res) and links.approved(home)
+    res, asked = _run(home, [None], lambda c: c.call_tool("dashboard", {"link": sid}))  # 닫음
+    assert len(asked) == 1 and "사용자가 연결을 승인하지 않았다" in _text(res)
+    assert links.approved(home) == {}
+    # 사람이 예 → 한 번만 승인
+    res, asked = _run(home, [{"ok": True}], lambda c: c.call_tool("dashboard", {"link": sid}))
+    assert len(asked) == 1 and _text(res).count("👍 연결 승인") == 1
+    assert len(links.approved(home)) == 1
+
+
+def test_unknown_link_is_not_asked(home: Path) -> None:
+    res, asked = _run(home, [], lambda c: c.call_tool("dashboard", {"link": "L-000000"}))
+    assert asked == [] and links.approved(home) == {} and "L-000000" in _text(res)
 
 
 def test_defer_reason_from_dialog(home: Path) -> None:
@@ -263,8 +336,28 @@ def test_defer_reason_from_dialog(home: Path) -> None:
         home,
         [{"why": "이번 주는 구현 먼저", "until": ""}],
         lambda c: c.call_tool("dashboard", {"defer": "Checkpoint"}),
-        "legacy",
     )
     assert asked[0].startswith("⏸ 「Checkpoint」을 미룰까요?")
     assert "⏸ 미룸 기록: Checkpoint — 이번 주는 구현 먼저" in _text(res)
     assert dashboard.defers(home)
+    # 도구를 다시 불러도 한 번만 기록하고, 날짜를 비우면 내일까지
+    assert len([e for e in events.from_own(home) if e.kind == DEFERRED]) == 1
+    (row,) = dashboard.defers(home).values()
+    assert row.until == date.today() + timedelta(days=1)
+
+
+def test_defer_dialog_closed_or_not_needed(home: Path) -> None:
+    res, asked = _run(home, [None], lambda c: c.call_tool("dashboard", {"defer": "Checkpoint"}))
+    assert len(asked) == 1 and "사용자가 미루지 않았다" in _text(res)
+    assert not dashboard.defers(home)
+    args = {"defer": "Checkpoint", "why": "이미 말함"}
+    _, asked = _run(home, [], lambda c: c.call_tool("dashboard", args))
+    assert asked == [] and dashboard.defers(home)
+
+
+def test_dialog_answers_are_not_model_arguments(home: Path) -> None:
+    """창의 답은 사람만 채운다: 모델이 보는 인자 목록에 없다."""
+    res, _ = _run(home, [], lambda c: c.list_tools())
+    seen = {t.name: set(t.input_schema["properties"]) for t in res.tools}
+    hidden = {"asked", "asked_link", "asked_defer", "pinned", "ctx"}
+    assert not hidden & (seen["review"] | seen["dashboard"])

@@ -36,9 +36,7 @@ from mcp.server.elicitation import (
     ElicitationResult,
 )
 from mcp.server.mcpserver import Context, Elicit, MCPServer, Resolve
-from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
-from pydantic import BaseModel
 
 from brainware import __version__
 from brainware.config import OPEN_ASK, Config, setup_problem, start
@@ -129,15 +127,6 @@ def _client(ctx: Context[Any] | None) -> str:
 
 
 MAX_ASKS = 3  # 빈 답이 오면 다시 묻는 횟수의 끝
-
-
-async def elicit[T: BaseModel](ctx: Context[Any], msg: str, form: type[T]) -> tuple[bool, T | None]:
-    """창으로 묻는다 → (창을 띄웠나, 답). 창 길이 없거나 창이 실패하면 (False, None)."""
-    try:
-        res = await ctx.elicit(redact(msg), form)
-    except (MCPError, ValueError):  # NoBackChannelError 포함 · 내용 없는 accept
-        return False, None
-    return True, res.data if isinstance(res, AcceptedElicitation) else None
 
 
 def material_text(sections: list[Section]) -> str:
@@ -474,6 +463,30 @@ def build_server(home: Path | None = None) -> MCPServer:
             return ""
         return Elicit(opening.ASK_MESSAGE, opening.OpenForm)
 
+    async def ask_link(ctx: Context[Any], link: str, yes: bool) -> Any:
+        """연결은 사람이 창에서 예를 눌러야 승인한다. 물을 일이 없으면 None.
+
+        창을 지원하지 않는 앱은 묻지 않고 넘기지만, 답할 사람이 없는 세션은 승인하지 않게
+        `ask`가 창 없음을 돌려준다.
+        """
+        if not (yes and link.strip()) or not (can_ask(ctx) or surface.unattended()):
+            return None
+        if setup_text(cfg.home):
+            return None
+        found = next((x for x in dashboard.suggestions(cfg.home, load_graph(cfg.home))
+                      if x.id == link.strip()), None)  # fmt: skip
+        if found is None:
+            return None
+        pair = f"{found.debt_name} [{found.debt_tag}] ↔ 노트 「{found.doc_title}」"
+        msg = f"💡 연결할까요?\n{pair}\n{found.why}\n(Brainware 기록에만 남고 노트 · 카드는 그대로)"
+        return await ask(ctx, msg, ConfirmForm)
+
+    async def ask_defer(ctx: Context[Any], defer: str, why: str) -> Any:
+        """이유 없이 미루면 이유를 묻는다. 물을 일이 없으면 None."""
+        if not defer.strip() or why.strip() or setup_text(cfg.home):
+            return None
+        return await ask(ctx, f"⏸ 「{defer.strip()}」을 미룰까요? 이유를 한 줄로", DeferForm)
+
     dashboard_spec: dict[str, Any] = dict(
         resource_uri=DASHBOARD_URI,
         name="dashboard",
@@ -505,7 +518,10 @@ def build_server(home: Path | None = None) -> MCPServer:
         organize: list[dict[str, Any]] | None = None,
         open: bool = False,  # noqa: A002 — 사람이 보는 인자 이름
         ctx: Context[Any] | None = None,
-        asked: Any = None,  # 입력 창 답 (Resolve가 채운다, 모델 인자 아님)
+        # 입력 창 답 (Resolve가 채운다, 모델 인자 아님)
+        asked: Any = None,
+        asked_link: Any = None,
+        asked_defer: Any = None,
     ) -> CallToolResult:
         if need := setup_text(cfg.home):
             return _text_result(need)
@@ -513,32 +529,22 @@ def build_server(home: Path | None = None) -> MCPServer:
         defer_concept, defer_why, defer_until = defer, why, until
         link_yes, link_no = (link, "") if yes else ("", link)
         known_concept, unknown_concept = (known, "") if yes else ("", known)
-        if link_yes.strip() and ctx is not None and can_ask(ctx):  # 사람이 창에서 예를 눌러야 승인
-            found = next((x for x in dashboard.suggestions(cfg.home, load_graph(cfg.home))
-                          if x.id == link_yes.strip()), None)  # fmt: skip
-            if found is not None:
-                pair = f"{found.debt_name} [{found.debt_tag}] ↔ 노트 「{found.doc_title}」"
-                ask = (
-                    f"💡 연결할까요?\n{pair}\n{found.why}\n"
-                    "(Brainware 기록에만 남고 노트 · 카드는 그대로)"
+        if (got_link := reply(asked_link)) is not None:
+            sid = link_yes.strip()
+            if not got_link.opened:
+                note += (
+                    "승인 창을 띄우지 못해 연결하지 않았다. 사용자가 터미널에서 "
+                    f"`brainware link --yes {sid}`로 승인할 수 있다\n\n"
                 )
-                opened, form = await elicit(ctx, ask, ConfirmForm)
-                if not opened:
-                    note += (
-                        "승인 창을 띄우지 못해 연결하지 않았다. 사용자가 터미널에서 "
-                        f"`brainware link --yes {found.id}`로 승인할 수 있다\n\n"
-                    )
-                    link_yes = ""
-                elif form is None or not form.ok:
-                    note += f"사용자가 연결을 승인하지 않았다: {found.id}\n\n"
-                    link_yes = ""
-        if defer_concept.strip() and not defer_why.strip() and ctx is not None and can_ask(ctx):
-            opened, form = await elicit(
-                ctx, f"⏸ 「{defer_concept.strip()}」을 미룰까요? 이유를 한 줄로", DeferForm
-            )
-            if form is not None:
-                defer_why, defer_until = form.why, form.until.strip() or defer_until
-            elif opened:
+                link_yes = ""
+            elif got_link.form is None or not got_link.form.ok:
+                note += f"사용자가 연결을 승인하지 않았다: {sid}\n\n"
+                link_yes = ""
+        if (got_defer := reply(asked_defer)) is not None and got_defer.opened:
+            if got_defer.form is not None:
+                defer_why = got_defer.form.why
+                defer_until = got_defer.form.until.strip() or defer_until
+            else:
                 note += "사용자가 미루지 않았다\n\n"
                 defer_concept = ""
         for sid, ok in ((link_yes, True), (link_no, False)):
@@ -636,6 +642,8 @@ def build_server(home: Path | None = None) -> MCPServer:
     dashboard_tool.__annotations__["asked"] = Annotated[
         ElicitationResult[opening.OpenForm], Resolve(ask_screen)
     ]
+    for name, fn in (("asked_link", ask_link), ("asked_defer", ask_defer)):
+        dashboard_tool.__annotations__[name] = Annotated[ElicitationResult[Any], Resolve(fn)]
     apps.tool(**dashboard_spec)(dashboard_tool)
 
     apps.add_html_resource(NOTE_URI, note_screen.template(), name="Brainware 노트 초안 확인")
