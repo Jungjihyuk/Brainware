@@ -36,7 +36,7 @@ from mcp.server.elicitation import (
 from mcp.server.mcpserver import Context, Elicit, MCPServer, Resolve
 from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from brainware import __version__
 from brainware.config import OPEN_ASK, Config, setup_problem, start
@@ -46,6 +46,7 @@ from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
 from brainware.interfaces import dashboard, note_screen, surface
 from brainware.interfaces import dashboard_open as opening
+from brainware.interfaces.ask import AnswerForm, ConfirmForm, DeferForm, can_ask
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
 from brainware.status.gaps import tidy as tidy_items
@@ -117,39 +118,7 @@ def _client(ctx: Context[Any] | None) -> str:
     return f"mcp:{name}" if name else "mcp"
 
 
-# ---- 사람에게 창으로 묻기 (elicitation) --------------------------------------------
-# 앱이 지원하면 그 앱이 자기 입력 창을 띄운다 (Claude Code 등). 지원하지 않으면 지금처럼 대화로.
-
-
-class AnswerForm(BaseModel):
-    answer: str = Field(default="", description="노트를 보지 않고 쓴 답")
-    dont_know: bool = Field(default=False, description="모르겠어요 (정답과 노트를 본다)")
-
-
-class ConfirmForm(BaseModel):
-    ok: bool = Field(default=False, description="연결한다")
-
-
-class DeferForm(BaseModel):
-    why: str = Field(description="미루는 이유 한 줄")
-    until: str = Field(default="", description="이 날까지 미룬다 (YYYY-MM-DD, 비우면 내일)")
-
-
 MAX_ASKS = 3  # 빈 답이 오면 다시 묻는 횟수의 끝
-
-
-def can_ask(ctx: Context[Any] | None) -> bool:
-    """앱이 입력 창(elicitation form)을 띄울 수 있다고 알렸나."""
-    if ctx is None:
-        return False
-    try:
-        caps = ctx.client_capabilities
-    except Exception:  # noqa: BLE001
-        return False
-    el = getattr(caps, "elicitation", None) if caps is not None else None
-    if el is None:
-        return False
-    return getattr(el, "form", None) is not None or getattr(el, "url", None) is None
 
 
 async def elicit[T: BaseModel](ctx: Context[Any], msg: str, form: type[T]) -> tuple[bool, T | None]:
