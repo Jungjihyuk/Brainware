@@ -1,4 +1,4 @@
 {
   "description": "AI와 Second Brain을 연결해, AI가 만든 내용을 제대로 이해하며 따라가도록 돕습니다.",
-  "long_description": "AI는 빠르게 일하지만, 사람이 그 내용을 온전히 이해하며 따라가기는 어렵습니다. Brainware는 AI 에이전트와 내 Second Brain(Obsidian·Notion) 사이를 연결해, 내가 놓치고 있는 개념을 짚고 복습과 노트 정리로 이해의 빈틈을 메워 줍니다. 기존 노트는 절대 수정하지 않습니다."
+  "long_description": "AI는 빠르게 일하지만, 사람이 그 내용을 온전히 이해하며 따라가기는 어렵습니다. Brainware는 AI 에이전트와 내 Second Brain(Obsidian·Notion) 사이를 연결해, 내가 놓치고 있는 개념을 짚고 복습과 노트 정리로 이해의 빈틈을 메워 줍니다. 기존 노트는 절대 수정하지 않습니다. 이 확장은 Claude Desktop Chat 탭용입니다. Claude Code(터미널 · Desktop Code 탭)에서는 `brainware` 서버를 등록해 씁니다."
 }
