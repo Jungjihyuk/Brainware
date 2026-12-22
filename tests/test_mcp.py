@@ -78,15 +78,17 @@ def test_five_tools_or_fewer(home: Path) -> None:
 
 
 def test_dashboard_args_are_grouped(home: Path) -> None:
-    """dashboard의 짝 인자를 묶어 8개를 넘지 않는다 (작업 폴더 where를 더해 8개)."""
+    """dashboard의 짝 인자를 묶어 9개를 넘지 않는다 (작업 폴더 where, 말로 다시 여는 open)."""
 
     async def body(c: Any) -> dict[str, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
         return dict(tools["dashboard"].input_schema["properties"])
 
     props = run(home, body)
-    assert set(props) == {"defer", "why", "until", "link", "known", "yes", "where", "organize"}
-    assert len(props) <= 8
+    assert set(props) == {
+        "defer", "why", "until", "link", "known", "yes", "where", "organize", "open",
+    }  # fmt: skip
+    assert len(props) <= 9
 
 
 def test_map_has_ui_but_text_is_enough(home: Path) -> None:
@@ -143,6 +145,8 @@ def test_review_done_with_text_only(home: Path) -> None:
         return out
 
     grow, concept, q, rec, grow2, concept2 = run(home, body)
+    lead, grow = grow.split("\n\n", 1)  # 화면을 그리지 못하는 세션: 맨 앞은 모델에게 주는 줄
+    assert lead.startswith("(AI에게) 화면 대시보드는 Brainware가 이미 처리했다")
     assert grow.startswith("오늘 할 것")
     assert "🧩 Checkpoint" in concept and "강한 연결" in concept
     assert "질문:" in q and "1. SqliteSaver에 thread_id별로" in q

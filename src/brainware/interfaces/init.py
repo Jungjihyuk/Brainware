@@ -15,7 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from brainware import store
-from brainware.config import CONFIG_NAME, VaultConfig, default_home, render
+from brainware.config import CONFIG_NAME, VaultConfig, dashboard_open_in, default_home, render
 from brainware.sources.readonly import ScopeError, top_folders
 from brainware.sources.templates import template_folder_candidates
 
@@ -47,13 +47,13 @@ def _numbers(text: str, n: int) -> list[int] | None:
     return out
 
 
-def _existing(f: Path) -> tuple[list[str], list[str]]:
-    """지금 설정의 프로젝트 · 지식 저장소 경로 (다시 만들 때 옮긴다)."""
+def _existing(f: Path) -> tuple[list[str], list[str], str]:
+    """지금 설정의 프로젝트 · 지식 저장소 경로 · 화면 대시보드 열기 (다시 만들 때 옮긴다)."""
     try:
         with f.open("rb") as fh:
             data = tomllib.load(fh)
     except (OSError, tomllib.TOMLDecodeError):
-        return [], []
+        return [], [], ""
 
     def strs(table: object, key: str) -> list[str]:
         if not isinstance(table, dict):
@@ -65,7 +65,11 @@ def _existing(f: Path) -> tuple[list[str], list[str]]:
         values: list[object] = items  # pyright: ignore[reportUnknownVariableType]
         return [str(x) for x in values]
 
-    return strs(data.get("projects"), "paths"), strs(data.get("knowledge"), "roots")
+    return (
+        strs(data.get("projects"), "paths"),
+        strs(data.get("knowledge"), "roots"),
+        dashboard_open_in(data),
+    )
 
 
 def _typed_path(raw: str) -> str:
@@ -189,13 +193,14 @@ def run(home: Path | None = None, ask: Ask | None = None, say: Say = print) -> i
     f = home / CONFIG_NAME
     projects: list[str] = []
     knowledge: list[str] = []
+    opened = ""
     try:
         if f.is_file():
             say(f"지금 설정 ({f}):\n{f.read_text(encoding='utf-8').rstrip()}\n")
             if _ask(ask, "새로 만들어 덮어쓸까요? [y/N] ").lower() not in YES:
                 say("지금 설정을 그대로 둡니다.")
                 return 0
-            projects, knowledge = _existing(f)
+            projects, knowledge, opened = _existing(f)
         vault = _vault_path(ask, say)
         folders = top_folders(vault)
         if not folders:
@@ -208,7 +213,7 @@ def run(home: Path | None = None, ask: Ask | None = None, say: Say = print) -> i
     except Stop:
         say("\n멈췄습니다. 설정은 바뀌지 않았습니다.")
         return 1
-    text = render(vc, projects=projects, knowledge=knowledge)
+    text = render(vc, projects=projects, knowledge=knowledge, dashboard_open=opened)
     roots = (vc.path, *(Path(k).expanduser() for k in knowledge))
     path = store.save_record(home, CONFIG_NAME, text, roots)
     say(f"\n✔ 설정을 저장했습니다: {path}\n{text}")

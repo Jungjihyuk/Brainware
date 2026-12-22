@@ -24,22 +24,28 @@ import secrets
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 from mcp.server.apps import Apps, client_supports_apps
-from mcp.server.elicitation import AcceptedElicitation
-from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.elicitation import (
+    AcceptedElicitation,
+    CancelledElicitation,
+    DeclinedElicitation,
+    ElicitationResult,
+)
+from mcp.server.mcpserver import Context, Elicit, MCPServer, Resolve
 from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
 from brainware import __version__
-from brainware.config import Config, setup_problem, start
+from brainware.config import OPEN_ASK, Config, setup_problem, start
 from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
-from brainware.interfaces import dashboard, note_screen
+from brainware.interfaces import dashboard, note_screen, surface
+from brainware.interfaces import dashboard_open as opening
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
 from brainware.status.gaps import tidy as tidy_items
@@ -61,6 +67,8 @@ INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으
 학습 대시보드(dashboard) · 뇌 지도(brain_map) · 복습을 돕는다. 노트를 고치지 않는다.
 고르기: 학습 대시보드 · 대시보드 · 오늘 뭐 공부 · 진도 요청은 dashboard를 인자 없이,
 뇌 지도 · 지도 · 개념 사이 연결 요청은 brain_map.
+화면 대시보드는 Brainware가 직접 연다 — 파일을 여는 다른 명령 · 도구를 쓰지 않는다.
+사용자가 화면 대시보드를 (다시) 열어 달라고 하면 dashboard(open=true).
 모름 (Brainware 도구를 부르지 않은 답에도, 사람이 직접 한 말에만 — 에이전트 메일 · 자동 알림 ·
 맡은 일 지시에는 묻지 않는다):
 사용자가 개념 · 기술 · 용어가 무엇인지, 어떻게 동작하는지, 왜 그런지 물었거나
@@ -416,8 +424,34 @@ def build_server(home: Path | None = None) -> MCPServer:
         return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
     apps.add_html_resource(DASHBOARD_URI, dashboard.template(), name="Brainware 학습 대시보드")
+    seen = opening.Seen()  # 대화마다 화면 대시보드를 연 적 · 묻기를 닫은 적 (이 프로세스에만)
 
-    @apps.tool(
+    def ask_screen(
+        ctx: Context[Any],
+        open: bool,  # noqa: A002
+        defer: str,
+        link: str,
+        known: str,
+        organize: list[dict[str, Any]] | None,
+    ) -> Elicit[opening.OpenForm] | str:
+        """도구 본문 앞에서 입력 창으로 물을지 정한다 (물을 때만 Elicit, 아니면 빈 글).
+
+        2026-07-28 프로토콜은 도구 실행 중 서버가 창을 띄우지 못하고, 결과로 "입력이 필요하다"를
+        돌려준 뒤 앱이 답을 들고 다시 부른다 — Resolve가 두 프로토콜을 모두 맡는다.
+        """
+        action = bool(defer.strip() or link.strip() or known.strip() or organize)
+        if open or action or not can_ask(ctx):
+            return ""
+        if surface.kind(apps=client_supports_apps(ctx)) != surface.Kind.LOCAL:
+            return ""
+        conv = surface.conversation()
+        if conv in seen.opened or conv in seen.closed:
+            return ""
+        if opening.setting(cfg.home) != OPEN_ASK:
+            return ""
+        return Elicit(opening.ASK_MESSAGE, opening.OpenForm)
+
+    dashboard_spec: dict[str, Any] = dict(
         resource_uri=DASHBOARD_URI,
         name="dashboard",
         title="학습 대시보드",
@@ -431,9 +465,12 @@ def build_server(home: Path | None = None) -> MCPServer:
             "사용자가 고를 때만 부른다 — "
             "where=지금 작업 폴더의 절대 경로 또는 등록 프로젝트 이름을 주면 그 프로젝트의 모름, "
             "없거나 밖이면 학습 목록 · "
-            "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
+            "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다. "
+            "open=true는 사용자가 화면 대시보드를 (다시) 열어 달라고 할 때만 — Brainware가 "
+            "직접 연다. 파일을 여는 다른 명령 · 도구는 쓰지 않는다."
         ),
     )
+
     async def dashboard_tool(
         defer: str = "",
         why: str = "",
@@ -443,7 +480,9 @@ def build_server(home: Path | None = None) -> MCPServer:
         yes: bool = True,
         where: str = "",
         organize: list[dict[str, Any]] | None = None,
+        open: bool = False,  # noqa: A002 — 사람이 보는 인자 이름
         ctx: Context[Any] | None = None,
+        asked: Any = None,  # 입력 창 답 (Resolve가 채운다, 모델 인자 아님)
     ) -> CallToolResult:
         if need := setup_text(cfg.home):
             return _text_result(need)
@@ -531,10 +570,27 @@ def build_server(home: Path | None = None) -> MCPServer:
                 + " — dashboard(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
             )  # fmt: skip
         path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
+        apps_on = ctx is not None and client_supports_apps(ctx)
+
+        async def ask_open() -> str | None:
+            if isinstance(asked, AcceptedElicitation):
+                data = cast(Any, asked).data
+                return data.choice if isinstance(data, opening.OpenForm) else ""  # 묻지 않음
+            if isinstance(asked, DeclinedElicitation | CancelledElicitation):
+                return None  # 창을 닫음
+            return ""  # 창 없음
+
+        action = bool(defer.strip() or link.strip() or known.strip() or organize)
+        outcome = await opening.decide(
+            surface.kind(apps=apps_on), cfg.home, path, surface.conversation(), seen,
+            ask_open, want=open, quiet=action, roots=cfg.knowledge_roots,
+        )  # fmt: skip
+        first, last = opening.lines(outcome, path)
         text = redact(
-            note
+            (f"{first}\n\n" if first else "")
+            + note
             + dashboard.text(b, gaps, [x.project for x in bs[1:]])
-            + f"\n\n🖼 화면 대시보드 파일: {path}"
+            + (f"\n\n{last}" if last else "")
         )
         data: dict[str, Any] = dashboard.payload(bs)
         content = [TextContent(type="text", text=text)]
@@ -542,7 +598,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         # structuredContent로도 준다 — 그렇지 않은 앱(터미널)은 structuredContent를 모델에 넘긴다
         meta = {DASHBOARD_META: data["dashboard"], PAGES_META: data["pages"]}
         result: dict[str, Any] = {"content": content, "_meta": meta}
-        if ctx is not None and client_supports_apps(ctx):
+        if apps_on:
             result["structuredContent"] = data
             # 화면 대시보드가 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
             lead = (
@@ -552,6 +608,12 @@ def build_server(home: Path | None = None) -> MCPServer:
             content = [TextContent(type="text", text=lead + text)]
             result["content"] = content
         return CallToolResult.model_validate(result)
+
+    # 이 파일은 annotations를 글로 두므로, Resolve 표지는 실제 객체로 붙인 뒤 등록한다
+    dashboard_tool.__annotations__["asked"] = Annotated[
+        ElicitationResult[opening.OpenForm], Resolve(ask_screen)
+    ]
+    apps.tool(**dashboard_spec)(dashboard_tool)
 
     apps.add_html_resource(NOTE_URI, note_screen.template(), name="Brainware 노트 초안 확인")
     tokens: dict[str, str] = {}  # 초안 번호 → 일회용 표 (이 프로세스 메모리에만)
@@ -712,13 +774,9 @@ def build_server(home: Path | None = None) -> MCPServer:
     )
     def dashboard_prompt() -> str:
         return (
-            "Brainware의 dashboard 도구를 불러 학습 대시보드를 받아.\n"
-            "- 화면에 화면 대시보드(위젯)이 뜨는 앱이면: 다시 옮겨 적지 마.\n"
-            "- 그림이 뜨지 않는 곳(터미널 등)이면: 결과 끝의 '화면 대시보드 파일'을 옆에 열어 줘 — "
-            "지금 쓰는 ADE에 브라우저 탭을 여는 명령이 있으면 그것으로, "
-            "없으면 기본 브라우저로(macOS `open <경로>`). 열었으면 글 대시보드를 다시 쓰지 말고 "
-            "판정 한 줄(예: 🐢 이해가 뒤처지는 중 — 이유)과 '오늘' 첫 항목만 말해. "
-            "열지 못했을 때만 결과 글을 고치지 말고 그대로 보여 줘.\n"
+            "Brainware의 dashboard 도구를 인자 없이 불러 학습 대시보드를 받아.\n"
+            "화면 대시보드는 Brainware가 알아서 열거나 열지 않는다 — 파일을 여는 다른 명령 · "
+            "도구를 쓰지 말고, 결과 글의 (AI에게) 지시를 따라.\n"
             "그다음 '오늘' 첫 항목을 지금 할지 한 줄로 물어봐."
         )
 
