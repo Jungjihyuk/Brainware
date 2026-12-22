@@ -143,7 +143,7 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp
 ```
 `claude mcp list`에 `brainware`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `brainware` → 다시 연결. 플러그인과 직접 등록 중 **하나만** 둔다.
-Desktop Code 탭은 이 등록(또는 플러그인)을 쓰고 학습 대시보드 · 뇌 지도 · 노트 초안을 채팅 안 화면으로 띄운다. 터미널 · Orca는 글로 나온다 (노트 초안은 브라우저 확인 화면).
+Desktop Code 탭은 이 등록(또는 플러그인)을 쓰고 학습 대시보드 · 뇌 지도 · 노트 초안을 채팅 안 화면으로 띄운다. 터미널 · Orca는 글로 나오고, 학습 대시보드는 처음 한 번 물은 뒤 Brainware가 기본 브라우저로 연다 ([터미널에서 화면 보기](#터미널에서-화면-보기), 노트 초안은 브라우저 확인 화면).
 
 슬래시 명령 (MCP 프롬프트, 도구 수에 들지 않는다). 플러그인이면 `/mcp__plugin_brainware_brainware__…`, 직접 등록이면 `/mcp__brainware__…`로 시작한다 — `/`를 치고 `brainware`로 찾으면 보인다:
 
