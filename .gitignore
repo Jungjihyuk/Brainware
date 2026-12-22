@@ -40,7 +40,8 @@ __pycache__/
 ## Claude Code
 .claude/
 CLAUDE.md
-.mcp.json
+# 저장소 맨 위 .mcp.json만 (내 등록). plugin/.mcp.json은 플러그인의 공개 파일이라 올린다
+/.mcp.json
 
 ## Codex · Antigravity
 .codex/

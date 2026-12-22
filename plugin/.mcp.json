@@ -1,0 +1,6 @@
+{
+  "brainware": {
+    "command": "uvx",
+    "args": ["--from", "brainware==0.3.0", "brainware-mcp"]
+  }
+}
