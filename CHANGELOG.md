@@ -5,6 +5,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-22
+
 ### 추가
 
 - **Claude Code 플러그인 `brainware`** — `claude plugin marketplace add Jungjihyuk/Brainware` 뒤 `claude plugin install brainware@co-lantern` 두 줄로 MCP 서버와 모름 훅 두 개(UserPromptSubmit · Stop)가 붙는다. 플러그인은 PyPI의 `brainware`를 판까지 고정해 `uvx`로 띄워서 MCP와 훅의 판이 늘 같다. 서버는 `plugin:brainware:brainware`, 도구 이름은 `mcp__plugin_brainware_brainware__*`가 된다 (도구마다 "항상 허용"을 눌러 두었으면 새 이름에 다시 허용한다). 직접 등록(`claude mcp add brainware`)도 그대로 된다 — 둘 중 하나만 둔다. Desktop Chat 탭은 플러그인을 읽지 않아 Brainware Chat 확장을 그대로 쓴다
@@ -90,7 +92,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **LanternSpec 프로젝트 읽기** — 부채 카드 · 할 일 문서로 프로젝트에서 쓰는 개념을 모은다 (없어도 된다).
 - **원천이 바뀌지 않았는지 확인** — `brainware audit snapshot` · `compare`.
 
-[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.2...v0.3.0
 [0.1.2]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.0...v0.1.1
