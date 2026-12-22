@@ -113,9 +113,13 @@ async def decide(
     ask: Ask,
     *,
     want: bool = False,
+    quiet: bool = False,
     roots: tuple[Path, ...] = (),
 ) -> Outcome:
-    """이 세션 · 설정 · 대화에서 할 일을 정하고, 열어야 하면 연다."""
+    """이 세션 · 설정 · 대화에서 할 일을 정하고, 열어야 하면 연다.
+
+    `quiet` = 미루기 · 연결 · 모름 남기기 같은 기록 호출: 묻지도 열지도 않고 지금 상태만 알린다.
+    """
     if kind == Kind.APP:
         return Outcome.APP
     if kind in (Kind.WORKER, Kind.SDK):
@@ -127,6 +131,8 @@ async def decide(
             return Outcome.NOT_OPENED
         if conv in seen.opened:
             return Outcome.ALREADY
+        if quiet:
+            return Outcome.NOT_OPENED
         mode = setting(home)
         if mode == OPEN_NEVER or (mode == OPEN_ASK and conv in seen.closed):
             return Outcome.NOT_OPENED

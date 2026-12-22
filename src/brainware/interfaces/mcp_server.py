@@ -24,17 +24,22 @@ import secrets
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 from mcp.server.apps import Apps, client_supports_apps
-from mcp.server.elicitation import AcceptedElicitation
-from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.elicitation import (
+    AcceptedElicitation,
+    CancelledElicitation,
+    DeclinedElicitation,
+    ElicitationResult,
+)
+from mcp.server.mcpserver import Context, Elicit, MCPServer, Resolve
 from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
 
 from brainware import __version__
-from brainware.config import Config, setup_problem, start
+from brainware.config import OPEN_ASK, Config, setup_problem, start
 from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
@@ -421,7 +426,32 @@ def build_server(home: Path | None = None) -> MCPServer:
     apps.add_html_resource(DASHBOARD_URI, dashboard.template(), name="Brainware 학습 대시보드")
     seen = opening.Seen()  # 대화마다 화면 대시보드를 연 적 · 묻기를 닫은 적 (이 프로세스에만)
 
-    @apps.tool(
+    def ask_screen(
+        ctx: Context[Any],
+        open: bool,  # noqa: A002
+        defer: str,
+        link: str,
+        known: str,
+        organize: list[dict[str, Any]] | None,
+    ) -> Elicit[opening.OpenForm] | str:
+        """도구 본문 앞에서 입력 창으로 물을지 정한다 (물을 때만 Elicit, 아니면 빈 글).
+
+        2026-07-28 프로토콜은 도구 실행 중 서버가 창을 띄우지 못하고, 결과로 "입력이 필요하다"를
+        돌려준 뒤 앱이 답을 들고 다시 부른다 — Resolve가 두 프로토콜을 모두 맡는다.
+        """
+        action = bool(defer.strip() or link.strip() or known.strip() or organize)
+        if open or action or not can_ask(ctx):
+            return ""
+        if surface.kind(apps=client_supports_apps(ctx)) != surface.Kind.LOCAL:
+            return ""
+        conv = surface.conversation()
+        if conv in seen.opened or conv in seen.closed:
+            return ""
+        if opening.setting(cfg.home) != OPEN_ASK:
+            return ""
+        return Elicit(opening.ASK_MESSAGE, opening.OpenForm)
+
+    dashboard_spec: dict[str, Any] = dict(
         resource_uri=DASHBOARD_URI,
         name="dashboard",
         title="학습 대시보드",
@@ -440,6 +470,7 @@ def build_server(home: Path | None = None) -> MCPServer:
             "직접 연다. 파일을 여는 다른 명령 · 도구는 쓰지 않는다."
         ),
     )
+
     async def dashboard_tool(
         defer: str = "",
         why: str = "",
@@ -451,6 +482,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         organize: list[dict[str, Any]] | None = None,
         open: bool = False,  # noqa: A002 — 사람이 보는 인자 이름
         ctx: Context[Any] | None = None,
+        asked: Any = None,  # 입력 창 답 (Resolve가 채운다, 모델 인자 아님)
     ) -> CallToolResult:
         if need := setup_text(cfg.home):
             return _text_result(need)
@@ -541,16 +573,17 @@ def build_server(home: Path | None = None) -> MCPServer:
         apps_on = ctx is not None and client_supports_apps(ctx)
 
         async def ask_open() -> str | None:
-            if ctx is None or not can_ask(ctx):
-                return ""
-            opened, form = await elicit(ctx, opening.ASK_MESSAGE, opening.OpenForm)
-            if not opened:
-                return ""
-            return form.choice if form is not None else None
+            if isinstance(asked, AcceptedElicitation):
+                data = cast(Any, asked).data
+                return data.choice if isinstance(data, opening.OpenForm) else ""  # 묻지 않음
+            if isinstance(asked, DeclinedElicitation | CancelledElicitation):
+                return None  # 창을 닫음
+            return ""  # 창 없음
 
+        action = bool(defer.strip() or link.strip() or known.strip() or organize)
         outcome = await opening.decide(
             surface.kind(apps=apps_on), cfg.home, path, surface.conversation(), seen,
-            ask_open, want=open, roots=cfg.knowledge_roots,
+            ask_open, want=open, quiet=action, roots=cfg.knowledge_roots,
         )  # fmt: skip
         first, last = opening.lines(outcome, path)
         text = redact(
@@ -575,6 +608,12 @@ def build_server(home: Path | None = None) -> MCPServer:
             content = [TextContent(type="text", text=lead + text)]
             result["content"] = content
         return CallToolResult.model_validate(result)
+
+    # 이 파일은 annotations를 글로 두므로, Resolve 표지는 실제 객체로 붙인 뒤 등록한다
+    dashboard_tool.__annotations__["asked"] = Annotated[
+        ElicitationResult[opening.OpenForm], Resolve(ask_screen)
+    ]
+    apps.tool(**dashboard_spec)(dashboard_tool)
 
     apps.add_html_resource(NOTE_URI, note_screen.template(), name="Brainware 노트 초안 확인")
     tokens: dict[str, str] = {}  # 초안 번호 → 일회용 표 (이 프로세스 메모리에만)

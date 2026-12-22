@@ -47,6 +47,16 @@ def _env(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
         monkeypatch.setenv(k, v)
 
 
+PROTOCOL = {"mode": "legacy"}
+
+
+@pytest.fixture(autouse=True, params=["legacy", "auto"], ids=["옛 프로토콜", "2026-07-28"])
+def _protocol(request: pytest.FixtureRequest) -> None:
+    """모든 시험을 두 프로토콜로: 옛 판은 도구 실행 중 창 요청, 2026-07-28은 "입력이 필요하다"
+    결과 뒤 앱이 답을 들고 다시 부른다 (Claude Code 2.1.352는 2026-07-28로 붙는다)."""
+    PROTOCOL["mode"] = request.param
+
+
 def _calls(
     home: Path,
     calls: list[dict[str, Any]],
@@ -69,7 +79,7 @@ def _calls(
         return types.ElicitResult(action="accept", content=content)
 
     async def go() -> list[str]:
-        kw: dict[str, Any] = {"mode": "legacy"}
+        kw: dict[str, Any] = {"mode": PROTOCOL["mode"]}
         if answers is not None:
             kw["elicitation_callback"] = on_elicit
         out: list[str] = []
@@ -387,3 +397,16 @@ def test_cli_open_failure(
     monkeypatch.setattr(note_screen, "open_browser", Browser(ok=False))
     assert main(["--home", str(home), "dashboard", "--open"]) == 0
     assert _last(capsys.readouterr().out).startswith("🖼 화면 대시보드를 열지 못했습니다")
+
+
+def test_record_calls_neither_ask_nor_open(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """기록 호출(미루기 · 모름 남기기)은 묻지도 열지도 않는다. 그 뒤 대시보드는 한 번 묻는다."""
+    _env(monkeypatch, LOCAL)
+    (record, board), asked = _calls(
+        home, [{"known": "Checkpoint", "yes": False}, {}], [{"choice": "once"}]
+    )
+    assert _last(record) == dashboard_open.NOT_OPENED
+    assert asked == [dashboard_open.ASK_MESSAGE] and len(browser.urls) == 1
+    assert _last(board) == dashboard_open.OPENED
