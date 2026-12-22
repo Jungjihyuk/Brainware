@@ -131,7 +131,7 @@ function today(d) {
     if (it.title !== it.concept) row("원래 이름", it.concept);
     const go = el("div", { class: "go" });
     if (it.action === "복습") {
-      const cmd = "/mcp__bw__review " + it.concept, b = el("button", {}, "복사");
+      const cmd = `Brainware로 「${it.concept}」 복습하자`, b = el("button", {}, "복사");
       b.addEventListener("click", async () => {
         try { await navigator.clipboard.writeText(cmd); b.textContent = "복사됨"; } catch (_) { b.textContent = "직접 복사해 주세요"; }
       });

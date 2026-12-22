@@ -1,0 +1,27 @@
+{
+  "description": "Brainware 모름 훅 — 사람이 개념을 물으면 AI가 확실할 때만 답 끝에 모름으로 남길지 묻게 하고, 물은 것을 기록한다",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BRAINWARE_HOOK=plugin uvx --from brainware==0.3.0 brainware hook prompt",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "BRAINWARE_HOOK=plugin uvx --from brainware==0.3.0 brainware hook stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

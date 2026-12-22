@@ -43,6 +43,34 @@ Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.**
 
 [uv](https://docs.astral.sh/uv/)만 있으면 된다. 저장소를 받지 않아도 된다.
 
+### Claude Code 플러그인 (추천)
+
+터미널 `claude` · Desktop Code 탭 · Orca에서 쓴다. 두 줄로 MCP 서버와 훅이 같은 판으로 붙고, 처음 한 번 설정한다:
+
+```sh
+claude plugin marketplace add Jungjihyuk/Brainware    # 마켓 co-lantern 추가 (한 번)
+claude plugin install brainware@co-lantern            # MCP 서버 + 모름 훅 두 개
+uvx --from brainware brainware init                   # 처음 설정 (~/.brainware/config.toml, 한 번)
+```
+
+- 플러그인은 PyPI의 `brainware`를 판까지 고정해 `uvx`로 띄운다 (`uvx --from brainware==<판> brainware-mcp`, 훅도 같은 판). 플러그인 판을 올려야 Brainware 판이 바뀌므로 MCP와 훅의 판이 늘 같다. `uvx`가 Claude Code가 띄우는 프로세스의 PATH에 있어야 한다. 처음 한 번 PyPI에서 받는 데 몇 초, 그 뒤는 캐시로 바로 뜬다.
+- 새 세션의 `/mcp`에 `plugin:brainware:brainware`로 보이고, 도구 이름은 `mcp__plugin_brainware_brainware__dashboard`처럼 된다. 훅(사람이 개념을 물으면 AI가 확실할 때만 모름으로 남길지 묻기)도 함께 켜진다 — 아래 [훅](#1-claude-code-터미널--desktop-code-탭--orca) 설명.
+- 한 줄로도 된다: `claude plugin install brainware --marketplace Jungjihyuk/Brainware` (마켓을 함께 추가한다).
+- 끄기: `claude plugin disable brainware@co-lantern` (MCP와 훅이 함께 빠진다) · 지우기: `claude plugin uninstall brainware@co-lantern`.
+- Desktop Chat 탭은 플러그인을 읽지 않는다 — Chat 탭에서 쓰려면 [Brainware Chat 확장](#3-claude-desktop-chat-탭)을 깐다.
+
+**직접 등록해 쓰던 사람이 플러그인으로 옮기기** — 플러그인과 직접 등록이 함께 있으면 같은 도구가 두 묶음 뜨고 훅도 두 번 불린다 (Brainware는 전역 설정 쪽 훅을 쉬게 해 지시 · 기록이 두 번 되지는 않게 한다). 플러그인을 깐 뒤 겹치는 것을 지운다:
+```sh
+brainware hooks status                 # 플러그인과 겹치는 등록 · 훅 줄마다 지울 명령을 보여 준다
+claude mcp remove brainware -s user    # 직접 등록 빼기 (옛 이름이면 bw)
+brainware hooks uninstall              # 전역 ~/.claude/settings.json의 Brainware 훅 줄 빼기
+```
+`uv tool`로 깐 `brainware` 명령은 터미널에서 쓰려면 남겨 두고, 아니면 `uv tool uninstall brainware`로 지워도 플러그인은 돈다.
+
+### 직접 등록 (플러그인 없이)
+
+플러그인을 쓰지 않거나, 받은 코드를 앱에서 써 보려면 설치본을 직접 등록한다:
+
 ```sh
 uv tool install brainware                                          # brainware · brainware-mcp를 ~/.local/bin에 설치
 brainware init                                                     # 처음 설정 (~/.brainware/config.toml)
@@ -80,12 +108,13 @@ brainware hooks status                                             # 훅 · 등�
 
 | 쓰는 방법 | 새 버전으로 |
 |---|---|
+| Claude Code 플러그인 | `claude plugin update brainware@co-lantern` — MCP와 훅이 함께 바뀐다. 우리 마켓은 자동 업데이트가 기본으로 꺼져 있다 (`/plugin` → Marketplaces에서 켤 수 있다). 새 세션부터 적용 |
 | `uv tool install`로 설치 (Claude Code MCP · 훅 · 명령) | `uv tool upgrade brainware` — MCP와 훅이 같은 설치본이라 함께 바뀐다. 열린 세션은 `/mcp` → `brainware` → 다시 연결 |
 | 판 하나에 고정 | `uv tool install --force brainware==0.3.0` |
 | `uvx`로 등록한 앱 (Codex 등) | `uvx`는 한 번 받은 판을 캐시에 두고 계속 쓴다. `uvx --refresh --from brainware brainware --help`로 한 번 새로 받은 뒤 앱을 다시 연다 |
 | Claude Desktop 확장 (Brainware Chat) | 새 묶음을 `make mcpb`로 만들어 다시 설치한다 |
 
-지금 판 보기: `brainware --version` · 훅과 MCP 등록이 같은 판인지는 `brainware hooks status`.
+지금 판 보기: `brainware --version` · 플러그인 판, 또는 훅과 MCP 등록이 같은 판인지는 `brainware hooks status`.
 
 ### Notion (선택)
 1. Notion에서 Brainware 전용 통합을 **콘텐츠 읽기만** 켜서 만들고, 읽힐 페이지에 연결한다
@@ -108,16 +137,17 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
 ### 1. Claude Code (터미널 · Desktop Code 탭 · Orca)
-서버 이름은 **`brainware`** 하나 (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
+[플러그인](#claude-code-플러그인-추천)으로 깔았으면 더 할 것이 없다 — 서버는 `plugin:brainware:brainware`, 도구는 `mcp__plugin_brainware_brainware__*`다.
+직접 등록하면 서버 이름은 **`brainware`** 하나 (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
 ```sh
 claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp
 ```
-`claude mcp list`에 `brainware`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `brainware` → 다시 연결.
-Desktop Code 탭은 이 등록을 쓰고 학습 대시보드 · 뇌 지도 · 노트 초안을 채팅 안 화면으로 띄운다. 터미널 · Orca는 글로 나온다 (노트 초안은 브라우저 확인 화면).
+`claude mcp list`에 `brainware`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `brainware` → 다시 연결. 플러그인과 직접 등록 중 **하나만** 둔다.
+Desktop Code 탭은 이 등록(또는 플러그인)을 쓰고 학습 대시보드 · 뇌 지도 · 노트 초안을 채팅 안 화면으로 띄운다. 터미널 · Orca는 글로 나온다 (노트 초안은 브라우저 확인 화면).
 
-슬래시 명령 (MCP 프롬프트, 도구 수에 들지 않는다):
+슬래시 명령 (MCP 프롬프트, 도구 수에 들지 않는다). 플러그인이면 `/mcp__plugin_brainware_brainware__…`, 직접 등록이면 `/mcp__brainware__…`로 시작한다 — `/`를 치고 `brainware`로 찾으면 보인다:
 
-| 명령 | 하는 일 |
+| 명령 (직접 등록 이름) | 하는 일 |
 |---|---|
 | `/mcp__brainware__dashboard` | 학습 대시보드 (따라가나 · 오늘 · 언제까지) |
 | `/mcp__brainware__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
@@ -125,15 +155,16 @@ Desktop Code 탭은 이 등록을 쓰고 학습 대시보드 · 뇌 지도 · �
 
 말로 해도 된다: "오늘 뭐 해야 해?", "D-002 복습하자", "이거 이번 주는 미룰게".
 
-**모름을 사람의 말에만 묻기 (훅, 선택)** — 사람이 직접 Claude Code(터미널 `claude` · Desktop Code 탭 · VS Code · Orca 봇 대화)에 개념을 물으면, AI가 확실할 때만 답 끝에 한 줄로 남길지 묻게 한다. 물을지 · 어떤 개념인지 · 어느 프로젝트에 남길지는 AI가 정하고, 훅은 사람 말이 아닌 입력을 거르고 묻지 않을 개념 목록과 등록 프로젝트 이름을 건넨다:
+**모름을 사람의 말에만 묻기 (훅)** — 플러그인에는 들어 있다 (끄려면 플러그인을 끈다). 직접 등록이면 아래 명령으로 켠다 (선택). 사람이 직접 Claude Code(터미널 `claude` · Desktop Code 탭 · VS Code · Orca 봇 대화)에 개념을 물으면, AI가 확실할 때만 답 끝에 한 줄로 남길지 묻게 한다. 물을지 · 어떤 개념인지 · 어느 프로젝트에 남길지는 AI가 정하고, 훅은 사람 말이 아닌 입력을 거르고 묻지 않을 개념 목록과 등록 프로젝트 이름을 건넨다:
 ```sh
 brainware hooks install    # 바꿀 내용을 보여 주고 승인하면 전역 ~/.claude/settings.json에 Brainware 훅 두 줄만 더한다
-brainware hooks status     # 전역 설치 · 훅 명령과 판 · Claude Code brainware 등록과 판 · 최근 7일 (게이트 지남 · 물음 · 비율 · 멈춤 · 거절)
+brainware hooks status     # 플러그인 켜짐(과 겹치는 등록 · 훅 줄), 또는 전역 설치 · 훅 명령과 판 · Claude Code brainware 등록과 판 · 최근 7일 (게이트 지남 · 물음 · 비율 · 멈춤 · 거절)
 brainware hooks uninstall  # Brainware 줄만 뺀다
 ```
 - 묻는 말은 셋이다: 작업 폴더가 든 등록 프로젝트 이야기면 "「X」를 이 프로젝트의 모름으로 남길까요?", 다른 등록 프로젝트 이야기거나 작업 폴더가 등록 밖이면 "「X」를 Lantern 프로젝트의 모름으로 남길까요?", 어느 프로젝트인지 확실하지 않으면 "「X」를 학습 목록에 남길까요?". 남기면 그 말대로 그 프로젝트(또는 학습 목록)에 들어간다.
 - 등록 프로젝트의 git 작업 폴더(worktree)는 그 프로젝트로 본다. 예전에 등록 프로젝트의 `.claude/settings.local.json`에 넣은 Brainware 줄이 있으면 빼자고 함께 보여 준다.
 - 다른 훅 · 설정은 그대로 두고, 쓰기 전 원본을 `~/.brainware/backup/`에 남긴다. 새로 여는 세션부터 적용된다.
+- 플러그인이 켜져 있으면 `hooks install`은 쓰지 않는다. 전역 설정에 남은 Brainware 훅 줄은 플러그인이 켜져 있는 동안 아무것도 하지 않는다 (플러그인 훅만 일한다).
 - 훅은 `hooks install`을 실행한 그 `brainware`를 부른다. git 작업 폴더 안의 판(예: 받은 저장소의 `.venv`)이면 브랜치를 따라 바뀐다고 먼저 알린다 — 설치본(`~/.local/bin/brainware hooks install`)으로 실행한다.
 - `claude -p` · SDK 세션, Orca 작업자 세션, 에이전트 메일 · 작업 알림 · Orca 자동 실행 같은 기계 입력, 500자 또는 12줄이 넘는 붙여넣기에는 아무것도 하지 않는다. Orca 봇 대화는 Orca가 붙인 안내 묶음을 걷어 낸 사람의 말로 잰다.
 - 이미 아는 개념 · 이 대화에서 이미 물은 개념 · 거절한 개념(다른 대화 포함)은 묻지 않게 목록으로 건넨다. 질문을 빼먹어도 다시 쓰게 하지 않는다.
@@ -148,7 +179,7 @@ args = ["--from", "brainware", "brainware-mcp"]
 ```
 
 ### 3. Claude Desktop (Chat 탭)
-**Chat 탭에서 쓸 때만** 설치한다. Desktop Code 탭은 Claude Code와 같아서 위 1번 등록(`brainware`)을 쓰고, 화면도 그쪽에서 뜬다.
+**Chat 탭에서 쓸 때만** 설치한다. Desktop Code 탭은 Claude Code와 같아서 위 1번(플러그인 또는 `brainware` 등록)을 쓰고, 화면도 그쪽에서 뜬다. Chat 탭은 Claude Code 플러그인을 읽지 않으므로 이 확장이 따로 필요하다.
 
 **묶음(.mcpb)으로 설치** — 확장 프로그램 화면에 이름 "Brainware Chat" · 설명 · 아이콘이 보인다.
 받은 저장소에서 묶음을 만들고 (Node.js의 `npx`가 필요하다. 묶음을 만들 때만):
@@ -157,8 +188,9 @@ make mcpb        # → dist/brainware-<버전>.mcpb
 ```
 만든 파일을 Finder에서 열거나, Desktop **설정 → 확장 프로그램**에 끌어다 놓고 설치한다 (전에 "Brainware"로 깐 확장은 같은 확장이라 새 판으로 바뀐다).
 Python과 의존성은 Desktop이 uv로 알아서 준비한다 (처음 켤 때 몇십 초 걸릴 수 있다).
-- 이름이 "Brainware Chat"인 까닭: Desktop은 자기 확장을 Code 탭 세션에도 함께 넘기는데, Code 탭은 그 확장과 이름이 같은(대소문자 · `-` · `_`를 가리지 않음) Claude Code 서버의 화면을 그리지 않는다. 이름을 비켜 Code 탭의 `brainware` 화면을 지킨다. 그래서 `make mcpb`는 Desktop 이름이 `brainware`와 겹치면 멈춘다.
-- Code 탭 도구 목록에 "Brainware Chat"이 함께 보이면, Code 탭에서는 `brainware` 쪽만 화면이 뜬다 (Brainware Chat 쪽은 글로만 나온다).
+- 이름이 "Brainware Chat"인 까닭: Desktop은 자기 확장을 Code 탭 세션에도 함께 넘기는데, Code 탭은 그 확장과 이름이 같은(대소문자 · `-` · `_`를 가리지 않음) Claude Code 서버의 화면을 그리지 않는다. 이름을 비켜 Code 탭의 `brainware` 화면을 지킨다 (플러그인 서버 `plugin:brainware:brainware`와도 겹치지 않는다). 그래서 `make mcpb`는 Desktop 이름이 `brainware`와 겹치면 멈춘다.
+- 옛 이름 "Brainware" 확장에서 바꿨다면 Desktop을 **Cmd+Q로 완전히 껐다 켠다**. Desktop은 켜진 뒤로 본 확장 이름을 기억해, 다시 켜기 전까지는 옛 이름이 Code 탭의 `brainware` 화면을 계속 막는다 (확장 끄고 켜기 · 창 닫기로는 안 풀린다).
+- Code 탭 도구 목록에 "Brainware Chat"이 함께 보이면, Code 탭에서는 플러그인(또는 `brainware`) 쪽만 화면이 뜬다 (Brainware Chat 쪽은 글로만 나온다).
 - 채팅에서는 "Brainware 학습 대시보드 보여 줘"처럼 말로 부른다.
 - 설명은 영어로 보인다 — 묶음에 한국어 설명도 넣었지만 Desktop이 아직 언어별 설명을 읽지 않는다.
 - 제작자는 "알 수 없는 개발자"로 보인다 — 서명하지 않은 묶음이라서다 (지금 Desktop은 서명한 묶음을 열지 못한다).
@@ -217,7 +249,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware unknown <개념>` | 모르는 개념을 남긴다 (지금 폴더가 든 등록 프로젝트 몫, 밖이면 학습 목록): 남긴 날 + 7일이 마감 |
-| `brainware hooks install · uninstall · status [--yes] [--command …]` | Claude Code 훅 켜기 · 끄기 · 보기: 사람이 개념을 물으면 AI가 확실할 때만 답 끝에 남길지 묻게 한다. 승인 뒤 전역 `~/.claude/settings.json`에 Brainware 줄만 쓴다. `status`는 훅 · MCP 등록의 판과 남은 옛 `bw` 등록도 보여 준다 |
+| `brainware hooks install · uninstall · status [--yes] [--command …]` | Claude Code 훅 켜기 · 끄기 · 보기: 사람이 개념을 물으면 AI가 확실할 때만 답 끝에 남길지 묻게 한다. 승인 뒤 전역 `~/.claude/settings.json`에 Brainware 줄만 쓴다 (플러그인이 켜져 있으면 쓰지 않는다). `status`는 플러그인 켜짐과 겹치는 등록 · 훅 줄, 또는 훅 · MCP 등록의 판과 남은 옛 `bw` 등록을 보여 준다 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware find <용어> [--alias <별칭> …] [--json]` | 용어에 닿는 노트와 이은 근거 (`same_title` · `same_concept` · `linked` · `title_has` · `heading_has`). `--json`은 다른 도구가 읽는 형식이고 `schema` 값(`brainware.find/1`)이 붙는다 — 칸을 더할 때는 번호가 그대로, 빼거나 뜻을 바꾸면 큰 번호가 오른다 |
 | `brainware evidence <개념> [--alias <별칭> …] [--json]` | 개념의 이해 증거: 노트 · 복습 기록(날짜 · 결과) · 🔁 기억함(생긴 다음 날 이후 힌트 없이 맞힘)과 그날 · 10분 만들기 기록 · Brainware에 남긴 모름(`unknown`, 남긴 날). `--json`은 `brainware.evidence/1`. 카드를 닫을지는 적지 않는다 — 카드 주인(사람 · LanternSpec)이 정한다 |
@@ -241,4 +273,5 @@ uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run 
 ```
 
 받은 코드를 앱에서 써 보려면 설치본을 그 코드의 사본으로 바꾼다: `uv tool install --force --reinstall --from <받은 폴더> brainware` (`--reinstall`은 같은 판 번호여도 코드를 새로 짓게 한다. MCP · 훅이 함께 바뀐다, 이후 받은 폴더의 브랜치를 바꿔도 설치본은 그대로). 배포판으로 되돌리기: `uv tool install --force brainware`.
+플러그인 파일(`plugin/`)을 고쳐 보려면 한 세션만 `claude --plugin-dir <받은 폴더>/plugin`으로 띄우거나, 받은 폴더를 마켓으로 더해 깐다: `claude plugin marketplace add <받은 폴더>` → `claude plugin install brainware@co-lantern`. 플러그인은 받은 코드가 아니라 `plugin/`에 적힌 PyPI 판을 부른다. 판은 `make release`가 `scripts/plugin_version.py`로 `pyproject.toml`과 함께 맞춘다.
 테스트는 실제 볼트 · Notion · 네트워크 없이 돈다 (가짜 볼트 · 가짜 Notion API).

@@ -1,0 +1,25 @@
+{
+  "name": "brainware",
+  "version": "0.3.0",
+  "description": "Second Brain 노트를 읽기만 하며 학습 대시보드 · 뇌 지도 · 복습을 돕는 MCP 서버와, 개념을 물으면 모름으로 남길지 묻게 하는 훅",
+  "author": {
+    "name": "Jungjihyuk",
+    "url": "https://github.com/Jungjihyuk"
+  },
+  "homepage": "https://github.com/Jungjihyuk/Brainware",
+  "repository": "https://github.com/Jungjihyuk/Brainware",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "obsidian",
+    "notion",
+    "second-brain",
+    "review"
+  ],
+  "network": {
+    "hosts": [
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  }
+}

@@ -531,7 +531,7 @@ def test_dashboard_request_goes_to_dashboard_not_map(home: Path) -> None:
 
 
 def test_prompt_and_unknown_directions_use_dashboard(home: Path) -> None:
-    """슬래시 명령은 /mcp__bw__dashboard, 모름을 남기라는 안내는 모두 dashboard(known=…)."""
+    """슬래시 명령은 /mcp__<서버>__dashboard, 모름을 남기라는 안내는 모두 dashboard(known=…)."""
     from brainware.interfaces.mcp_server import INSTRUCTIONS
     from brainware.status import signals
 

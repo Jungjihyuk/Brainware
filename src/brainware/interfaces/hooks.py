@@ -11,6 +11,9 @@
 - `brainware hooks install · uninstall · status`: 사용자 전역 `~/.claude/settings.json`에 두 훅을
   켜고 끈다 (등록 프로젝트 `settings.local.json`의 옛 줄은 빼기만). 바꿀 내용을 먼저 보여 주고
   승인받은 뒤에만 쓴다.
+- 플러그인 `brainware`가 켜져 있으면 훅은 플러그인이 붙인다. 전역 설정에 남은 Brainware 훅 줄이
+  불리면 아무것도 하지 않고 끝난다 (지시 · 기록이 두 번 되지 않게). 플러그인 훅은 명령 앞의
+  `BRAINWARE_HOOK=plugin`으로 알아본다. `hooks install`은 플러그인이 켜져 있으면 쓰지 않는다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
 - 재료는 기록 폴더의 파일(설정 · 기록)과 등록 프로젝트의 아는 기술 목록만 읽는다.
   볼트 원본 · Notion · 그래프 계산은 하지 않는다.
@@ -36,7 +39,18 @@ from brainware.status import events, learning, signal_log, signal_rules, signals
 from brainware.status.signal_log import ASKED, DECLINED, GATE, MISSED, Signal
 from brainware.store import claude_settings as cs
 
-__all__ = ["allowed", "install", "launcher", "on_prompt", "on_stop", "run", "status", "uninstall"]
+__all__ = [
+    "allowed",
+    "from_plugin",
+    "install",
+    "launcher",
+    "on_prompt",
+    "on_stop",
+    "run",
+    "shadowed",
+    "status",
+    "uninstall",
+]
 
 
 def _known(home: Path, root: str, roots: list[Path]) -> list[str]:
@@ -59,6 +73,20 @@ def allowed(env: Mapping[str, str] | None = None) -> bool:
     return not env.get(signal_rules.WORKER_ENV, "").startswith(signal_rules.WORKER_HANDLE)
 
 
+def from_plugin(env: Mapping[str, str] | None = None) -> bool:
+    """플러그인이 붙인 훅인가 (명령 앞의 `BRAINWARE_HOOK=plugin`)."""
+    env = os.environ if env is None else env
+    return env.get(cs.PLUGIN_HOOK_ENV, "") == "plugin"
+
+
+def shadowed(payload: Mapping[str, Any], env: Mapping[str, str] | None = None) -> bool:
+    """전역 설정의 훅 줄인데 플러그인이 켜져 있어 플러그인 훅이 같은 일을 하는가."""
+    if from_plugin(env):
+        return False
+    cwd = payload.get("cwd")
+    return bool(cs.enabled_plugin(cs.plugin_settings_paths(Path(str(cwd)) if cwd else None)))
+
+
 def on_prompt(
     home: Path,
     payload: dict[str, Any],
@@ -72,7 +100,7 @@ def on_prompt(
     """
     prompt = str(payload.get("prompt", ""))
     session = str(payload.get("session_id", ""))
-    if not prompt.strip() or not session or not allowed(env):
+    if not prompt.strip() or not session or not allowed(env) or shadowed(payload, env):
         return {}
     projects = registered_projects(home)
     root = learning.owner(projects, Path(str(payload.get("cwd") or ".")))
@@ -116,7 +144,7 @@ def on_stop(
     "이미 물음" 목록에 쓴다. 프로젝트 칸은 작업 폴더가 든 등록 프로젝트 (없으면 빈 값).
     """
     session = str(payload.get("session_id", ""))
-    if not session or not allowed(env):
+    if not session or not allowed(env) or shadowed(payload, env):
         return {}
     asked = signals.asked_in(str(payload.get("last_assistant_message", "")))
     if asked is None:
@@ -241,7 +269,12 @@ def install(
     confirm: Confirm = lambda _: False,
     roots: tuple[Path, ...] = (),
 ) -> str:
-    """전역 설정에 두 훅을 더하고 등록 프로젝트의 옛 줄을 뺄 계획을 보여 주고, 승인받으면 쓴다."""
+    """전역 설정에 두 훅을 더하고 등록 프로젝트의 옛 줄을 뺄 계획을 보여 주고, 승인받으면 쓴다.
+    플러그인 `brainware`가 켜져 있으면 쓰지 않는다 (플러그인이 훅을 붙인다)."""
+    plugin = cs.enabled_plugin(cs.plugin_settings_paths(Path.cwd()))
+    if plugin:
+        return (f"플러그인 {plugin}이 켜져 있어 훅을 이미 붙입니다 — 쓰지 않았습니다. "
+                "겹치는 등록 · 훅 줄은 brainware hooks status로 보세요")  # fmt: skip
     path = cs.default_path()
     command = command or launcher()
     plan = cs.plan_install(cs.read(path), command)
@@ -344,17 +377,47 @@ def _mcp_lines(home: Path) -> tuple[list[str], str]:
     return lines, version
 
 
-def status(home: Path) -> str:
-    """전역 설치 여부 · 훅 명령과 판 · Claude Code 등록과 판 · 남은 옛 줄 · 최근 7일 한 줄."""
+def _plugin_lines(home: Path, plugin: str) -> list[str]:
+    """플러그인이 켜졌을 때: 플러그인 한 줄과, 겹치는 수동 등록 · 전역 훅 줄마다 지울 명령 한 줄."""
+    version = cs.plugin_version(plugin)
+    lines = [f"플러그인 {plugin}: 켜짐" + (f" (판 {version})" if version else "")]
     have = cs.installed(cs.read(cs.default_path()))
-    on = "켜짐" if len(have) == len(cs.EVENTS) else ("일부만" if have else "꺼짐")
-    lines = [f"전역 {cs.default_path()}: {on}"]
-    hook, hook_v = _hook_line(home)
-    mcp, mcp_v = _mcp_lines(home)
-    lines += hook + mcp
-    if hook_v and mcp_v and hook_v != mcp_v:
-        lines.append(f"! 훅(판 {hook_v})과 MCP(판 {mcp_v})의 판이 다릅니다 — "
-                     "MCP와 같은 설치본으로 brainware hooks install을 다시 하세요")  # fmt: skip
+    if have:
+        exe = next(iter(have.values())).rsplit(" hook ", 1)[0]
+        lines.append(f"! 플러그인과 겹침: 전역 훅 줄 ({exe}) — brainware hooks uninstall")
+    try:
+        found = cs.mcp_commands(cs.user_mcp_path())
+    except (OSError, ValueError):
+        found = {}
+        lines.append(f"Claude Code 등록: {cs.user_mcp_path()}를 읽지 못했습니다")
+    lines += [f"! 플러그인과 겹침: Claude Code 사용자 등록 {name} — "
+              f"claude mcp remove {name} -s user" for name in found]  # fmt: skip
+    for r in registered_projects(home):
+        path = cs.project_mcp_path(Path(r))
+        try:
+            olds = [n for n in cs.mcp_commands(path) if n in cs.OLD_MCP_NAMES]
+        except (OSError, ValueError):
+            continue
+        lines += [f"! {path}에 옛 {n} 등록이 남아 있습니다 — 그 파일에서 {n} 항목을 지우세요"
+                  for n in olds]  # fmt: skip
+    return lines
+
+
+def status(home: Path) -> str:
+    """플러그인 또는 전역 훅 · 훅 · 등록의 명령과 판 · 겹침 · 남은 옛 줄 · 최근 7일."""
+    plugin = cs.enabled_plugin(cs.plugin_settings_paths(Path.cwd()))
+    if plugin:
+        lines = _plugin_lines(home, plugin)
+    else:
+        have = cs.installed(cs.read(cs.default_path()))
+        on = "켜짐" if len(have) == len(cs.EVENTS) else ("일부만" if have else "꺼짐")
+        lines = [f"전역 {cs.default_path()}: {on}"]
+        hook, hook_v = _hook_line(home)
+        mcp, mcp_v = _mcp_lines(home)
+        lines += hook + mcp
+        if hook_v and mcp_v and hook_v != mcp_v:
+            lines.append(f"! 훅(판 {hook_v})과 MCP(판 {mcp_v})의 판이 다릅니다 — "
+                         "MCP와 같은 설치본으로 brainware hooks install을 다시 하세요")  # fmt: skip
     lines += [
         f"! {t.path}에 옛 Brainware 훅 줄이 남아 있습니다 — hooks install이 빼자고 합니다"
         for t in _leftovers(home)
