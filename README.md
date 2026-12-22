@@ -206,7 +206,19 @@ brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연다
 첫 화면은 학습 대시보드, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
 
 ### 학습 대시보드 (서버 없이)
-`brainware dashboard` · MCP `dashboard`가 돌 때마다 `~/.brainware/dashboard.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/dashboard.html`). 터미널 Claude Code 대화창은 MCP 결과를 글로만 보여 주므로, 터미널에서 그림을 보려면 이 파일을 연다. 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `dashboard`를 부르면 같은 학습 대시보드이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 학습 대시보드은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
+`brainware dashboard` · MCP `dashboard`가 돌 때마다 `~/.brainware/dashboard.html` 한 파일을 다시 쓴다. 터미널에서는 아래 "터미널에서 화면 보기"대로 Brainware가 기본 브라우저로 열어 준다. 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `dashboard`를 부르면 같은 학습 대시보드이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 학습 대시보드은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
+
+### 터미널에서 화면 보기
+터미널 `claude`처럼 채팅 안 화면이 뜨지 않는 곳에서 "학습 대시보드 보여 줘"라고 하면, 글 대시보드와 함께 대화마다 처음 한 번 묻는다: **🖼 화면 대시보드를 기본 브라우저로 열까요? [이번만 / 늘 열기 / 열지 않기]**. 고른 대로 Brainware가 직접 기본 브라우저에 열고, 답 끝에 열었는지 한 줄이 나온다. 같은 대화에서 다시 부르면 새 탭을 열지 않는다 (열려 있는 탭을 새로 고치면 지금 내용).
+
+- 다시 열기: "화면 대시보드 열어 줘"라고 말하면 Brainware가 연다 (플러그인 · 직접 등록 어느 쪽이든). 터미널 명령으로는 `brainware dashboard --open` (플러그인만 깔았으면 `uvx --from brainware brainware dashboard --open`).
+- 설정: "늘 열기 · 열지 않기"는 `~/.brainware/config.toml`에 남는다. 바꾸려면 `brainware dashboard --set-open ask|always|never` 또는 파일을 직접 고친다:
+  ```toml
+  [dashboard]
+  open = "always"   # ask = 대화마다 처음 한 번 묻기 (기본) · always = 늘 열기 · never = 열지 않기
+  ```
+- 열지 않는 곳: 채팅 안 화면이 뜨는 앱(Desktop Code · Chat 탭 등, 채팅 안에 뜸), SSH · 원격 세션("원격 세션이라 열지 않았습니다"와 파일 경로), Orca 작업자 · `claude -p`(글만).
+- AI가 다른 명령이나 다른 도구로 이 파일을 열지 않게, 결과 글에 "Brainware가 이미 처리했다"는 지시가 함께 간다.
 
 | 칸 | 보이는 것 |
 |---|---|
@@ -245,7 +257,7 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware init` | 처음 설정: 볼트 경로 · 읽을 · 보호할 · 쓰기 폴더 · 템플릿 폴더를 묻고 `config.toml`을 만든다 |
 | `brainware index` | 볼트 색인 (바뀐 것만) |
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
-| `brainware dashboard [--on 날짜]` · `gaps` | 학습 대시보드 (+ `~/.brainware/dashboard.html`) · 부족한 곳 일곱 가지 |
+| `brainware dashboard [--on 날짜] [--open] [--set-open ask·always·never]` · `gaps` | 학습 대시보드 (+ `~/.brainware/dashboard.html`, `--open`이면 기본 브라우저로 열기, `--set-open`은 터미널에서 열지 설정) · 부족한 곳 일곱 가지 |
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware unknown <개념>` | 모르는 개념을 남긴다 (지금 폴더가 든 등록 프로젝트 몫, 밖이면 학습 목록): 남긴 날 + 7일이 마감 |

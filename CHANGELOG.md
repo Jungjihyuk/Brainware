@@ -14,6 +14,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **플러그인이 켜져 있으면 전역 훅 줄은 쉰다** — 전역 `~/.claude/settings.json`에 남은 Brainware 훅 줄이 불려도, 플러그인 `brainware`가 켜져 있으면 아무것도 하지 않는다. 모름 지시가 두 번 들어가거나 물음이 두 번 기록되지 않는다. `brainware hooks install`은 플러그인이 켜져 있으면 쓰지 않는다
 - **`brainware hooks status`가 플러그인을 본다** — 플러그인이 켜져 있으면 그 판과, 겹치는 직접 등록(`brainware` · `bw`) · 전역 훅 줄마다 지울 명령(`claude mcp remove … -s user` · `brainware hooks uninstall`)을 보여 준다
 - **화면 대시보드의 "지금 복습하기" 복사** — 옛 슬래시 명령 `/mcp__bw__review` 대신 어느 앱에서나 통하는 말("Brainware로 「개념」 복습하자")을 복사한다
+- **터미널에서 화면 대시보드를 Brainware가 직접 연다** — 채팅 안 화면이 뜨지 않는 로컬 세션(터미널 `claude` · 다른 앱의 터미널 칸 · 화면이 안 뜨는 Orca 봇)에서 학습 대시보드를 부르면 대화마다 처음 한 번 "기본 브라우저로 열까요? [이번만 / 늘 열기 / 열지 않기]"를 묻고 서버가 직접 연다. 결과 글에는 열었는지 한 줄과 "(AI에게) 다른 명령 · 도구로 열지 말 것"이 함께 가서, 다른 도구의 훅 · 지시 때문에 AI가 엉뚱한 명령으로 열려다 실패하던 일이 없어진다. 늘 열기 · 열지 않기는 `~/.brainware/config.toml` `[dashboard] open`(`brainware dashboard --set-open`)에 남는다. "화면 대시보드 열어 줘"라고 하면 `dashboard(open=true)`로 다시 열고, 터미널에서는 `brainware dashboard --open`. SSH · 원격 · Orca 작업자 · `claude -p` · 채팅 안 화면이 뜨는 앱에서는 열지 않는다. `dashboard` 프롬프트 · 서버 안내문에서 "다른 앱의 브라우저 명령으로 열라"는 말을 뺐다
 
 ## [0.3.0] - 2026-12-22
 
