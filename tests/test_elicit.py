@@ -26,12 +26,24 @@ from test_links import (  # 픽스처
 )
 from vault_defaults import NOTES
 
+PROTOCOL = {"mode": "legacy"}
+
+
+@pytest.fixture(autouse=True, params=["legacy", "auto"], ids=["옛 프로토콜", "2026-07-28"])
+def _protocol(request: pytest.FixtureRequest) -> None:
+    """모든 시험을 두 프로토콜로 (`tests/test_dashboard_open.py`와 같음)."""
+    PROTOCOL["mode"] = request.param
+
+
+def _questions(home: Path) -> list[str]:
+    return [e["id"] for e in review.read_log(home) if e["type"] == "question"]
+
 
 def _run(
     home: Path,
     answers: list[dict[str, Any] | None],
     body: Callable[[Any], Awaitable[Any]],
-    mode: Any = "legacy",
+    mode: str = "",
 ) -> tuple[Any, list[str]]:
     """창마다 미리 정한 답을 돌려주는 가짜 앱. None이면 창을 닫는다(cancel)."""
     from mcp import Client
@@ -47,7 +59,8 @@ def _run(
         return types.ElicitResult(action="accept", content=content)
 
     async def go() -> Any:
-        async with Client(build_server(home), elicitation_callback=on_elicit, mode=mode) as c:
+        m: Any = mode or PROTOCOL["mode"]
+        async with Client(build_server(home), elicitation_callback=on_elicit, mode=m) as c:
             return await body(c)
 
     return asyncio.run(go()), asked
@@ -93,6 +106,9 @@ def test_answer_in_dialog_then_ai_grades(home: Path) -> None:
     assert "사용자의 답" in text and "SqliteSaver는 파일에" in text and "grade(" in text
     v = review.history(home, "Checkpoint")[-1]
     assert v.verdict is None  # 판정은 AI가 record_answer로 따로 남긴다
+    (qid,) = _questions(home)  # 앱이 도구를 몇 번 다시 불러도 질문은 한 줄
+    assert f"id {qid}" in text
+    assert (v.question["question"], v.question["rubric"]) == (Q["question"], Q["rubric"])
 
 
 def test_dont_know_is_recorded_once(home: Path) -> None:
@@ -100,6 +116,7 @@ def test_dont_know_is_recorded_once(home: Path) -> None:
     assert "모르겠어요 → 틀림으로 기록됨" in _text(res) and "정답에 들어갈 것" in _text(res)
     v = review.history(home, "Checkpoint")[-1]
     assert v.verdict is not None and v.verdict["result"] == "wrong" and not v.pending
+    assert [e["type"] for e in review.read_log(home)] == ["question", "verdict"]
 
 
 def test_review_dialog_closed_leaves_no_verdict(home: Path) -> None:
@@ -108,15 +125,42 @@ def test_review_dialog_closed_leaves_no_verdict(home: Path) -> None:
     assert review.history(home, "Checkpoint")[-1].verdict is None
 
 
-def test_no_back_channel_falls_back_to_chat(home: Path) -> None:
-    """앱이 창을 띄울 수 있다고 해 놓고 길이 없으면 오류 대신 대화로 이어 간다."""
-    res, asked = _run(home, [], lambda c: c.call_tool("review", Q), mode="auto")
-    assert asked == [] and "질문 고정 · id q-" in _text(res)
-    res, asked = _run(
-        home, [],
-        lambda c: c.call_tool("dashboard", {"defer": "Checkpoint"}), mode="auto",
-    )  # fmt: skip
-    assert asked == [] and "미룸을 기록하지 못했다" in _text(res)
+def test_closed_question_goes_on_with_same_id(home: Path) -> None:
+    """창을 닫은 뒤 같은 질문으로 다시 부르면 전의 질문이 이어진다."""
+    _run(home, [None], lambda c: c.call_tool("review", Q))
+    (qid,) = _questions(home)
+    res, _ = _run(home, [{"answer": "답"}], lambda c: c.call_tool("review", Q))
+    assert _questions(home) == [qid] and f"id {qid}" in _text(res)
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"},
+        {"CLAUDE_CODE_ENTRYPOINT": "sdk-py", "SSH_CONNECTION": "x"},
+        {"CLAUDE_CODE_ENTRYPOINT": "orca", "ORCA_TERMINAL_HANDLE": "structworker_1"},
+    ],
+    ids=["claude -p", "SSH 안의 SDK", "Orca 작업자"],
+)
+def test_review_goes_to_chat_when_nobody_can_answer(
+    home: Path, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    res, asked = _run(home, [], lambda c: c.call_tool("review", Q))
+    assert asked == [] and f"질문 고정 · id {_questions(home)[0]}" in _text(res)
+
+
+def test_review_goes_to_chat_without_dialog_support(home: Path) -> None:
+    from mcp import Client
+
+    async def go() -> Any:
+        mode: Any = PROTOCOL["mode"]
+        async with Client(build_server(home), mode=mode) as c:
+            return await c.call_tool("review", Q)
+
+    text = _text(asyncio.run(go()))
+    assert f"질문 고정 · id {_questions(home)[0]}" in text
 
 
 def test_empty_answers_stop_asking(home: Path) -> None:
@@ -134,8 +178,12 @@ def test_answer_wins_over_dont_know(home: Path) -> None:
 
 
 @pytest.mark.parametrize("bad", ["error", "empty"])
-def test_broken_dialog_falls_back_with_id(home: Path, bad: str) -> None:
-    """창이 오류를 내거나 내용 없이 accept해도 질문 id가 AI에게 가서 대화로 이어진다."""
+def test_broken_dialog_keeps_the_question(home: Path, bad: str) -> None:
+    """창이 오류를 내거나 내용 없이 accept할 때.
+
+    옛 프로토콜은 질문 id가 AI에게 가서 대화로 이어진다. 2026-07-28은 앱이나 SDK가 호출을
+    끝내므로, 판정 없이 남은 질문이 다음 호출에서 이어진다.
+    """
     from mcp import Client
 
     async def on_elicit(context: Any, params: Any) -> Any:
@@ -144,10 +192,21 @@ def test_broken_dialog_falls_back_with_id(home: Path, bad: str) -> None:
         return types.ElicitResult(action="accept", content=None)
 
     async def go() -> Any:
-        async with Client(build_server(home), elicitation_callback=on_elicit, mode="legacy") as c:
+        mode: Any = PROTOCOL["mode"]
+        async with Client(build_server(home), elicitation_callback=on_elicit, mode=mode) as c:
             return await c.call_tool("review", Q)
 
-    assert "질문 고정 · id q-" in _text(asyncio.run(go()))
+    if PROTOCOL["mode"] == "legacy":
+        assert "질문 고정 · id q-" in _text(asyncio.run(go()))
+    elif bad == "error":
+        with pytest.raises(BaseExceptionGroup):
+            asyncio.run(go())
+    else:
+        assert asyncio.run(go()).is_error
+    (qid,) = _questions(home)
+    assert review.history(home, "Checkpoint")[-1].verdict is None
+    res, _ = _run(home, [{"answer": "답"}], lambda c: c.call_tool("review", Q))
+    assert _questions(home) == [qid] and f"id {qid}" in _text(res)
 
 
 def test_dialog_text_is_masked(home: Path) -> None:
@@ -189,11 +248,13 @@ def test_link_needs_human_yes(world: tuple[Path, Path, Path]) -> None:  # noqa: 
     _index(home)
     sid = dashboard.suggestions(home, load_graph(home))[0].id
     # 사람이 아니요 → 승인되지 않는다 (AI가 link를 불러도)
-    res, asked = _run(home, [{"ok": False}], lambda c: c.call_tool("dashboard", {"link": sid}))
+    res, asked = _run(
+        home, [{"ok": False}], lambda c: c.call_tool("dashboard", {"link": sid}), "legacy"
+    )
     assert asked[0].startswith("💡 연결할까요?") and "사용자가 연결을 승인하지 않았다" in _text(res)
     assert links.approved(home) == {}
     # 사람이 예 → 승인
-    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("dashboard", {"link": sid}))
+    res, _ = _run(home, [{"ok": True}], lambda c: c.call_tool("dashboard", {"link": sid}), "legacy")
     assert "👍 연결 승인" in _text(res) and links.approved(home)
 
 
@@ -202,6 +263,7 @@ def test_defer_reason_from_dialog(home: Path) -> None:
         home,
         [{"why": "이번 주는 구현 먼저", "until": ""}],
         lambda c: c.call_tool("dashboard", {"defer": "Checkpoint"}),
+        "legacy",
     )
     assert asked[0].startswith("⏸ 「Checkpoint」을 미룰까요?")
     assert "⏸ 미룸 기록: Checkpoint — 이번 주는 구현 먼저" in _text(res)

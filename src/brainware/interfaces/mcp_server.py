@@ -22,6 +22,8 @@ import hmac
 import json
 import secrets
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any, cast
@@ -46,7 +48,15 @@ from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
 from brainware.interfaces import dashboard, note_screen, surface
 from brainware.interfaces import dashboard_open as opening
-from brainware.interfaces.ask import AnswerForm, ConfirmForm, DeferForm, can_ask
+from brainware.interfaces.ask import (
+    AnswerForm,
+    ConfirmForm,
+    DeferForm,
+    Reply,
+    ask,
+    can_ask,
+    reply,
+)
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
 from brainware.status.gaps import tidy as tidy_items
@@ -198,30 +208,74 @@ def grade_text(qid: str, answer: str, rubric: list[str], sections: list[Section]
     )
 
 
-async def ask_review(
-    home: Path, q: dict[str, Any], sections: list[Section], ctx: Context[Any],
-    roots: tuple[Path, ...],
-) -> str | None:  # fmt: skip
-    """창으로 답을 받는다. 채점과 설명은 AI가 한다. 창을 띄울 수 없으면 None (대화로 이어 간다)."""
-    note = ""
-    form: AnswerForm | None = None
-    for _ in range(MAX_ASKS):
-        msg = f"🎯 {q['concept']}\n{q['question']}{note}\n\n노트를 보지 않고 답을 쓰세요."
-        opened, form = await elicit(ctx, msg, AnswerForm)
-        if not opened:
-            return None
-        if form is None:
-            return (f"사용자가 복습 창을 닫았다 (id {q['id']}, 아무 판정도 남지 않음). "
-                    "다시 하자고 하면 사용자에게 질문만 보여 주고 답을 받는다.")  # fmt: skip
-        if form.dont_know or form.answer.strip():
-            break
-        note = "\n\n(답이 비어 있습니다 — 모르면 「모르겠어요」를 고르세요)"
-    if form is None or not (form.dont_know or form.answer.strip()):
+@dataclass(frozen=True)
+class Pinned:
+    """답을 묻기 전에 고정한 질문과 그 근거 절."""
+
+    q: dict[str, Any]
+    sections: list[Section]
+
+
+def answered(form: AnswerForm | None) -> bool:
+    return form is not None and (form.dont_know or bool(form.answer.strip()))
+
+
+async def ask_answer(ctx: Context[Any], pinned: Any, note: str = "") -> Any:
+    """고정한 질문의 답을 창으로 묻는다. 물을 질문이 없으면 None."""
+    if not isinstance(pinned, Pinned):
+        return None
+    q = pinned.q
+    msg = f"🎯 {q['concept']}\n{q['question']}{note}\n\n노트를 보지 않고 답을 쓰세요."
+    return await ask(ctx, msg, AnswerForm)
+
+
+def answer_steps(pin: Callable[..., Any]) -> Callable[..., Any]:
+    """고정한 질문의 답을 창으로 받는 `Resolve` 함수. 빈 답이면 `MAX_ASKS`번까지 다시 묻는다.
+
+    앱이 답을 들고 도구를 다시 부르면 앞의 답은 SDK가 채워 주므로, 차례마다 함수를 하나씩 잇는다.
+    """
+    # 이 파일은 annotations를 글로 두므로, Resolve 표지는 실제 객체로 붙인다
+    base = {"ctx": Context[Any], "pinned": Annotated[Any, Resolve(pin)]}
+
+    async def first(ctx: Context[Any], pinned: Any) -> Any:
+        return await ask_answer(ctx, pinned)
+
+    first.__annotations__ = base
+
+    def after(before: Callable[..., Any]) -> Callable[..., Any]:
+        async def again(ctx: Context[Any], pinned: Any, last: Any) -> Any:
+            got = reply(last)
+            if got is None or got.form is None or answered(got.form):
+                return got  # 묻지 않음 · 창 없음 · 닫음 · 답함
+            note = "\n\n(답이 비어 있습니다 — 모르면 「모르겠어요」를 고르세요)"
+            return await ask_answer(ctx, pinned, note)
+
+        again.__annotations__ = {**base, "last": Annotated[ElicitationResult[Any], Resolve(before)]}
+        return again
+
+    step: Callable[..., Any] = first
+    for _ in range(MAX_ASKS - 1):
+        step = after(step)
+    return step
+
+
+def answer_text(
+    home: Path, pinned: Pinned, got: Reply | None, surface: str, roots: tuple[Path, ...]
+) -> str | None:
+    """창으로 받은 답 → AI에게 줄 글. 채점과 설명은 AI가 한다. 창이 없었으면 None (대화로)."""
+    if got is None or not got.opened:
+        return None
+    q, sections = pinned.q, pinned.sections
+    form: AnswerForm | None = got.form
+    if form is None:
+        return (f"사용자가 복습 창을 닫았다 (id {q['id']}, 아무 판정도 남지 않음). "
+                "다시 하자고 하면 사용자에게 질문만 보여 주고 답을 받는다.")  # fmt: skip
+    if not answered(form):
         return f"창에서 빈 답만 왔다 (id {q['id']}, 아무 판정도 남지 않음). 대화로 답을 받는다."
     if not form.answer.strip():  # 쓴 답이 있으면 그 답을 쓴다
         v = review.record_answer(
             home, q["id"], review.DONT_KNOW, "wrong", judged_by="self",
-            surface=_client(ctx), on=date.today(), knowledge_roots=roots,
+            surface=surface, on=date.today(), knowledge_roots=roots,
         )  # fmt: skip
         return (
             f"🧑 모르겠어요 → 틀림으로 기록됨 · 다음 복습 {v['next_due']} "
@@ -639,7 +693,46 @@ def build_server(home: Path | None = None) -> MCPServer:
         "brainware", instructions=instructions(cfg.home), version=__version__, extensions=[apps]
     )
 
-    @server.tool(
+    def lookup(concept: str) -> tuple[Graph, Concept] | str:
+        """개념 찾기. 없으면 비슷한 개념을 알려 주는 글."""
+        graph = load_graph(cfg.home)
+        c, cands = find(graph, concept)
+        if c is None:
+            hint = (" 비슷한 개념: " + ", ".join(x.names[0] for x in cands)) if cands else ""
+            return f"「{concept}」 개념이 없다.{hint}"
+        return graph, c
+
+    def pin(
+        ctx: Context[Any], concept: str, question: str, rubric: list[str] | None, make: bool
+    ) -> Any:
+        """답을 묻기 전에 질문을 고정한다 → `Pinned`, 고정할 것이 없으면 돌려줄 글.
+
+        앱이 창의 답을 들고 다시 부를 때마다 여기도 다시 돈다. 그래서 판정 없는 같은 질문은
+        이어 쓴다. 10분 만들기는 묻지 않으므로 본문이 맡는다 (None).
+        """
+        if make:
+            return None
+        if need := setup_text(cfg.home):
+            return need
+        found = lookup(concept)
+        if isinstance(found, str):
+            return found
+        graph, c = found
+        sections = material.read(cfg.home, graph, c)
+        if not (question.strip() and rubric):
+            return prepare_text(c.names[0], sections)
+        try:
+            q = review.start_question(
+                cfg.home, c.names[0], question, rubric,
+                source=c.members[0].ref if c.members else "",
+                asked_by="ai", surface=_client(ctx), knowledge_roots=cfg.knowledge_roots,
+                reuse=True,
+            )  # fmt: skip
+        except review.ReviewError as e:
+            return str(e)
+        return Pinned(q, sections)
+
+    review_spec: dict[str, Any] = dict(
         name="review",
         title="복습",
         description=(
@@ -648,37 +741,32 @@ def build_server(home: Path | None = None) -> MCPServer:
             "make=true면 10분 만들기: question = 과제, rubric = 다 됨 기준 (m- 번호로 고정)."
         ),
     )
+
     async def review_tool(
         concept: str,
         question: str = "",
         rubric: list[str] | None = None,
         make: bool = False,
         ctx: Context[Any] | None = None,
+        pinned: Any = None,  # 고정한 질문 (Resolve가 채운다, 모델 인자 아님)
+        asked: Any = None,  # 입력 창 답 (Resolve가 채운다, 모델 인자 아님)
     ) -> str:
-        if need := setup_text(cfg.home):
-            return need
-        graph = load_graph(cfg.home)
-        c, cands = find(graph, concept)
-        if c is None:
-            hint = (" 비슷한 개념: " + ", ".join(x.names[0] for x in cands)) if cands else ""
-            return f"「{concept}」 개념이 없다.{hint}"
         if make:
-            return redact(make_start(cfg, graph, c, question, rubric or [], _client(ctx)))
-        sections = material.read(cfg.home, graph, c)
-        if not (question.strip() and rubric):
-            return redact(prepare_text(c.names[0], sections))
+            if need := setup_text(cfg.home):
+                return need
+            found = lookup(concept)
+            if isinstance(found, str):
+                return found
+            return redact(make_start(cfg, *found, question, rubric or [], _client(ctx)))
+        if not isinstance(pinned, Pinned):
+            return redact(str(pinned))
         try:
-            q = review.start_question(
-                cfg.home, c.names[0], question, rubric,
-                source=c.members[0].ref if c.members else "",
-                asked_by="ai", surface=_client(ctx), knowledge_roots=cfg.knowledge_roots,
-            )  # fmt: skip
-            if ctx is not None and can_ask(ctx):  # 앱의 입력 창에서 답을 받는다
-                asked = await ask_review(cfg.home, q, sections, ctx, cfg.knowledge_roots)
-                if asked is not None:
-                    return redact(asked)
+            text = answer_text(cfg.home, pinned, reply(asked), _client(ctx), cfg.knowledge_roots)
         except review.ReviewError as e:
             return str(e)
+        if text is not None:
+            return redact(text)
+        q = pinned.q
         return redact(
             f"질문 고정 · id {q['id']} · 고정값 {q['fixed'][:8]}\n"
             f"개념: {q['concept']}\n질문: {q['question']}\n"
@@ -686,6 +774,12 @@ def build_server(home: Path | None = None) -> MCPServer:
             "사용자가 모르겠다고 하면 answer를 '(모르겠어요)', result를 wrong으로 남기고 "
             "설명해 준다."
         )
+
+    review_tool.__annotations__["pinned"] = Annotated[Any, Resolve(pin)]
+    review_tool.__annotations__["asked"] = Annotated[
+        ElicitationResult[Any], Resolve(answer_steps(pin))
+    ]
+    server.tool(**review_spec)(review_tool)
 
     @server.tool(
         title="채점",
