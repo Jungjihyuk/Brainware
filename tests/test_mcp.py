@@ -143,6 +143,8 @@ def test_review_done_with_text_only(home: Path) -> None:
         return out
 
     grow, concept, q, rec, grow2, concept2 = run(home, body)
+    lead, grow = grow.split("\n\n", 1)  # 화면을 그리지 못하는 세션: 맨 앞은 모델에게 주는 줄
+    assert lead.startswith("(AI에게) 화면 대시보드는 Brainware가 이미 처리했다")
     assert grow.startswith("오늘 할 것")
     assert "🧩 Checkpoint" in concept and "강한 연결" in concept
     assert "질문:" in q and "1. SqliteSaver에 thread_id별로" in q

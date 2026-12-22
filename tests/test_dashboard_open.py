@@ -1,0 +1,241 @@
+"""화면 대시보드를 서버가 직접 열기: 세션 종류 · 설정 · 입력 창 답 · 한 대화에 한 번 · 열기 실패.
+
+- 열기는 바꿔 끼운 여는 함수의 호출 횟수로 센다 (진짜 브라우저는 conftest가 막는다)
+- 화면을 그리지 못하는 세션의 결과 글: 맨 앞은 "(AI에게) 이미 처리했다", 맨 끝은 🖼 한 줄
+- 결과 글에 다른 도구 이름 · 슬래시 명령 이름이 없다
+"""
+
+# ruff: noqa: F811 — 픽스처 home을 test_dashboard에서 가져와 같은 이름의 인자로 받는다
+from __future__ import annotations
+
+import asyncio
+import time
+from pathlib import Path
+from typing import Any
+
+import mcp_types as types
+import pytest
+
+from brainware.config import load_config
+from brainware.interfaces import dashboard_open, mcp_server, note_screen
+from brainware.interfaces.mcp_server import build_server
+from test_dashboard import home  # noqa: F401  # pyright: ignore[reportUnusedImport] — 픽스처
+
+LOCAL = {"CLAUDE_CODE_ENTRYPOINT": "cli", "CLAUDE_CODE_SESSION_ID": "s-1"}
+OTHER_TOOLS = ("Hide", "hide ", "ADE", "/mcp__", "open <", "xdg-open")
+
+
+class Browser:
+    def __init__(self, ok: bool = True) -> None:
+        self.urls: list[str] = []
+        self.ok = ok
+
+    def __call__(self, url: str) -> bool:
+        self.urls.append(url)
+        return self.ok
+
+
+@pytest.fixture
+def browser(monkeypatch: pytest.MonkeyPatch) -> Browser:
+    b = Browser()
+    monkeypatch.setattr(note_screen, "open_browser", b)
+    return b
+
+
+def _env(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> None:
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+
+
+def _calls(
+    home: Path,
+    calls: list[dict[str, Any]],
+    answers: list[dict[str, Any] | None] | None = None,
+) -> tuple[list[str], list[str]]:
+    """한 서버(= 한 MCP 연결)에서 dashboard를 차례로 부른다 → (결과 글들, 띄운 창 글들).
+
+    answers가 None이면 창을 띄울 수 없는 앱. 항목이 None이면 그 창을 닫는다.
+    """
+    from mcp import Client
+
+    asked: list[str] = []
+    queue = list(answers or [])
+
+    async def on_elicit(context: Any, params: Any) -> types.ElicitResult:
+        asked.append(params.message)
+        content = queue.pop(0)
+        if content is None:
+            return types.ElicitResult(action="cancel")
+        return types.ElicitResult(action="accept", content=content)
+
+    async def go() -> list[str]:
+        kw: dict[str, Any] = {"mode": "legacy"}
+        if answers is not None:
+            kw["elicitation_callback"] = on_elicit
+        out: list[str] = []
+        async with Client(build_server(home), **kw) as c:
+            for args in calls:
+                res = await c.call_tool("dashboard", args)
+                out.append("\n".join(getattr(x, "text", "") for x in res.content))
+        return out
+
+    return asyncio.run(go()), asked
+
+
+def _last(text: str) -> str:
+    return text.rstrip().splitlines()[-1]
+
+
+def _clean(text: str) -> None:
+    assert not [w for w in OTHER_TOOLS if w in text], text
+
+
+def test_local_ask_once_then_already(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """처음 한 번 묻고 '이번만'이면 연다. 같은 대화에서 다시 부르면 묻지도 열지도 않는다."""
+    _env(monkeypatch, LOCAL)
+    (first, again), asked = _calls(home, [{}, {}], [{"choice": "once"}])
+    assert asked == [dashboard_open.ASK_MESSAGE]
+    assert browser.urls == [(home / "dashboard.html").as_uri()]
+    assert first.startswith(dashboard_open.LEAD) and _last(first) == dashboard_open.OPENED
+    assert _last(again) == dashboard_open.ALREADY and str(home) not in again
+    assert load_config(home).dashboard_open == "ask"  # 이번만은 설정을 바꾸지 않는다
+    _clean(first + again)
+    # 새 대화(새 연결)에서는 다시 묻는다
+    _, asked2 = _calls(home, [{}], [{"choice": "once"}])
+    assert len(asked2) == 1 and len(browser.urls) == 2
+
+
+def test_always_saves_and_opens_next_time_without_asking(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env(monkeypatch, LOCAL)
+    (text,), asked = _calls(home, [{}], [{"choice": "always"}])
+    assert len(asked) == 1 and _last(text) == dashboard_open.OPENED
+    assert load_config(home).dashboard_open == "always"
+    (text2,), asked2 = _calls(home, [{}], [])
+    assert asked2 == [] and _last(text2) == dashboard_open.OPENED and len(browser.urls) == 2
+
+
+def test_never_saves_and_stays_closed(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env(monkeypatch, LOCAL)
+    (text, again), asked = _calls(home, [{}, {}], [{"choice": "never"}])
+    assert len(asked) == 1 and browser.urls == []
+    assert _last(text) == dashboard_open.NOT_OPENED == _last(again)
+    assert text.startswith(dashboard_open.LEAD) and str(home) not in text
+    assert load_config(home).dashboard_open == "never"
+    (text2,), asked2 = _calls(home, [{}], [])
+    assert asked2 == [] and browser.urls == [] and _last(text2) == dashboard_open.NOT_OPENED
+    _clean(text + text2)
+
+
+@pytest.mark.parametrize("answers", [None, [None]], ids=["창 없음", "창 닫음"])
+def test_no_window_or_closed_window_opens_nothing(
+    home: Path,
+    browser: Browser,
+    monkeypatch: pytest.MonkeyPatch,
+    answers: list[dict[str, Any] | None] | None,
+) -> None:
+    _env(monkeypatch, LOCAL)
+    (text, again), asked = _calls(home, [{}, {}], answers)
+    assert browser.urls == [] and len(asked) <= 1  # 같은 대화에서 다시 묻지 않는다
+    assert _last(text) == dashboard_open.NOT_OPENED == _last(again)
+    assert load_config(home).dashboard_open == "ask"
+
+
+def test_open_failure_says_so_with_path(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _env(monkeypatch, LOCAL)
+    b = Browser(ok=False)
+    monkeypatch.setattr(note_screen, "open_browser", b)
+    (text,), _ = _calls(home, [{}], [{"choice": "once"}])
+    assert len(b.urls) == 1
+    assert _last(text) == dashboard_open.FAILED.format(path=home / "dashboard.html")
+    _clean(text)
+
+
+def test_slow_browser_does_not_hang(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _env(monkeypatch, LOCAL)
+    monkeypatch.setattr(dashboard_open, "OPEN_TIMEOUT", 0.2)
+
+    def slow(url: str) -> bool:
+        time.sleep(1)
+        return True
+
+    monkeypatch.setattr(note_screen, "open_browser", slow)
+    started = time.monotonic()
+    (text,), _ = _calls(home, [{}], [{"choice": "once"}])
+    assert time.monotonic() - started < 1 + 0.9  # 기다림은 시간 제한 + 남은 스레드 정리뿐
+    assert _last(text).startswith("🖼 화면 대시보드를 열지 못했습니다")
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"CLAUDE_CODE_ENTRYPOINT": "orca", "ORCA_TERMINAL_HANDLE": "structworker_7"},
+        {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"},
+    ],
+    ids=["Orca 작업자", "claude -p"],
+)
+def test_worker_and_sdk_have_no_screen_lines(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch, env: dict[str, str]
+) -> None:
+    _env(monkeypatch, env)
+    (text,), asked = _calls(home, [{}], [])
+    assert asked == [] and browser.urls == []
+    assert "🖼" not in text and str(home) not in text and "(AI에게) 화면" not in text
+
+
+def test_remote_never_opens(home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch) -> None:
+    _env(monkeypatch, {**LOCAL, "SSH_CONNECTION": "10.0.0.1 1 10.0.0.2 22"})
+    (home / "config.toml").write_text(
+        (home / "config.toml").read_text("utf-8") + '\n[dashboard]\nopen = "always"\n', "utf-8"
+    )
+    (text,), asked = _calls(home, [{}], [])
+    assert asked == [] and browser.urls == []
+    assert _last(text) == dashboard_open.REMOTE.format(path=home / "dashboard.html")
+    _clean(text)
+
+
+def test_unknown_session_does_not_open(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (text,), asked = _calls(home, [{}], [])
+    assert asked == [] and browser.urls == [] and _last(text) == dashboard_open.NOT_OPENED
+
+
+def test_app_shows_in_chat_only(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env(monkeypatch, {**LOCAL, "CLAUDE_CODE_ENTRYPOINT": "claude-desktop"})
+    monkeypatch.setattr(mcp_server, "client_supports_apps", lambda _ctx: True)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    (text,), asked = _calls(home, [{}], [])
+    assert asked == [] and browser.urls == []
+    assert "🖼" not in text and str(home) not in text
+    assert text.startswith("(사용자 화면에 이 학습 대시보드가 그림으로 떠 있다.")
+
+
+def test_each_conversation_opens_once(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """같은 서버 프로세스라도 대화 열쇠가 다르면 그 대화에서 처음 한 번 연다."""
+    _env(monkeypatch, LOCAL)
+    (home / "config.toml").write_text(
+        (home / "config.toml").read_text("utf-8") + '\n[dashboard]\nopen = "always"\n', "utf-8"
+    )
+    from mcp import Client
+
+    async def go() -> list[str]:
+        out: list[str] = []
+        async with Client(build_server(home)) as c:
+            for sid in ("a", "a", "b"):
+                monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", sid)
+                res = await c.call_tool("dashboard", {})
+                out.append(_last("\n".join(getattr(x, "text", "") for x in res.content)))
+        return out
+
+    got = asyncio.run(go())
+    assert got == [dashboard_open.OPENED, dashboard_open.ALREADY, dashboard_open.OPENED]
+    assert len(browser.urls) == 2

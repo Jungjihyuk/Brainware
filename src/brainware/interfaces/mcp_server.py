@@ -39,7 +39,8 @@ from brainware.core.model import Section
 from brainware.graph.concepts import DOC, Concept
 from brainware.graph.edges import Graph
 from brainware.graph.show import find, map_view
-from brainware.interfaces import dashboard, note_screen
+from brainware.interfaces import dashboard, note_screen, surface
+from brainware.interfaces import dashboard_open as opening
 from brainware.interfaces.load import load_graph
 from brainware.secret import install_log_filter, redact
 from brainware.status.gaps import tidy as tidy_items
@@ -416,6 +417,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         return map_result(cfg.home, name, apps=ctx is not None and client_supports_apps(ctx))
 
     apps.add_html_resource(DASHBOARD_URI, dashboard.template(), name="Brainware 학습 대시보드")
+    seen = opening.Seen()  # 대화마다 화면 대시보드를 연 적 · 묻기를 닫은 적 (이 프로세스에만)
 
     @apps.tool(
         resource_uri=DASHBOARD_URI,
@@ -531,10 +533,26 @@ def build_server(home: Path | None = None) -> MCPServer:
                 + " — dashboard(organize=[…])로 한 번에 붙인다. 개념을 새로 만들지 않는다\n\n"
             )  # fmt: skip
         path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
+        apps_on = ctx is not None and client_supports_apps(ctx)
+
+        async def ask_open() -> str | None:
+            if ctx is None or not can_ask(ctx):
+                return ""
+            opened, form = await elicit(ctx, opening.ASK_MESSAGE, opening.OpenForm)
+            if not opened:
+                return ""
+            return form.choice if form is not None else None
+
+        outcome = await opening.decide(
+            surface.kind(apps=apps_on), cfg.home, path, surface.conversation(), seen,
+            ask_open, roots=cfg.knowledge_roots,
+        )  # fmt: skip
+        first, last = opening.lines(outcome, path)
         text = redact(
-            note
+            (f"{first}\n\n" if first else "")
+            + note
             + dashboard.text(b, gaps, [x.project for x in bs[1:]])
-            + f"\n\n🖼 화면 대시보드 파일: {path}"
+            + (f"\n\n{last}" if last else "")
         )
         data: dict[str, Any] = dashboard.payload(bs)
         content = [TextContent(type="text", text=text)]
@@ -542,7 +560,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         # structuredContent로도 준다 — 그렇지 않은 앱(터미널)은 structuredContent를 모델에 넘긴다
         meta = {DASHBOARD_META: data["dashboard"], PAGES_META: data["pages"]}
         result: dict[str, Any] = {"content": content, "_meta": meta}
-        if ctx is not None and client_supports_apps(ctx):
+        if apps_on:
             result["structuredContent"] = data
             # 화면 대시보드가 이미 떠 있다: 모델이 같은 내용을 다시 옮겨 적지 않게 한다
             lead = (
