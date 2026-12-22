@@ -149,19 +149,24 @@ def installed(settings: dict[str, Any]) -> dict[str, str]:
 
 
 def plan_install(settings: dict[str, Any], launcher: str) -> Plan:
-    """Brainware 훅 두 줄을 더한 새 설정. 이미 있으면 그 이벤트는 그대로 (두 번 해도 같음)."""
+    """Brainware 훅 두 줄을 더한 새 설정. 같은 명령이 이미 있으면 그대로 (두 번 해도 같음),
+    다른 실행 파일을 부르는 옛 Brainware 줄이 있으면 빼고 새 줄로 바꾼다."""
+    want = {event: f"{launcher} hook {kind}" for event, kind in EVENTS.items()}
+    have = installed(settings)
+    removed: list[tuple[str, str]] = []
     new = copy.deepcopy(settings)
-    have = installed(new)
+    if any(have.get(e, want[e]) != want[e] for e in EVENTS):
+        old = plan_uninstall(settings)
+        new, removed, have = old.settings, old.removed, {}
     added: list[tuple[str, str]] = []
-    for event, kind in EVENTS.items():
+    for event, command in want.items():
         if event in have:
             continue
-        command = f"{launcher} hook {kind}"
         _groups(new, event).append(
             {"hooks": [{"type": "command", "command": command, "timeout": TIMEOUT}]}
         )
         added.append((event, command))
-    return Plan(new, added, [])
+    return Plan(new, added, removed)
 
 
 def plan_uninstall(settings: dict[str, Any]) -> Plan:

@@ -24,7 +24,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **저장할 때 Obsidian 변수를 채운다** — `{{date}}` · `{{date:형식}}` · `{{time}}` · `{{title}}`은 저장한 날짜 · 시각 · 제목으로 바뀐다. 사람이 채울 자리(`{{핵심 특징}}` 등)와 Templater(`<% %>`)는 글자 그대로 둔다. `notes.jsonl`의 만듦 해시는 채운 뒤의 글이고, 초안 줄에 추천 · 형식 · 템플릿 · 고르기 값 칸이 더해졌다 (옛 줄은 그대로 읽힌다)
 - **Claude Code 등록 이름 `bw` → `brainware`, 설치는 `uv tool install`** — README는 `uv tool install brainware` 뒤 `claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp`로 등록한다. MCP 서버와 훅이 고정된 설치본 하나를 같이 써서 판이 같고, 저장소 작업 폴더의 브랜치를 따라 바뀌지 않는다. 도구 이름은 `mcp__brainware__*`, 슬래시 명령은 `/mcp__brainware__…`가 된다. 예전 `bw` 등록은 `claude mcp remove bw -s user`로 뺀다 (도구마다 "항상 허용"을 눌러 두었으면 새 이름에 다시 허용한다)
 - **Claude Desktop 확장 이름 "Brainware" → "Brainware Chat"** — Desktop Chat 탭용이다. Desktop은 확장을 Code 탭 세션에도 넘기는데, Code 탭은 확장과 이름이 같은 Claude Code 서버(`brainware`)의 화면을 그리지 않아서 이름을 비켰다. `make mcpb`는 Desktop 이름이 `brainware`와 겹치면 멈춘다. 같은 확장이라 다시 설치하면 새 판으로 바뀐다
-- **`brainware hooks install` · `status`** — `install`은 적을 명령이 git 작업 폴더 안의 판이면 브랜치를 따라 바뀐다고 먼저 알린다. `status`는 훅 명령과 그 판, Claude Code `brainware` 등록과 그 판을 보여 주고, 남은 `bw` 등록(사용자 · 등록 프로젝트 `.mcp.json`) · 없는 `brainware` 등록 · 훅과 MCP의 판 차이를 고칠 명령과 함께 알린다. `~/.claude.json`은 `brainware` · `bw` 두 항목만 읽고 다른 값은 출력하지 않는다
+- **`brainware hooks install` · `status`** — `install`은 적을 명령이 git 작업 폴더 안의 판이면 브랜치를 따라 바뀐다고 먼저 알리고, 다른 실행 파일을 부르던 옛 Brainware 줄은 새 줄로 바꾼다 (전에는 이미 있다며 그대로 뒀다). `status`는 훅 명령과 그 판, Claude Code `brainware` 등록과 그 판을 보여 주고, 남은 `bw` 등록(사용자 · 등록 프로젝트 `.mcp.json`) · 없는 `brainware` 등록 · 훅과 MCP의 판 차이를 고칠 명령과 함께 알린다. `~/.claude.json`은 `brainware` · `bw` 두 항목만 읽고 다른 값은 출력하지 않는다
 
 ### 제거
 

@@ -85,6 +85,19 @@ def test_install_warns_first_when_the_command_lives_in_a_git_worktree(
     assert hooks.worktree_of(str(tool)) is None
 
 
+def test_install_with_another_brainware_replaces_the_old_lines(world: dict[str, Path]) -> None:
+    """작업 폴더 판으로 켰던 훅을 설치본으로 다시 install하면 옛 줄을 빼고 새 줄로 바꾼다."""
+    home = world["home"]
+    hooks.install(home, command="/repo/.venv/bin/brainware", yes=True)
+    asked: list[str] = []
+    hooks.install(home, command=CMD, confirm=lambda q: asked.append(q) or True)
+    assert "- Stop: /repo/.venv/bin/brainware hook stop" in asked[0]
+    assert f"+ Stop: {CMD} hook stop" in asked[0]
+    data = cs.read(cs.default_path())
+    assert cs.installed(data) == OURS
+    assert cs.plan_uninstall(data).settings == OTHER
+
+
 def test_install_twice_changes_nothing_and_uninstall_removes_only_ours(
     world: dict[str, Path],
 ) -> None:
