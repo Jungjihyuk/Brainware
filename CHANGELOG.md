@@ -5,6 +5,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### 추가
 
 - **새 노트 초안이 이웃 노트 폴더 · 템플릿 형식을 따른다** — `document`를 본문 없이 부르면 추천 위치(이웃 노트가 가장 많이 모인 하위 폴더와 이웃 이름)와 템플릿 후보 · 사용 가이드, 또는 같은 폴더 이웃 노트의 형식(절반 이상에 있는 속성 키 · 자주 쓰는 값 · 소제목 · 첫 줄 제목 여부)을 돌려준다. AI가 고른 템플릿(`template` · `why`)과 함께 본문을 보내면 초안이 그 틀(속성 키 · 순서 · 소제목)에 맞춰지고, 템플릿이 없으면 이웃 형식을 따른다. 본문을 한 번에 보내던 옛 방식도 그대로 된다. 모르는 템플릿 이름이면 초안을 남기지 않고 후보를 알려 준다
@@ -77,7 +79,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **LanternSpec 프로젝트 읽기** — 부채 카드 · 할 일 문서로 프로젝트에서 쓰는 개념을 모은다 (없어도 된다).
 - **원천이 바뀌지 않았는지 확인** — `brainware audit snapshot` · `compare`.
 
-[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.2...v0.3.0
 [0.1.2]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Jungjihyuk/Brainware/releases/tag/v0.1.0
