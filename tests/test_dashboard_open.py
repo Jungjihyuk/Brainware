@@ -344,3 +344,46 @@ def test_texts_name_no_other_tool(
     if not stays_quiet:  # 화면을 그리지 못하고 사람이 보는 세션: 다른 명령으로 열지 말라
         assert result.startswith(dashboard_open.LEAD)
         assert "파일을 여는 다른 명령 · 다른 도구를" in result
+
+
+# --- 터미널 명령 brainware dashboard --open ------------------------------------------
+
+
+def test_cli_open_ignores_setting(
+    home: Path, browser: Browser, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from brainware.interfaces.cli import main
+
+    (home / "config.toml").write_text(
+        (home / "config.toml").read_text("utf-8") + '\n[dashboard]\nopen = "never"\n', "utf-8"
+    )
+    assert main(["--home", str(home), "dashboard", "--open"]) == 0
+    out = capsys.readouterr().out
+    assert "따라가나" in out and _last(out) == dashboard_open.OPENED
+    assert browser.urls == [(home / "dashboard.html").as_uri()]
+
+
+def test_cli_open_refuses_remote(
+    home: Path,
+    browser: Browser,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from brainware.interfaces.cli import main
+
+    monkeypatch.setenv("SSH_CONNECTION", "1 2 3 4")
+    assert main(["--home", str(home), "dashboard", "--open"]) == 0
+    assert browser.urls == []
+    assert _last(capsys.readouterr().out) == dashboard_open.REMOTE.format(
+        path=home / "dashboard.html"
+    )
+
+
+def test_cli_open_failure(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from brainware.interfaces.cli import main
+
+    monkeypatch.setattr(note_screen, "open_browser", Browser(ok=False))
+    assert main(["--home", str(home), "dashboard", "--open"]) == 0
+    assert _last(capsys.readouterr().out).startswith("🖼 화면 대시보드를 열지 못했습니다")

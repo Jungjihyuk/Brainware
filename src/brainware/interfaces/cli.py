@@ -147,7 +147,17 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
     if args.command == "dashboard":
         print(dashboard.text(b, gaps, [x.project for x in bs[1:]]))
         path = dashboard.write(cfg.home, bs, cfg.knowledge_roots)
-        print(f"\n🖼 학습 대시보드: {path}")
+        if not getattr(args, "open", False):
+            print(f"\n🖼 학습 대시보드: {path}")
+            return 0
+        from brainware.interfaces import dashboard_open, note_screen, surface
+
+        if surface.kind() == surface.Kind.REMOTE:  # 사람이 친 명령이라 원격만 막는다
+            print("\n" + dashboard_open.REMOTE.format(path=path))
+        elif note_screen.open_browser(path.as_uri()):
+            print("\n" + dashboard_open.OPENED)
+        else:
+            print("\n" + dashboard_open.FAILED.format(path=path))
         return 0
     gs = [g for g in gaps if isinstance(g, Gap)]
     for m in Mark:
@@ -654,6 +664,11 @@ def main(argv: list[str] | None = None) -> int:
     p_dashboard.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
     p_dashboard.add_argument(
         "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
+    )
+    p_dashboard.add_argument(
+        "--open",
+        action="store_true",
+        help="화면 대시보드를 기본 브라우저로 연다 (설정과 상관없이, 원격 세션이면 열지 않음)",
     )
     p_dashboard.add_argument(
         "--set-open",
