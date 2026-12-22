@@ -704,7 +704,7 @@ def build_server(home: Path | None = None) -> MCPServer:
             f"다음 복습 {v['next_due']} ({v['interval_days']}일 뒤)"
         )
 
-    # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__bw__dashboard 등), 도구 수에 안 듦 ----
+    # ---- 프롬프트 = 슬래시 명령 (Claude Code: /mcp__<서버>__dashboard 등), 도구 수에 안 듦 ----
     @server.prompt(
         name="dashboard",
         title="학습 대시보드",

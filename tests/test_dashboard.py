@@ -231,7 +231,7 @@ def test_fake_adapter_drives_board() -> None:
 
 
 def test_prompts_are_slash_commands(home: Path) -> None:
-    """MCP 프롬프트 = Claude Code의 /mcp__bw__dashboard 등. 도구 수(5)에는 들지 않는다."""
+    """MCP 프롬프트 = Claude Code의 /mcp__<서버>__dashboard 등. 도구 수(5)에는 들지 않는다."""
 
     async def body(c: Any) -> tuple[list[str], Any, int]:
         names = [p.name for p in (await c.list_prompts()).prompts]
@@ -379,3 +379,11 @@ def test_near_map_data_is_redacted(tmp_path: Path) -> None:
     assert b is not None
     assert any(token in str(x) for x in b.maps.get("Checkpoint", {}).get("near", []))  # type: ignore[union-attr]
     assert token not in dashboard.data_json(b)
+
+
+def test_review_copy_button_does_not_name_a_server() -> None:
+    """복사 단추는 서버 이름(`/mcp__…`) 대신 어느 앱 · 어느 등록에서나 통하는 말을 복사한다."""
+    page = (Path(__file__).parent.parent / "src/brainware/interfaces/web/dashboard.html").read_text(
+        encoding="utf-8"
+    )
+    assert "/mcp__" not in page and "Brainware로 「${it.concept}」 복습하자" in page
