@@ -72,9 +72,12 @@ def one_line(text: str) -> bool:
 
 
 def with_full_text[T: BaseModel](form: type[T], text: str) -> type[T]:
-    """첫 칸의 설명 앞에 글 전체를 넣은 창."""
+    """첫 칸의 설명 앞에 글 전체를 넣은 창.
+
+    Claude Code는 설명이 화면 한 줄에 들어가면 줄바꿈 글자를 깨진 글자로 보이므로 한 줄로 잇는다.
+    """
     name, info = next(iter(form.model_fields.items()))
-    full = Field(info.default, description=f"{text}\n({info.description})")
+    full = Field(info.default, description=f"{text} ({info.description})")
     fields: dict[str, Any] = {name: (info.annotation, full)}
     return create_model(form.__name__, __base__=form, **fields)
 
@@ -94,7 +97,7 @@ async def ask[T: BaseModel](
         return Reply(False)
     msg = redact(msg)
     if not all(one_line(x) for x in full):
-        form = with_full_text(form, redact("\n".join(full)))
+        form = with_full_text(form, redact(" · ".join(" ".join(x.split()) for x in full)))
     if is_version_at_least(ctx.protocol_version or "", ASK_BY_RESULT):
         return Elicit(msg, form)
     try:
