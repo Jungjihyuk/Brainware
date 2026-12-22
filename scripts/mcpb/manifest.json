@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.4",
   "name": "brainware",
-  "display_name": "Brainware",
+  "display_name": "Brainware Chat",
   "description": "Connects AI with your Second Brain so you can truly understand and keep up with what it builds.",
-  "long_description": "AI works fast, making it hard to truly understand and keep up with everything it builds. Brainware bridges your AI agent and Second Brain (Obsidian or Notion) to surface concepts you've missed and fill the gaps through review and note drafts—without ever modifying your existing notes.",
+  "long_description": "AI works fast, making it hard to truly understand and keep up with everything it builds. Brainware bridges your AI agent and Second Brain (Obsidian or Notion) to surface concepts you've missed and fill the gaps through review and note drafts—without ever modifying your existing notes. This extension is for the Claude Desktop Chat tab; in Claude Code (terminal, Desktop Code tab) register the `brainware` server instead.",
   "repository": { "type": "git", "url": "https://github.com/Jungjihyuk/Brainware" },
   "support": "https://github.com/Jungjihyuk/Brainware/issues",
   "license": "MIT",

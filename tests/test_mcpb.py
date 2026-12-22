@@ -45,7 +45,7 @@ def _manifest(staged: Path) -> dict[str, Any]:
 
 def test_manifest_shows_who_and_what(staged: Path) -> None:
     m = _manifest(staged)
-    assert m["display_name"] == "Brainware"
+    assert m["display_name"] == "Brainware Chat"
     assert m["name"] == "brainware"
     assert m["author"] == bm.author()  # pyproject의 제작자 이름만 (이메일 없음)
     assert set(m["author"]) == {"name"}
@@ -68,7 +68,8 @@ def test_korean_texts_are_bundled(staged: Path) -> None:
     pattern = m["localization"]["resources"]
     ko = json.loads((staged / pattern.replace("${locale}", "ko-KR")).read_text(encoding="utf-8"))
     assert ko["description"] == SHORT_KO
-    assert ko["long_description"].endswith("기존 노트는 절대 수정하지 않습니다.")
+    assert "기존 노트는 절대 수정하지 않습니다." in ko["long_description"]
+    assert "Chat 탭용" in ko["long_description"] and "`brainware`" in ko["long_description"]
 
 
 def test_icons_are_square_pngs_of_each_size(staged: Path) -> None:
@@ -86,3 +87,14 @@ def test_bundle_holds_no_tests_or_caches(staged: Path) -> None:
     assert "tests" not in names
     assert not names & {".venv", "__pycache__", ".git", "docs"}
     assert (staged / "src" / "brainware" / "interfaces" / "web" / "dashboard.html").is_file()
+
+
+def test_desktop_name_does_not_hide_the_claude_code_screen(staged: Path) -> None:
+    """Desktop Code 탭은 Desktop 서버와 이름 열쇠가 같은 CLI 서버의 화면을 그리지 않는다."""
+    m = _manifest(staged)
+    assert not bm.clashes(m["display_name"])
+    assert bm.desktop_key(m["display_name"]) == "brainware_chat"
+    assert "Chat tab" in m["long_description"] and "`brainware`" in m["long_description"]
+    for same in ("Brainware", "brainware", "BRAINWARE", "brainware-"):
+        assert bm.clashes(same), same
+    assert not bm.clashes("bw")
