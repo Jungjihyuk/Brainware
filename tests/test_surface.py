@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from brainware.interfaces.surface import Kind, conversation, kind
+from brainware.interfaces.surface import Kind, conversation, kind, unattended
 
 ROWS: list[tuple[str, dict[str, str], bool, Kind]] = [
     ("Desktop Code 탭", {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}, True, Kind.APP),
@@ -55,6 +55,17 @@ def test_worker_wins_over_remote_and_empty_remote_is_local() -> None:
     env = {"ORCA_TERMINAL_HANDLE": "structworker_9", "SSH_CONNECTION": "x"}
     assert kind(env) == Kind.WORKER
     assert kind({"CLAUDE_CODE_ENTRYPOINT": "cli", "SSH_CONNECTION": " "}) == Kind.LOCAL
+
+
+@pytest.mark.parametrize(("name", "env", "apps", "want"), ROWS, ids=[r[0] for r in ROWS])
+def test_unattended_table(name: str, env: dict[str, str], apps: bool, want: Kind) -> None:
+    """답할 사람이 없는 곳은 작업자와 SDK뿐이다 (SSH · 모르는 앱에는 사람이 있다고 본다)."""
+    assert unattended(env) == (want in (Kind.WORKER, Kind.SDK)), name
+
+
+def test_unattended_inside_ssh() -> None:
+    env = {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli", "SSH_CONNECTION": "x"}
+    assert kind(env) == Kind.REMOTE and unattended(env)
 
 
 def test_conversation_key() -> None:

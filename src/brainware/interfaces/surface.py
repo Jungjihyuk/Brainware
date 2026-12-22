@@ -55,6 +55,16 @@ def kind(env: Mapping[str, str] | None = None, *, apps: bool = False) -> Kind:
     return Kind.UNKNOWN
 
 
+def unattended(env: Mapping[str, str] | None = None) -> bool:
+    """입력 창에 답할 사람이 없는 세션인가 (Orca 작업자 · `claude -p` · SDK).
+
+    `kind()`는 화면이 뜨는 앱과 SSH를 먼저 가르므로, 그 안의 자동 실행도 놓치지 않게 따로 본다.
+    """
+    env = os.environ if env is None else env
+    worker = env.get(signal_rules.WORKER_ENV, "").startswith(signal_rules.WORKER_HANDLE)
+    return worker or env.get("CLAUDE_CODE_ENTRYPOINT", "").startswith(SDK_PREFIX)
+
+
 def conversation(env: Mapping[str, str] | None = None) -> str:
     """대화 열쇠: 세션 id, 없으면 이 프로세스 하나를 한 대화로 본다."""
     env = os.environ if env is None else env
