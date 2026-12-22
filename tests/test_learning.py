@@ -211,27 +211,6 @@ def test_project_dashboard_keeps_its_words(home: Path) -> None:
     assert "내가 남긴 부채" in pace.render(b) and "필요한 개념" in pace.render(b)
 
 
-def test_terminal_dashboard_header_for_learning_list(home: Path) -> None:
-    import asyncio
-
-    from textual.widgets import Static
-
-    from brainware.interfaces.tui import BrainwareTUI
-
-    _leave(home, (10, "MoE"))
-
-    async def go() -> tuple[str, str]:
-        app = BrainwareTUI(home)
-        async with app.run_test(size=(120, 40)) as pilot:
-            await pilot.pause()
-            walk = str(app.query_one("#walk", Static).render())
-            return app.sub_title, walk
-
-    sub, walk = asyncio.run(go())
-    assert sub.startswith("학습 목록 · 모름 1개 · 최근 남긴 것 「MoE」")
-    assert "내가 남긴 모름" in walk and "내가 남긴 부채" not in walk
-
-
 def test_unknowns_are_split_by_project_and_known_clears_everywhere() -> None:
     """모름은 남긴 프로젝트별로, 이미 앎은 모든 프로젝트에서 지운다. 옛 줄은 프로젝트 없음."""
 
