@@ -210,11 +210,14 @@ def answered(form: AnswerForm | None) -> bool:
 
 
 async def ask_answer(ctx: Context[Any], pinned: Any, note: str = "") -> Any:
-    """고정한 질문의 답을 창으로 묻는다. 물을 질문이 없으면 None."""
+    """고정한 질문의 답을 창으로 묻는다. 물을 질문이 없으면 None.
+
+    Claude Code는 창의 글이 네 줄을 넘으면 뒤를 접으므로, 안내(`note`)는 첫 줄에 붙인다.
+    """
     if not isinstance(pinned, Pinned):
         return None
     q = pinned.q
-    msg = f"🎯 {q['concept']}\n{q['question']}{note}\n\n노트를 보지 않고 답을 쓰세요."
+    msg = f"🎯 {q['concept']}{note}\n{q['question']}\n\n노트를 보지 않고 답을 쓰세요."
     return await ask(ctx, msg, AnswerForm)
 
 
@@ -236,7 +239,7 @@ def answer_steps(pin: Callable[..., Any]) -> Callable[..., Any]:
             got = reply(last)
             if got is None or got.form is None or answered(got.form):
                 return got  # 묻지 않음 · 창 없음 · 닫음 · 답함
-            note = "\n\n(답이 비어 있습니다 — 모르면 「모르겠어요」를 고르세요)"
+            note = " (답이 비어 있습니다 — 모르면 「모르겠어요」를 고르세요)"
             return await ask_answer(ctx, pinned, note)
 
         again.__annotations__ = {**base, "last": Annotated[ElicitationResult[Any], Resolve(before)]}

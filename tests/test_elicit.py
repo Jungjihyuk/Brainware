@@ -105,7 +105,8 @@ def test_answer_in_dialog_then_ai_grades(home: Path) -> None:
     res, asked = _run(home, answers, lambda c: c.call_tool("review", Q))
     text = _text(res)
     assert asked[0].startswith("🎯 Checkpoint") and "SqliteSaver" not in asked[0]  # 기준 숨김
-    assert "답이 비어 있습니다" in asked[1]
+    assert "답이 비어 있습니다" in asked[1].splitlines()[0]  # 뒤쪽 줄은 앱이 접을 수 있다
+    assert len(asked[1].splitlines()) == len(asked[0].splitlines())
     assert "사용자의 답" in text and "SqliteSaver는 파일에" in text and "grade(" in text
     v = review.history(home, "Checkpoint")[-1]
     assert v.verdict is None  # 판정은 AI가 record_answer로 따로 남긴다
