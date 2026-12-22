@@ -157,6 +157,27 @@ def launcher() -> str:
     return shutil.which("brainware") or UVX
 
 
+def worktree_of(command: str) -> Path | None:
+    """훅 명령의 실행 파일이 git 작업 폴더 안이면 그 폴더 (브랜치를 따라 판이 바뀐다)."""
+    words = command.split()
+    exe = Path(words[0]) if words else None
+    if exe is None or not exe.is_absolute():
+        return None
+    above_home = {Path.home(), *Path.home().parents}  # 홈 폴더를 통째로 git에 둔 경우는 빼고
+    return next((d for d in exe.parents if d not in above_home and (d / ".git").exists()), None)
+
+
+def worktree_note(command: str) -> str:
+    """작업 폴더 판이면 알리는 한 줄 (아니면 빈 글)."""
+    root = worktree_of(command)
+    if root is None:
+        return ""
+    return (
+        f"! 이 명령은 git 작업 폴더 {root} 안의 판이라 브랜치를 바꾸면 훅도 바뀝니다 — "
+        "고정 설치본: uv tool install brainware 뒤 ~/.local/bin/brainware hooks install"
+    )
+
+
 Confirm = Callable[[str], bool]
 
 
@@ -197,10 +218,11 @@ def _apply(
     yes: bool,
     confirm: Confirm,
     nothing: str,
+    note: str = "",
 ) -> str:
     if not targets:
-        return f"바꿀 것이 없습니다 — {nothing}"
-    shown = _show(targets)
+        return "\n".join(filter(None, [note, f"바꿀 것이 없습니다 — {nothing}"]))
+    shown = "\n".join(filter(None, [note, _show(targets)]))
     if not yes and not confirm(f"{shown}\n이대로 쓸까요? 다른 훅과 설정은 그대로 둡니다 [y/N] "):
         return f"{shown}\n쓰지 않았습니다"
     done: list[str] = []
@@ -220,9 +242,11 @@ def install(
 ) -> str:
     """전역 설정에 두 훅을 더하고 등록 프로젝트의 옛 줄을 뺄 계획을 보여 주고, 승인받으면 쓴다."""
     path = cs.default_path()
-    plan = cs.plan_install(cs.read(path), command or launcher())
+    command = command or launcher()
+    plan = cs.plan_install(cs.read(path), command)
     targets = ([_Target(path, plan)] if plan.changed else []) + _leftovers(home)
-    return _apply(targets, home, roots, yes, confirm, "이미 설치돼 있습니다")
+    note = worktree_note(command)
+    return _apply(targets, home, roots, yes, confirm, "이미 설치돼 있습니다", note)
 
 
 def uninstall(

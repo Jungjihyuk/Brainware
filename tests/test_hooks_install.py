@@ -66,6 +66,25 @@ def test_install_needs_approval_and_keeps_other_hooks(world: dict[str, Path]) ->
     assert len(list((home / "backup").iterdir())) == 2 and "원본 보관" in out
 
 
+def test_install_warns_first_when_the_command_lives_in_a_git_worktree(
+    world: dict[str, Path], tmp_path: Path
+) -> None:
+    """작업 폴더 판은 브랜치를 따라 바뀐다고 먼저 알리고, 승인 없이는 쓰지 않는다."""
+    repo = tmp_path / "repo"
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    (repo / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")  # worktree는 .git이 파일
+    exe = repo / ".venv" / "bin" / "brainware"
+    before = cs.default_path().read_text(encoding="utf-8")
+    asked: list[str] = []
+    out = hooks.install(world["home"], command=str(exe), confirm=lambda q: asked.append(q) or False)
+    assert asked[0].startswith(f"! 이 명령은 git 작업 폴더 {repo} 안의 판")
+    assert "uv tool install brainware" in asked[0] and "쓰지 않았습니다" in out
+    assert cs.default_path().read_text(encoding="utf-8") == before
+    assert hooks.worktree_note(CMD) == "" and hooks.worktree_of("uvx --from brainware x") is None
+    tool = world["user"] / ".local" / "share" / "uv" / "tools" / "brainware" / "bin" / "brainware"
+    assert hooks.worktree_of(str(tool)) is None
+
+
 def test_install_twice_changes_nothing_and_uninstall_removes_only_ours(
     world: dict[str, Path],
 ) -> None:
