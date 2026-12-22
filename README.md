@@ -189,6 +189,7 @@ make mcpb        # → dist/brainware-<버전>.mcpb
 만든 파일을 Finder에서 열거나, Desktop **설정 → 확장 프로그램**에 끌어다 놓고 설치한다 (전에 "Brainware"로 깐 확장은 같은 확장이라 새 판으로 바뀐다).
 Python과 의존성은 Desktop이 uv로 알아서 준비한다 (처음 켤 때 몇십 초 걸릴 수 있다).
 - 이름이 "Brainware Chat"인 까닭: Desktop은 자기 확장을 Code 탭 세션에도 함께 넘기는데, Code 탭은 그 확장과 이름이 같은(대소문자 · `-` · `_`를 가리지 않음) Claude Code 서버의 화면을 그리지 않는다. 이름을 비켜 Code 탭의 `brainware` 화면을 지킨다 (플러그인 서버 `plugin:brainware:brainware`와도 겹치지 않는다). 그래서 `make mcpb`는 Desktop 이름이 `brainware`와 겹치면 멈춘다.
+- 옛 이름 "Brainware" 확장에서 바꿨다면 Desktop을 **Cmd+Q로 완전히 껐다 켠다**. Desktop은 켜진 뒤로 본 확장 이름을 기억해, 다시 켜기 전까지는 옛 이름이 Code 탭의 `brainware` 화면을 계속 막는다 (확장 끄고 켜기 · 창 닫기로는 안 풀린다).
 - Code 탭 도구 목록에 "Brainware Chat"이 함께 보이면, Code 탭에서는 플러그인(또는 `brainware`) 쪽만 화면이 뜬다 (Brainware Chat 쪽은 글로만 나온다).
 - 채팅에서는 "Brainware 학습 대시보드 보여 줘"처럼 말로 부른다.
 - 설명은 영어로 보인다 — 묶음에 한국어 설명도 넣었지만 Desktop이 아직 언어별 설명을 읽지 않는다.
