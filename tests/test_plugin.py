@@ -95,3 +95,12 @@ def test_set_version_moves_every_pin_together(tmp_path: Path) -> None:
     assert pv.set_version("9.8.7", tmp_path) == []
     with pytest.raises(SystemExit):
         pv.set_version("v1", tmp_path)
+
+
+def test_readme_installs_with_the_marketplace_name() -> None:
+    """README의 설치 명령이 마켓 파일의 이름을 쓴다 (이름을 바꾸면 둘이 함께 바뀌어야 한다)."""
+    name = _json(ROOT / ".claude-plugin" / "marketplace.json")["name"]
+    readme = (ROOT / "README.md").read_text("utf-8")
+    assert f"claude plugin install {cs.PLUGIN_NAME}@{name}" in readme
+    assert "claude plugin marketplace add Jungjihyuk/Brainware" in readme
+    assert "uvx --from brainware brainware init" in readme

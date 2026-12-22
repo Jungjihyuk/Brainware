@@ -5,6 +5,16 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+### 추가
+
+- **Claude Code 플러그인 `brainware`** — `claude plugin marketplace add Jungjihyuk/Brainware` 뒤 `claude plugin install brainware@co-lantern` 두 줄로 MCP 서버와 모름 훅 두 개(UserPromptSubmit · Stop)가 붙는다. 플러그인은 PyPI의 `brainware`를 판까지 고정해 `uvx`로 띄워서 MCP와 훅의 판이 늘 같다. 서버는 `plugin:brainware:brainware`, 도구 이름은 `mcp__plugin_brainware_brainware__*`가 된다 (도구마다 "항상 허용"을 눌러 두었으면 새 이름에 다시 허용한다). 직접 등록(`claude mcp add brainware`)도 그대로 된다 — 둘 중 하나만 둔다. Desktop Chat 탭은 플러그인을 읽지 않아 Brainware Chat 확장을 그대로 쓴다
+
+### 바뀜
+
+- **플러그인이 켜져 있으면 전역 훅 줄은 쉰다** — 전역 `~/.claude/settings.json`에 남은 Brainware 훅 줄이 불려도, 플러그인 `brainware`가 켜져 있으면 아무것도 하지 않는다. 모름 지시가 두 번 들어가거나 물음이 두 번 기록되지 않는다. `brainware hooks install`은 플러그인이 켜져 있으면 쓰지 않는다
+- **`brainware hooks status`가 플러그인을 본다** — 플러그인이 켜져 있으면 그 판과, 겹치는 직접 등록(`brainware` · `bw`) · 전역 훅 줄마다 지울 명령(`claude mcp remove … -s user` · `brainware hooks uninstall`)을 보여 준다
+- **화면 대시보드의 "지금 복습하기" 복사** — 옛 슬래시 명령 `/mcp__bw__review` 대신 어느 앱에서나 통하는 말("Brainware로 「개념」 복습하자")을 복사한다
+
 ## [0.3.0] - 2026-12-22
 
 ### 추가

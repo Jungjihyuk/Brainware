@@ -1,6 +1,6 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "jihyeok",
+  "name": "co-lantern",
   "description": "Brainware 등 Claude Code 플러그인 마켓",
   "owner": { "name": "Jungjihyuk", "url": "https://github.com/Jungjihyuk" },
   "plugins": [
