@@ -12,6 +12,7 @@ MCP 판에 따라 다르고, 그 차이는 `ask()` 한 곳에만 있다.
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -19,12 +20,13 @@ from mcp.server.elicitation import AcceptedElicitation
 from mcp.server.mcpserver import Context, Elicit
 from mcp.shared.exceptions import MCPError
 from mcp_types.version import is_version_at_least
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from brainware.interfaces import surface
 from brainware.secret import redact
 
 ASK_BY_RESULT = "2026-07-28"  # 이 판부터 "입력이 필요하다"를 결과로 돌려준다
+LINE_WIDTH = 56  # 60칸 터미널의 창에서 한 줄에 들어가는 폭 (한글은 두 칸)
 
 
 class AnswerForm(BaseModel):
@@ -63,14 +65,36 @@ def can_ask(ctx: Context[Any] | None) -> bool:
     return getattr(el, "form", None) is not None or getattr(el, "url", None) is None
 
 
-async def ask[T: BaseModel](ctx: Context[Any], msg: str, form: type[T]) -> Elicit[T] | Reply:
+def one_line(text: str) -> bool:
+    """좁은 터미널에서도 한 줄에 다 보이는 글인가."""
+    width = sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+    return "\n" not in text and width <= LINE_WIDTH
+
+
+def with_full_text[T: BaseModel](form: type[T], text: str) -> type[T]:
+    """첫 칸의 설명 앞에 글 전체를 넣은 창."""
+    name, info = next(iter(form.model_fields.items()))
+    full = Field(info.default, description=f"{text}\n({info.description})")
+    fields: dict[str, Any] = {name: (info.annotation, full)}
+    return create_model(form.__name__, __base__=form, **fields)
+
+
+async def ask[T: BaseModel](
+    ctx: Context[Any], msg: str, form: type[T], *full: str
+) -> Elicit[T] | Reply:
     """창으로 묻는다 (`Resolve` 함수가 그대로 돌려줄 값). 띄울 수 없으면 `Reply(False)`.
 
     앱이 창을 지원하지 않거나 답할 사람이 없는 세션이면 묻지 않는다.
+
+    Claude Code는 창 위쪽 글(`msg`)을 네 줄까지만 보이고 화면 폭을 넘는 줄은 자르지만, 칸의
+    설명은 줄바꿈해 끝까지 보인다. 그래서 꼭 다 읽어야 하는 글은 `full`에 한 줄씩 주고, 한
+    줄이라도 넘치면 첫 칸의 설명에 통째로 넣는다.
     """
     if not can_ask(ctx) or surface.unattended():
         return Reply(False)
     msg = redact(msg)
+    if not all(one_line(x) for x in full):
+        form = with_full_text(form, redact("\n".join(full)))
     if is_version_at_least(ctx.protocol_version or "", ASK_BY_RESULT):
         return Elicit(msg, form)
     try:

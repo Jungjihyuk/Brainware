@@ -217,8 +217,10 @@ async def ask_answer(ctx: Context[Any], pinned: Any, note: str = "") -> Any:
     if not isinstance(pinned, Pinned):
         return None
     q = pinned.q
-    msg = f"🎯 {q['concept']}{note}\n{q['question']}\n\n노트를 보지 않고 답을 쓰세요."
-    return await ask(ctx, msg, AnswerForm)
+    question = q["question"].strip()
+    head = " ".join(question.split())  # 위쪽 글은 네 줄까지만 보인다
+    msg = f"🎯 {q['concept']}{note}\n{head}\n\n노트를 보지 않고 답을 쓰세요."
+    return await ask(ctx, msg, AnswerForm, question)
 
 
 def answer_steps(pin: Callable[..., Any]) -> Callable[..., Any]:
@@ -482,7 +484,7 @@ def build_server(home: Path | None = None) -> MCPServer:
             return None
         pair = f"{found.debt_name} [{found.debt_tag}] ↔ 노트 「{found.doc_title}」"
         msg = f"💡 연결할까요?\n{pair}\n{found.why}\n(Brainware 기록에만 남고 노트 · 카드는 그대로)"
-        return await ask(ctx, msg, ConfirmForm)
+        return await ask(ctx, msg, ConfirmForm, pair, found.why)
 
     async def ask_defer(ctx: Context[Any], defer: str, why: str) -> Any:
         """이유 없이 미루면 이유를 묻는다. 물을 일이 없으면 None."""

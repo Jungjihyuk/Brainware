@@ -213,6 +213,15 @@ def test_broken_dialog_keeps_the_question(home: Path, bad: str) -> None:
     assert _questions(home) == [qid] and f"id {qid}" in _text(res)
 
 
+def test_long_question_survives_every_round(home: Path) -> None:
+    """긴 질문 · 여러 줄 질문도 빈 답 뒤 다시 물은 창의 답까지 이어진다. 위쪽 글은 네 줄 그대로."""
+    q = {**Q, "question": "대화가 끊기면 어디서 이어지나? " * 8 + "\n이유도 쓰라."}
+    answers: list[dict[str, Any] | None] = [{"answer": ""}, {"answer": "긴 답"}]
+    res, asked = _run(home, answers, lambda c: c.call_tool("review", q))
+    assert [len(x.splitlines()) for x in asked] == [4, 4] and "긴 답" in _text(res)
+    assert len(_questions(home)) == 1
+
+
 def test_dialog_text_is_masked(home: Path) -> None:
     from brainware.secret import Secret
 

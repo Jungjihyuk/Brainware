@@ -11,7 +11,7 @@ from mcp.server.elicitation import AcceptedElicitation, CancelledElicitation, De
 from mcp.server.mcpserver import Elicit
 from mcp.shared.exceptions import MCPError
 
-from brainware.interfaces.ask import ConfirmForm, Reply, ask, can_ask, reply
+from brainware.interfaces.ask import AnswerForm, ConfirmForm, Reply, ask, can_ask, one_line, reply
 from brainware.secret import Secret
 
 FORM = SimpleNamespace(form=object(), url=None)
@@ -79,3 +79,34 @@ def test_reply_reads_every_outcome() -> None:
     kept = AcceptedElicitation[Any].model_construct(data=Reply(False))
     assert reply(kept) == Reply(False)
     assert reply(AcceptedElicitation[Any].model_construct(data=None)) is None
+
+
+def test_one_line_counts_korean_as_two() -> None:
+    assert one_line("가" * 28) and not one_line("가" * 29)
+    assert one_line("a" * 56) and not one_line("a" * 57) and not one_line("가\n나")
+
+
+@pytest.mark.parametrize("version", ["2025-11-25", "2026-07-28"])
+def test_long_text_goes_whole_into_first_field(version: str) -> None:
+    """앱이 위쪽 글을 잘라도 첫 칸의 설명에서 끝까지 읽을 수 있다. 짧으면 두 번 보이지 않는다."""
+    seen: list[Any] = []
+
+    class Spy(Ctx):
+        async def elicit(self, msg: str, form: Any) -> Any:
+            seen.append(form)
+            return YES
+
+    def description(*full: str) -> str:
+        got = asyncio.run(ask(cast(Any, Spy(version)), "할까요?", AnswerForm, *full))
+        form = cast(type[AnswerForm], got.schema if isinstance(got, Elicit) else seen[-1])
+        assert form(answer="답").answer == "답"
+        assert list(form.model_json_schema()["properties"]) == ["answer", "dont_know"]
+        assert "required" not in form.model_json_schema()
+        return form.model_json_schema()["properties"]["answer"]["description"]
+
+    long = "긴 질문 " * 40 + "끝"
+    assert description("짧은 질문") == "노트를 보지 않고 쓴 답"
+    assert description(long).startswith(long)
+    assert description("첫 줄\n둘째 줄").startswith("첫 줄\n둘째 줄")
+    assert description("짧음", long).startswith(f"짧음\n{long}")
+    assert AnswerForm.model_fields["answer"].description == "노트를 보지 않고 쓴 답"
