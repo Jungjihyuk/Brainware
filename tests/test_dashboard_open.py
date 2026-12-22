@@ -294,3 +294,53 @@ def test_open_true_respects_sessions_that_must_not_open(
         assert _last(text) == dashboard_open.REMOTE.format(path=home / "dashboard.html")
     else:
         assert "🖼" not in text
+
+
+# --- 다른 도구 이름 없음 · 다른 명령으로 열지 말라는 지시 ------------------------------
+
+KINDS: list[tuple[dict[str, str], bool]] = [
+    (LOCAL, False),
+    ({"CLAUDE_CODE_ENTRYPOINT": "cli", "SSH_CONNECTION": "x"}, False),
+    ({"CLAUDE_CODE_ENTRYPOINT": "orca", "ORCA_TERMINAL_HANDLE": "structworker_1"}, False),
+    ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}, False),
+    ({}, False),
+    ({"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}, True),
+]
+
+
+@pytest.mark.parametrize(
+    ("env", "apps"), KINDS, ids=["로컬", "원격", "작업자", "SDK", "모름", "앱"]
+)
+def test_texts_name_no_other_tool(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], apps: bool
+) -> None:
+    from mcp import Client
+
+    from brainware.interfaces.mcp_server import INSTRUCTIONS
+
+    _env(monkeypatch, env)
+    if apps:
+        monkeypatch.setattr(mcp_server, "client_supports_apps", lambda _ctx: True)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+
+    async def go() -> tuple[str, str, str]:
+        async with Client(build_server(home)) as c:
+            res = await c.call_tool("dashboard", {})
+            prompt = await c.get_prompt("dashboard", {})
+            tools = (await c.list_tools()).tools
+            return (
+                "\n".join(getattr(x, "text", "") for x in res.content),
+                "\n".join(getattr(m.content, "text", "") for m in prompt.messages),
+                "\n".join(t.description or "" for t in tools if t.name == "dashboard"),
+            )
+
+    result, prompt, desc = asyncio.run(go())
+    _clean(result + prompt + desc + INSTRUCTIONS)
+    assert "다른 명령 · 도구" in prompt and "다른 명령 · 도구" in INSTRUCTIONS
+    stays_quiet = (
+        apps
+        or env.get("ORCA_TERMINAL_HANDLE")
+        or env.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-")
+    )
+    if not stays_quiet:  # 화면을 그리지 못하고 사람이 보는 세션: 다른 명령으로 열지 말라
+        assert result.startswith(dashboard_open.LEAD)
+        assert "파일을 여는 다른 명령 · 다른 도구를" in result
