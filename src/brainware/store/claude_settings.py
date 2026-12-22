@@ -1,12 +1,16 @@
-"""Claude Code 사용자 설정(`~/.claude/settings.json`)에 Brainware 훅 줄만 더하고 뺀다.
+"""Claude Code 설정에 Brainware 훅 줄만 더하고 뺀다.
 
-기록 폴더 밖에 쓰는 유일한 곳이다. 그래서:
+사용자 전역 `~/.claude/settings.json`에 더한다 (Orca 봇처럼 작업 폴더가 프로젝트가 아닌 세션에도
+닿게). 예전에 등록 프로젝트의 `.claude/settings.local.json`에 넣은 줄은 빼기만 한다.
+
+기록 폴더 밖에 쓰는 곳이라:
 - 바꿀 내용을 먼저 만들어 보여 주고(`plan_install` · `plan_uninstall`),
   사람이 승인한 뒤에만 쓴다(`write`)
 - Brainware 줄(명령이 `brainware … hook prompt|stop`으로 끝나는 것)만 더하고 뺀다.
   다른 키 · 다른 훅은 값 그대로 둔다
 - 쓰기 전 원본을 기록 폴더 `backup/`에 남긴다
-- 대상은 이름이 `settings.json`이고 `.claude` 폴더 안인 파일뿐이며, 지식 저장소 안이면 거부한다
+- 대상은 `.claude` 폴더 안의 `settings.json` · `settings.local.json`뿐이며, 지식 저장소 안이면
+  거부한다
 """
 
 from __future__ import annotations
@@ -23,12 +27,14 @@ from brainware.config import UnsafeHomeError, check_home_safe
 
 __all__ = [
     "EVENTS",
+    "LOCAL_REL",
     "Plan",
     "default_path",
     "installed",
     "is_ours",
     "plan_install",
     "plan_uninstall",
+    "project_path",
     "read",
     "write",
 ]
@@ -38,8 +44,17 @@ TIMEOUT = 5  # 초
 BACKUP_DIR = "backup"
 
 
+LOCAL_REL = ".claude/settings.local.json"  # 프로젝트 뿌리에서 본 옛 훅 설정 파일
+
+
 def default_path() -> Path:
+    """사용자 전역 설정 (Brainware 훅을 넣는 곳)."""
     return Path.home() / ".claude" / "settings.json"
+
+
+def project_path(root: Path) -> Path:
+    """등록 프로젝트의 옛 훅 설정 파일 (남은 Brainware 줄을 빼기만 하는 곳)."""
+    return root / LOCAL_REL
 
 
 def is_ours(command: str) -> bool:
@@ -140,15 +155,37 @@ def plan_uninstall(settings: dict[str, Any]) -> Plan:
     return Plan(new, [], removed)
 
 
-def _check_target(path: Path, knowledge_roots: tuple[Path, ...]) -> Path:
-    target = path.expanduser().resolve()
-    if target.name != "settings.json" or target.parent.name != ".claude":
-        raise UnsafeHomeError(f"Claude Code 설정 파일이 아니다: {path}")
+def _outside(target: Path, path: Path, knowledge_roots: tuple[Path, ...]) -> Path:
     for root in knowledge_roots:
         r = root.expanduser().resolve()
         if target == r or r in target.parents:
             raise UnsafeHomeError(f"지식 저장소 안이다: {path}")
     return target
+
+
+def _check_target(path: Path, knowledge_roots: tuple[Path, ...]) -> Path:
+    target = path.expanduser().resolve()
+    if (
+        target.name not in ("settings.json", "settings.local.json")
+        or target.parent.name != ".claude"
+    ):
+        raise UnsafeHomeError(f"Claude Code 설정 파일이 아니다: {path}")
+    return _outside(target, path, knowledge_roots)
+
+
+def _backup(target: Path, home: Path, prefix: str) -> Path | None:
+    if not target.is_file():
+        return None
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder = home.expanduser().resolve() / BACKUP_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    n = 0
+    backup = folder / f"{prefix}-{stamp}.{os.getpid()}.bak"
+    while backup.exists():  # 같은 초에 여러 파일을 보관해도 덮어쓰지 않는다
+        n += 1
+        backup = folder / f"{prefix}-{stamp}.{os.getpid()}.{n}.bak"
+    backup.write_bytes(target.read_bytes())
+    return backup
 
 
 def write(
@@ -157,12 +194,7 @@ def write(
     """승인받은 계획을 쓴다. 원본이 있으면 기록 폴더 `backup/`에 먼저 남기고 그 경로를 돌려준다."""
     check_home_safe(home, knowledge_roots)
     target = _check_target(path, knowledge_roots)
-    backup: Path | None = None
-    if target.is_file():
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup = home.expanduser().resolve() / BACKUP_DIR / f"claude-settings-{stamp}.json"
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        backup.write_bytes(target.read_bytes())
+    backup = _backup(target, home, "claude-settings")
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(plan.settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

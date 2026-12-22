@@ -1,173 +1,128 @@
 """Claude Code 훅 입구: 표준 입력의 JSON을 받아 판정하고 표준 출력에 JSON을 낸다.
 
-- `brainware hook prompt` (입력 훅): 입력 한 줄을 판정해 물어야 하면 `additionalContext`에
-  "답 끝에 한 줄로 물어라" 지시를 넣는다. 판정 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
-- `brainware hook stop` (끝내기 훅): 답의 용어를 남기고, 묻기로 판정했는데 답에 "남길까요?"가
-  없으면 한 번만 `decision: block`으로 다시 쓰게 한다. 사용자 화면에는 따로 표시하지 않는다.
-- `brainware hooks install · uninstall · status`: 사용자 설정에 두 훅을 켜고 끈다. 바꿀 내용을 먼저
-  보여 주고 승인받은 뒤에만 쓴다.
+- `brainware hook prompt` (입력 훅): 사람이 보는 세션에서 사람이 직접 한 짧은 말이면 (Orca가 붙인
+  묶음은 걷어 내고 잰다) `additionalContext`에 "개념 질문이고 확실할 때만 답 끝에 한 줄로 물어라"
+  지시와 묻지 말 목록(거절 · 이미 앎 · 이미 물음), 등록 프로젝트 이름 · 작업 폴더 프로젝트를 넣는다.
+  물을지 · 어떤 개념인지 · 어느 프로젝트에 남길지는 메인 모델이 정한다.
+  게이트 · 거절 · 놓침은 `signals.jsonl`에 남긴다.
+- `brainware hook stop` (끝내기 훅): 답에 "남길까요?" 줄이 있으면 그 「개념」을 물음으로 남긴다
+  (등록 밖 세션에서도).
+  질문이 없어도 다시 쓰게 하지 않는다. 사용자 화면에는 따로 표시하지 않는다.
+- `brainware hooks install · uninstall · status`: 사용자 전역 `~/.claude/settings.json`에 두 훅을
+  켜고 끈다 (등록 프로젝트 `settings.local.json`의 옛 줄은 빼기만). 바꿀 내용을 먼저 보여 주고
+  승인받은 뒤에만 쓴다.
 - 무엇이 실패하든 아무것도 내지 않고 0으로 끝난다 — 대화를 막지 않는다.
-- 재료는 기록 폴더의 파일(색인 · 기록)과 세션 폴더의 `git ls-files`만 읽는다.
+- 재료는 기록 폴더의 파일(설정 · 기록)과 등록 프로젝트의 아는 기술 목록만 읽는다.
   볼트 원본 · Notion · 그래프 계산은 하지 않는다.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
-import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
 from brainware.adapters import registered_projects
 from brainware.config import start
-from brainware.core.text import concept_key
-from brainware.graph.edges import Graph
-from brainware.index import load as load_obsidian
-from brainware.index.notion import load as load_notion
 from brainware.sources.lanternspec import known_tech
-from brainware.status import events, learning, signal_log, signals
-from brainware.status.gaps import Mark, Signals, find_gaps
-from brainware.status.signal_log import (
-    ANSWERED,
-    ASKED,
-    DECLINED,
-    JUDGED,
-    MISSED,
-    REPROMPTED,
-    Signal,
-)
+from brainware.status import events, learning, signal_log, signal_rules, signals
+from brainware.status.signal_log import ASKED, DECLINED, GATE, MISSED, Signal
 from brainware.store import claude_settings as cs
-from brainware.workflows.review import signals_reviews
 
-__all__ = ["gather", "install", "launcher", "on_prompt", "on_stop", "run", "status", "uninstall"]
-
-GIT_TIMEOUT = 0.3  # 저장소 안 이름 확인은 이만큼만 기다리고 건너뛴다
+__all__ = ["allowed", "install", "launcher", "on_prompt", "on_stop", "run", "status", "uninstall"]
 
 
-def _fold(s: str) -> str:
-    return concept_key(s).casefold()
-
-
-def _vault(home: Path) -> dict[str, str]:
-    """색인의 제목 · 별칭 · 링크 이름 → 접은 열쇠."""
-    out: dict[str, str] = {}
-
-    def put(name: object) -> None:
-        if isinstance(name, str) and name.strip():
-            out.setdefault(_fold(name), concept_key(name))
-
-    entries: dict[str, dict[str, Any]] = load_obsidian(home).get("entries", {})
-    for e in entries.values():
-        note: dict[str, Any] = e.get("note", {})
-        put(note.get("title"))
-        for key in ("aliases", "links"):
-            names: list[Any] = note.get(key) or []
-            for x in names:
-                put(x)
-    for page in load_notion(home).values():
-        put(page.title)
-        for a in page.aliases:
-            put(a)
-    return out
-
-
-def _code_names(cwd: Path) -> frozenset[str]:
-    """세션 폴더 저장소의 파일 이름 · 확장자 뺀 이름 (접은 글자). 못 읽으면 비어 있음."""
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(cwd), "ls-files"],
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return frozenset()
-    names: set[str] = set()
-    for line in done.stdout.splitlines():
-        p = Path(line)
-        names.update({p.name.casefold(), p.stem.casefold()})
-    return frozenset(names)
-
-
-def _confused(home: Path) -> frozenset[str]:
-    """복습이 헷갈림 · 때 지남인 개념."""
-    empty = Graph(concepts={}, edges={}, doc_concept={})
-    gaps = find_gaps(empty, Signals(reviews=signals_reviews(home)))
-    return frozenset(_fold(g.concept) for g in gaps if g.mark in (Mark.CONFUSED, Mark.DUE))
-
-
-def gather(home: Path, cwd: Path, session: str) -> tuple[signals.Context, str]:
-    """판정 재료와 세션 폴더가 든 등록 프로젝트 뿌리(없으면 빈 글자)."""
-    root = learning.owner(registered_projects(home), cwd)
-    known = {_fold(k) for k in learning.known(events.from_own(home))}
-    if root:
+def _known(home: Path, root: str, roots: list[Path]) -> list[str]:
+    """이미 앎: 프로젝트의 아는 기술(작업 폴더 프로젝트, 없으면 등록 프로젝트 전부)을 먼저,
+    그 뒤에 직접 남긴 것 (이름순). 못 읽는 프로젝트는 건너뛴다."""
+    names: list[str] = []
+    for r in [Path(root)] if root else roots:
         try:
-            known |= {_fold(k) for k in known_tech(Path(root))}
-        except Exception:  # noqa: BLE001 — 프로젝트 문서를 못 읽어도 판정은 한다
+            names += known_tech(r)
+        except Exception:  # noqa: BLE001 — 프로젝트 문서를 못 읽어도 지시는 낸다
             pass
-    base = signals.Context(
-        vault=_vault(home),
-        code_names=_code_names(cwd),
-        known=frozenset(known),
-        confused=_confused(home),
-    )
-    return signals.session_facts(signal_log.read(home), session, base), root
+    return names + sorted(learning.known(events.from_own(home)))
 
 
-def on_prompt(home: Path, payload: dict[str, Any], roots: tuple[Path, ...] = ()) -> dict[str, Any]:
-    """입력 훅 한 번: 판정 → 기록 → 출력(JSON). 묻지 않으면 빈 사전."""
+def allowed(env: Mapping[str, str] | None = None) -> bool:
+    """사람이 보는 세션인가: 터미널 · Desktop Code 탭 · VS Code · Orca (작업자 · SDK는 아니다)."""
+    env = os.environ if env is None else env
+    if env.get("CLAUDE_CODE_ENTRYPOINT", "") not in signal_rules.ENTRYPOINTS:
+        return False
+    return not env.get(signal_rules.WORKER_ENV, "").startswith(signal_rules.WORKER_HANDLE)
+
+
+def on_prompt(
+    home: Path,
+    payload: dict[str, Any],
+    roots: tuple[Path, ...] = (),
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """입력 훅 한 번: 게이트 → 거절 · 놓침 → 지시문(JSON). 지시가 없으면 빈 사전.
+
+    사람이 보는 세션이 아니면 기록도 남기지 않고 바로 끝난다. 등록 프로젝트 밖이어도 끝내지 않고
+    작업 폴더 프로젝트를 "없음"으로 둔다 (어느 프로젝트 이야기인지는 모델이 고른다).
+    """
     prompt = str(payload.get("prompt", ""))
     session = str(payload.get("session_id", ""))
-    cwd = Path(str(payload.get("cwd") or "."))
-    if not prompt.strip() or not session:
+    if not prompt.strip() or not session or not allowed(env):
         return {}
-    ctx, root = gather(home, cwd, session)
-    j = signals.judge(prompt, ctx)
+    projects = registered_projects(home)
+    root = learning.owner(projects, Path(str(payload.get("cwd") or ".")))
     now = datetime.now()
-    if j.event == DECLINED:
-        signal_log.record(home, Signal(now, session, DECLINED, list(j.concepts)), roots)
+    text = signals.said(prompt)
+    stop = signals.gate(text)
+    if stop:
+        signal_log.record(home, Signal(now, session, GATE, reason=stop, project=root), roots)
         return {}
-    if j.event == MISSED:
-        signal_log.record(home, Signal(now, session, MISSED, prompt_hash=j.about), roots)
-    signal_log.record(
-        home,
-        Signal(now, session, JUDGED, list(j.concepts), j.ask, list(j.rules), j.strength,
-               j.reason, signal_log.fingerprint(prompt), root),
-        roots,
-    )  # fmt: skip
-    text = signals.directive(j, in_project=bool(root))
-    if not text:
+    sigs = signal_log.read(home)
+    last = signals.last_asked(sigs, session)
+    if last and signal_rules.DECLINE.search(text):
+        signal_log.record(home, Signal(now, session, DECLINED, last), roots)
         return {}
-    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
+    if signal_rules.MISSED.search(text):
+        signal_log.record(
+            home, Signal(now, session, MISSED, prompt_hash=signal_log.fingerprint(text)), roots
+        )
+    signal_log.record(home, Signal(now, session, GATE, ask=True, project=root), roots)
+    context = signals.directive(
+        signals.declined(sigs),
+        _known(home, root, projects),
+        signals.session_asked(sigs, session),
+        [Path(p).name for p in projects],
+        Path(root).name if root else "",
+    )
+    return {
+        "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}
+    }
 
 
-def on_stop(home: Path, payload: dict[str, Any], roots: tuple[Path, ...] = ()) -> dict[str, Any]:
-    """끝내기 훅 한 번: 답의 용어 · 물음 기록, 질문이 빠졌으면 한 번 다시 쓰게."""
+def on_stop(
+    home: Path,
+    payload: dict[str, Any],
+    roots: tuple[Path, ...] = (),
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """끝내기 훅 한 번: 답에 "남길까요?" 줄이 있으면 그 개념을 물음으로 남긴다. 막지 않는다.
+
+    사람이 보는 세션이면 등록 프로젝트 밖(봇 대화 등)에서도 남긴다 — 다음 입력의 거절 판정과
+    "이미 물음" 목록에 쓴다. 프로젝트 칸은 작업 폴더가 든 등록 프로젝트 (없으면 빈 값).
+    """
     session = str(payload.get("session_id", ""))
-    message = str(payload.get("last_assistant_message", ""))
-    if not session:
+    if not session or not allowed(env):
         return {}
-    now = datetime.now()
-    terms = signals.answer_terms(message, _vault(home))
-    if terms:
-        signal_log.record(home, Signal(now, session, ANSWERED, terms), roots)
-    wait = signals.pending(signal_log.read(home, session))
-    if wait is None:
+    asked = signals.asked_in(str(payload.get("last_assistant_message", "")))
+    if asked is None:
         return {}
-    asked = signals.asked_in(message)
-    if asked is not None:
-        signal_log.record(home, Signal(now, session, ASKED, wait.concepts or asked), roots)
-        return {}
-    if payload.get("stop_hook_active"):
-        return {}  # 이미 훅 때문에 이어 쓰는 중 — 다시 막지 않는다
-    signal_log.record(home, Signal(now, session, REPROMPTED, wait.concepts), roots)
-    j = signals.Judgment(True, tuple(wait.rules), wait.strength, tuple(wait.concepts))
-    return {"decision": "block", "reason": signals.directive(j, in_project=bool(wait.project))}
+    root = learning.owner(registered_projects(home), Path(str(payload.get("cwd") or ".")))
+    signal_log.record(home, Signal(datetime.now(), session, ASKED, asked, project=root), roots)
+    return {}
 
 
 def run(kind: str, stdin: IO[str], stdout: IO[str], home: Path | None = None) -> int:
@@ -205,52 +160,95 @@ def launcher() -> str:
 Confirm = Callable[[str], bool]
 
 
-def _show(plan: cs.Plan, path: Path) -> str:
-    lines = [f"설정 파일: {path}"]
-    lines += [f"  + {event}: {cmd}" for event, cmd in plan.added]
-    lines += [f"  - {event}: {cmd}" for event, cmd in plan.removed]
+@dataclass
+class _Target:
+    """설정 파일 하나와 바꿀 계획. `root`가 있으면 그 등록 프로젝트의 옛 줄 빼기."""
+
+    path: Path
+    plan: cs.Plan
+    root: str = ""
+
+
+def _leftovers(home: Path) -> list[_Target]:
+    """등록 프로젝트 `settings.local.json`에 남은 옛 Brainware 줄을 빼는 계획."""
+    out: list[_Target] = []
+    for r in registered_projects(home):
+        path = cs.project_path(Path(r))
+        plan = cs.plan_uninstall(cs.read(path))
+        if plan.changed:
+            out.append(_Target(path, plan, str(r)))
+    return out
+
+
+def _show(targets: list[_Target]) -> str:
+    lines: list[str] = []
+    for t in targets:
+        where = f"프로젝트 {t.root} (옛 Brainware 줄 빼기)" if t.root else "사용자 전역 설정"
+        lines.append(f"{where}\n  설정 파일: {t.path}")
+        lines += [f"  + {event}: {cmd}" for event, cmd in t.plan.added]
+        lines += [f"  - {event}: {cmd}" for event, cmd in t.plan.removed]
     return "\n".join(lines)
 
 
-def _apply(plan: cs.Plan, path: Path, home: Path, roots: tuple[Path, ...], yes: bool,
-           confirm: Confirm, what: str) -> str:  # fmt: skip
-    if not plan.changed:
-        return f"바꿀 것이 없습니다 — {what}"
-    shown = _show(plan, path)
+def _apply(
+    targets: list[_Target],
+    home: Path,
+    roots: tuple[Path, ...],
+    yes: bool,
+    confirm: Confirm,
+    nothing: str,
+) -> str:
+    if not targets:
+        return f"바꿀 것이 없습니다 — {nothing}"
+    shown = _show(targets)
     if not yes and not confirm(f"{shown}\n이대로 쓸까요? 다른 훅과 설정은 그대로 둡니다 [y/N] "):
         return f"{shown}\n쓰지 않았습니다"
-    backup = cs.write(path, plan, home, roots)
-    kept = f"\n원본 보관: {backup}" if backup else ""
-    return f"{shown}\n✔ 썼습니다. 새로 여는 Claude Code 세션부터 적용됩니다{kept}"
+    done: list[str] = []
+    for t in targets:
+        backup = cs.write(t.path, t.plan, home, roots)
+        done.append(f"✔ {t.path}" + (f" (원본 보관: {backup})" if backup else ""))
+    return "\n".join([shown, *done, "새로 여는 Claude Code 세션부터 적용됩니다"])
 
 
-def install(home: Path, path: Path, *, command: str = "", yes: bool = False,
-            confirm: Confirm = lambda _: False, roots: tuple[Path, ...] = ()) -> str:  # fmt: skip
-    """두 훅을 더할 내용을 보여 주고, 승인받으면 쓴다. 결과 글을 돌려준다."""
+def install(
+    home: Path,
+    *,
+    command: str = "",
+    yes: bool = False,
+    confirm: Confirm = lambda _: False,
+    roots: tuple[Path, ...] = (),
+) -> str:
+    """전역 설정에 두 훅을 더하고 등록 프로젝트의 옛 줄을 뺄 계획을 보여 주고, 승인받으면 쓴다."""
+    path = cs.default_path()
     plan = cs.plan_install(cs.read(path), command or launcher())
-    return _apply(plan, path, home, roots, yes, confirm, "이미 설치돼 있습니다")
+    targets = ([_Target(path, plan)] if plan.changed else []) + _leftovers(home)
+    return _apply(targets, home, roots, yes, confirm, "이미 설치돼 있습니다")
 
 
-def uninstall(home: Path, path: Path, *, yes: bool = False,
-              confirm: Confirm = lambda _: False, roots: tuple[Path, ...] = ()) -> str:  # fmt: skip
-    """Brainware 훅 줄만 뺄 내용을 보여 주고, 승인받으면 쓴다."""
-    return _apply(
-        cs.plan_uninstall(cs.read(path)), path, home, roots, yes, confirm, "설치돼 있지 않습니다"
-    )
+def uninstall(
+    home: Path,
+    *,
+    yes: bool = False,
+    confirm: Confirm = lambda _: False,
+    roots: tuple[Path, ...] = (),
+) -> str:
+    """전역 설정과 등록 프로젝트에서 Brainware 훅 줄만 뺄 계획을 보여 주고, 승인받으면 쓴다."""
+    path = cs.default_path()
+    plan = cs.plan_uninstall(cs.read(path))
+    targets = ([_Target(path, plan)] if plan.changed else []) + _leftovers(home)
+    return _apply(targets, home, roots, yes, confirm, "설치돼 있지 않습니다")
 
 
-def status(home: Path, path: Path, limit: int = 5) -> str:
-    """설치 여부와 최근 판정 몇 줄."""
-    have = cs.installed(cs.read(path))
-    lines = [f"설정 파일: {path}"]
-    lines += [f"  {event}: {have.get(event, '(없음)')}" for event in cs.EVENTS]
-    judged = [s for s in signal_log.read(home) if s.kind == JUDGED][-limit:]
-    if judged:
-        lines.append("최근 판정:")
-    for s in judged:
-        what = "묻기" if s.ask else f"안 묻기{f' ({s.reason})' if s.reason else ''}"
-        names = " · ".join(s.concepts) or "-"
-        lines.append(f"  {s.at:%m-%d %H:%M} {what} {','.join(s.rules) or '-'} {names}")
+def status(home: Path) -> str:
+    """전역 설치 여부, 등록 프로젝트에 남은 옛 줄, 최근 7일 한 줄."""
+    have = cs.installed(cs.read(cs.default_path()))
+    on = "켜짐" if len(have) == len(cs.EVENTS) else ("일부만" if have else "꺼짐")
+    lines = [f"전역 {cs.default_path()}: {on}"]
+    lines += [
+        f"! {t.path}에 옛 Brainware 훅 줄이 남아 있습니다 — hooks install이 빼자고 합니다"
+        for t in _leftovers(home)
+    ]
+    lines.append(signals.week_line(signal_log.read(home), datetime.now()))
     return "\n".join(lines)
 
 

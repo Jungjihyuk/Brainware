@@ -573,10 +573,8 @@ def _cmd_hook(args: argparse.Namespace) -> int:
 
 def _cmd_hooks(args: argparse.Namespace) -> int:
     from brainware.interfaces import hooks
-    from brainware.store import claude_settings
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
-    path = Path(args.settings).expanduser() if args.settings else claude_settings.default_path()
 
     def confirm(question: str) -> bool:
         if not sys.stdin.isatty():
@@ -586,13 +584,17 @@ def _cmd_hooks(args: argparse.Namespace) -> int:
         return input(question).strip().lower() in ("y", "yes", "예", "네")
 
     roots = cfg.knowledge_roots
-    if args.action == "install":
-        out = hooks.install(cfg.home, path, command=args.command, yes=args.yes, confirm=confirm,
-                            roots=roots)  # fmt: skip
-    elif args.action == "uninstall":
-        out = hooks.uninstall(cfg.home, path, yes=args.yes, confirm=confirm, roots=roots)
-    else:
-        out = hooks.status(cfg.home, path)
+    try:
+        if args.action == "install":
+            out = hooks.install(cfg.home, command=args.command, yes=args.yes, confirm=confirm,
+                                roots=roots)  # fmt: skip
+        elif args.action == "uninstall":
+            out = hooks.uninstall(cfg.home, yes=args.yes, confirm=confirm, roots=roots)
+        else:
+            out = hooks.status(cfg.home)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
     print(out)
     return 0
 
@@ -736,11 +738,12 @@ def main(argv: list[str] | None = None) -> int:
         "kind", choices=["prompt", "stop"], help="prompt: 입력 훅 · stop: 끝내기 훅"
     )
     p_hook.set_defaults(func=_cmd_hook)
-    p_hooks = sub.add_parser("hooks", help="Claude Code 훅 켜기 · 끄기 · 보기 (모름을 물을 때)")
+    p_hooks = sub.add_parser(
+        "hooks", help="Claude Code 훅 켜기 · 끄기 · 보기 (전역 설정, 모름을 물을 때)"
+    )
     p_hooks.add_argument("action", choices=["install", "uninstall", "status"])
     p_hooks.add_argument("--yes", action="store_true", help="묻지 않고 쓴다")
     p_hooks.add_argument("--command", default="", help="훅이 부를 brainware 명령 (기본: 지금 것)")
-    p_hooks.add_argument("--settings", default="", help="설정 파일 (기본 ~/.claude/settings.json)")
     p_hooks.set_defaults(func=_cmd_hooks)
     p_web = sub.add_parser("web", help="로컬 화면 (127.0.0.1)")
     p_web.add_argument("--port", type=int, default=0, help="포트 (기본: 빈 포트)")

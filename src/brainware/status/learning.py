@@ -74,14 +74,49 @@ def by_project(events: list[Event]) -> dict[str, dict[str, Unknown]]:
     return {p: found for p, found in out.items() if found}
 
 
+def _main_checkout(here: Path) -> Path | None:
+    """`here`가 git 작업 폴더(worktree) 안이면 원래 저장소 폴더, 아니면 None.
+
+    작업 폴더의 `.git`은 `gitdir: <저장소>/.git/worktrees/<이름>`을 담은 파일이다
+    (git을 부르지 않는다).
+    """
+    for d in (here, *here.parents):
+        dot = d / ".git"
+        if dot.is_dir():
+            return None
+        if dot.is_file():
+            try:
+                line = dot.read_text(encoding="utf-8").strip()
+            except OSError:
+                return None
+            head, sep, _ = line.removeprefix("gitdir:").strip().partition("/.git/worktrees/")
+            return Path(head) if sep else None
+    return None
+
+
 def owner(roots: list[Path], where: Path | None) -> str:
-    """`where`(작업 폴더)가 들어 있는 가장 깊은 등록 프로젝트 뿌리. 없거나 밖이면 빈 글자."""
+    """`where`(작업 폴더)가 들어 있는 가장 깊은 등록 프로젝트 뿌리. 없거나 밖이면 빈 글자.
+
+    등록 프로젝트의 git 작업 폴더(worktree)가 다른 곳에 있어도 그 프로젝트로 본다.
+    `where`가 경로가 아니라 등록 프로젝트의 폴더 이름(예: `Brainware`)이면 그 뿌리.
+    """
     if where is None:
         return ""
-    here = where.expanduser().resolve()
     inside = [r.expanduser().resolve() for r in roots]
-    inside = [r for r in inside if here == r or r in here.parents]
-    return str(max(inside, key=lambda r: len(r.parts))) if inside else ""
+    if not where.is_absolute() and len(where.parts) == 1 and not str(where).startswith("."):
+        named = [r for r in inside if r.name.casefold() == where.name.casefold()]
+        return str(named[0]) if len(named) == 1 else ""
+    here = where.expanduser().resolve()
+
+    def deepest(p: Path) -> str:
+        hit = [r for r in inside if p == r or r in p.parents]
+        return str(max(hit, key=lambda r: len(r.parts))) if hit else ""
+
+    found = deepest(here)
+    if found:
+        return found
+    main = _main_checkout(here)
+    return deepest(main.resolve()) if main is not None else ""
 
 
 def debts(found: dict[str, Unknown], project: str = LEARNING) -> list[Debt]:

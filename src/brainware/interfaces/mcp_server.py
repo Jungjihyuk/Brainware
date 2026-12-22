@@ -61,14 +61,20 @@ INSTRUCTIONS = """Brainware는 사용자의 Obsidian · Notion 노트와 (있으
 학습 대시보드(dashboard) · 뇌 지도(brain_map) · 복습을 돕는다. 노트를 고치지 않는다.
 고르기: 학습 대시보드 · 대시보드 · 오늘 뭐 공부 · 진도 요청은 dashboard를 인자 없이,
 뇌 지도 · 지도 · 개념 사이 연결 요청은 brain_map.
-모름 — 답할 때마다 확인한다 (Brainware 도구를 부르지 않은 답에도):
+모름 (Brainware 도구를 부르지 않은 답에도, 사람이 직접 한 말에만 — 에이전트 메일 · 자동 알림 ·
+맡은 일 지시에는 묻지 않는다):
 사용자가 개념 · 기술 · 용어가 무엇인지, 어떻게 동작하는지, 왜 그런지 물었거나
-구현 중 이해가 막혔으면, 답을 다 한 뒤 **맨 끝에 한 줄로 꼭** 묻는다:
-"「개념」을 이 프로젝트의 모름으로 남길까요?" (작업 폴더가 없으면 "학습 목록에 남길까요?").
+구현 중 이해가 막혔고 그 개념이 무엇인지 확실할 때만 한 줄로 제안한다 (답을 다 한 뒤 맨 끝에).
+작업 폴더가 든 등록 프로젝트 이야기면 "「개념」을 이 프로젝트의 모름으로 남길까요?",
+사용자가 다른 등록 프로젝트 이름을 직접 말했고 그 프로젝트의 개념이 확실하거나, 작업 폴더가
+등록 프로젝트가 아니고 이 말이나 바로 앞 대화에 등록 프로젝트 이름이 하나만 나왔으면
+"「개념」을 〈이름〉 프로젝트의 모름으로 남길까요?", 어느 프로젝트인지 확실하지 않으면
+"「개념」을 학습 목록에 남길까요?". 애매하면 작업 폴더 프로젝트로 (없으면 학습 목록) 묻는다.
+확실하지 않거나 작업 지시 · 잡담이면 제안하지 않는다. Brainware 훅 지시가 있으면 그것을 따른다.
 같은 개념은 한 대화에서 한 번만 묻고, 거절하면 다시 묻지 않는다.
-사용자가 남기라고 할 때만 dashboard(known=개념, yes=false,
-where=지금 작업 폴더의 절대 경로)로 남긴다. 묻지 않고 남기지 않는다.
-작업 폴더가 없으면 where를 비운다.
+사용자가 남기라고 할 때만 dashboard(known=개념, yes=false, where=…)로 남긴다 — where는
+"이 프로젝트"면 지금 작업 폴더의 절대 경로, 프로젝트 이름으로 물었으면 그 이름, 학습 목록이면
+비운다. 묻지 않고 남기지 않는다.
 사용자가 이해한 것을 노트로 남기고 싶어 하면 document로 초안을 내민다 — 먼저 body 없이
 document(title, concept)로 추천 위치 · 템플릿 후보(또는 이웃 노트 형식)를 받고, 내용에 맞는
 템플릿을 골라 그 틀대로 body를 채워 template · why와 함께 다시 부른다. 노트는 사용자가
@@ -79,6 +85,17 @@ question · rubric과 함께 다시 불러 고정한다. 사용자에게는 **�
 10분 만들기(사용자가 만들어 보자고 할 때): review(concept, make=true)로 과제를 고정하고,
 사용자가 AI 없이 만든 뒤 grade(id=m-…, answer=결과 링크, note=소감)로 끝낸다.
 노트 내용 · 질문 · 답이 이 AI 회사로 간다는 것을 처음 한 번 사용자에게 알린다."""
+
+
+def instructions(home: Path) -> str:
+    """안내문 + 등록 프로젝트 이름 한 줄 (훅이 없는 곳에서도 모델이 프로젝트를 고를 수 있게)."""
+    from brainware.adapters import registered_projects
+
+    try:
+        names = [p.name for p in registered_projects(home)]
+    except Exception:  # noqa: BLE001 — 설정을 못 읽어도 안내문은 낸다
+        names = []
+    return f"{INSTRUCTIONS}\n등록 프로젝트: {' · '.join(names)}" if names else INSTRUCTIONS
 
 
 def _client(ctx: Context[Any] | None) -> str:
@@ -412,7 +429,7 @@ def build_server(home: Path | None = None) -> MCPServer:
             "연결 제안 link(L-xxxxxx) · 이미 앎 known(개념) — yes=false면 연결은 거절, "
             "known은 모름으로 남김 — 개념을 묻는 질문에 답했으면 답 끝에 한 줄로 남길지 묻고 "
             "사용자가 고를 때만 부른다 — "
-            "where=지금 작업 폴더의 절대 경로를 주면 그 폴더가 든 등록 프로젝트의 모름, "
+            "where=지금 작업 폴더의 절대 경로 또는 등록 프로젝트 이름을 주면 그 프로젝트의 모름, "
             "없거나 밖이면 학습 목록 · "
             "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
         ),
@@ -588,7 +605,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         )  # fmt: skip
 
     server = MCPServer(
-        "brainware", instructions=INSTRUCTIONS, version=__version__, extensions=[apps]
+        "brainware", instructions=instructions(cfg.home), version=__version__, extensions=[apps]
     )
 
     @server.tool(

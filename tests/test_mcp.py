@@ -483,15 +483,33 @@ def test_ai_asks_in_one_line_before_recording_unknown() -> None:
     assert "where=" in INSTRUCTIONS and "묻지 않고 남기지 않는다" in INSTRUCTIONS
 
 
-def test_ai_asks_after_answering_a_concept_question() -> None:
-    """안내문: 개념 질문에 답한 끝에 꼭 묻고, 도구를 안 부른 답에도 적용하며, 앞쪽에 둔다."""
+def test_unknown_paragraph_suggests_only_when_sure_and_defers_to_hook() -> None:
+    """안내문: 확실할 때만 한 줄로 제안하고 훅 지시를 따른다 ("꼭"은 없다). 앞쪽에 둔다."""
     from brainware.interfaces.mcp_server import INSTRUCTIONS
 
     assert "무엇인지" in INSTRUCTIONS and "어떻게 동작하는지" in INSTRUCTIONS
-    assert "맨 끝에 한 줄로 꼭" in INSTRUCTIONS
+    assert "꼭" not in INSTRUCTIONS.split("모름 (")[1].split("복습할 때")[0]
+    assert "확실할 때만 한 줄로 제안한다" in INSTRUCTIONS
+    assert "Brainware 훅 지시가 있으면 그것을 따른다" in INSTRUCTIONS
     assert "도구를 부르지 않은 답에도" in INSTRUCTIONS
     assert "한 번만 묻고" in INSTRUCTIONS
-    assert INSTRUCTIONS.index("모름 —") < INSTRUCTIONS.index("복습할 때")
+
+
+def test_unknown_paragraph_names_three_questions_and_registered_projects(tmp_path: Path) -> None:
+    """안내문: 물음 세 가지 · 사람 말에만 · 서버를 띄울 때 등록 프로젝트 이름 한 줄."""
+    from brainware.interfaces.mcp_server import INSTRUCTIONS, instructions
+
+    for ask in ("이 프로젝트의 모름으로 남길까요?", "〈이름〉 프로젝트의 모름으로 남길까요?",
+                "「개념」을 학습 목록에 남길까요?"):  # fmt: skip
+        assert ask in INSTRUCTIONS
+    assert "에이전트 메일" in INSTRUCTIONS
+    (tmp_path / "config.toml").write_text(
+        f'[projects]\npaths = ["{tmp_path / "Lantern"}", "{tmp_path / "Brainware"}"]\n',
+        encoding="utf-8",
+    )
+    assert instructions(tmp_path).endswith("\n등록 프로젝트: Lantern · Brainware")
+    assert instructions(tmp_path / "none") == INSTRUCTIONS
+    assert INSTRUCTIONS.index("모름 (") < INSTRUCTIONS.index("복습할 때")
 
 
 def test_dashboard_request_goes_to_dashboard_not_map(home: Path) -> None:
@@ -522,6 +540,5 @@ def test_prompt_and_unknown_directions_use_dashboard(home: Path) -> None:
 
     prompts = run(home, body)
     assert "dashboard" in prompts and "checkpoint" not in prompts
-    j = signals.Judgment(True, ("A1",), "중", ("MoE",))
-    for guide in (INSTRUCTIONS, signals.directive(j, in_project=True)):
+    for guide in (INSTRUCTIONS, signals.directive()):
         assert "dashboard(known=" in guide and "checkpoint" not in guide

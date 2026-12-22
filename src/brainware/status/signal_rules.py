@@ -1,135 +1,79 @@
-"""모름 신호 규칙표 (한 곳에만 둔다). 말투는 쓰면서 더한다 — 놓친 문장은 놓침 신고로 잡는다.
+"""모름 신호 입구 규칙 (한 곳에만 둔다).
 
-| 번호 | 상황 | 무엇으로 보나 | 세기 |
-|---|---|---|---|
-| A1 | 개념 질문: "X가 뭐야", "X는 어떻게 동작해" | 질문 말투 | 중 |
-| A2 | 스스로 모른다고 말함: "잘 모르겠어", "헷갈려" | 고백 말투 | 강 |
-| A3 | 방금 들은 말을 되물음: "그게 무슨 말이야", "쉽게 말해 줘" | 되묻는 말투 + 직전 답 용어 | 강 |
-| A4 | 두 개념의 차이를 물음: "A랑 B 차이가 뭐야" | 비교 말투 | 중 |
-| A5 | 맞는지 확인함: "X는 Y라는 거 맞지?" | 확인 말투 | 중 |
-| A6 | 같은 개념을 또 물음 (다른 날 포함 두 번째부터) | 신호 기록 | 강 |
-| B1 | 오류를 붙여 넣고 "이거 왜 이래" | 오류 글자 + 질문 · 고침 말투 | 중 |
-| C1 | 복습 판정이 헷갈림이거나 복습할 때가 지난 개념이 나옴 | 복습 기록 | 중 |
-| M | 사용자가 놓쳤다고 알린 문장과 같은 문장 | 놓침 기록 (지문) | 강 |
+물을지 · 어떤 개념인지는 메인 모델이 문맥을 보고 정한다. 여기에는 코드가 늘 같게 가를 수 있는
+것만 둔다:
 
-말 판정은 `SPEECH_ORDER` 순서로 보고 처음 맞은 것 하나만 쓴다.
-강 · 중이면 답 끝에 바로 묻는다 (약 신호는 아직 없다).
+- 사람이 보는 세션인가: `CLAUDE_CODE_ENTRYPOINT`가 `ENTRYPOINTS` 안이고 Orca 작업자
+  (`WORKER_HANDLE`)가 아님
+- 사람이 한 말은 어디인가: Orca가 붙인 묶음(`ORCA_LINE`으로 시작하는 줄 · 그 뒤 `<<< >>>`)을
+  걷어 낸 나머지. `THEIR_MESSAGE` 묶음이 있으면 그 안만
+- 사람이 직접 한 짧은 말인가: 자동 실행 표시(`AUTOMATION`) · 기계 표지(`MACHINE`)가 없고
+  `MAX_CHARS`자 · `MAX_LINES`줄 이하
+- 물은 뒤 거절했나: 직전 물음 뒤 입력이 `DECLINE`으로 시작
+- 놓쳤다고 알렸나: 입력에 `MISSED`
+
+게이트를 지난 입력에는 `DIRECTIVE`와 묻지 말 목록(각 `LIST_MAX`개, 이미 앎은 `KNOWN_MAX`개까지),
+등록 프로젝트 이름 · 작업 폴더 프로젝트를 붙인다.
 """
 
 from __future__ import annotations
 
 import re
 
-STRONG = "강"
-MEDIUM = "중"
-NONE = "없음"
+# 사람이 보는 세션: 터미널 · Desktop Code 탭 · VS Code · Orca. `claude -p`(sdk-cli) · SDK는 뺀다
+ENTRYPOINTS = frozenset({"cli", "claude-desktop", "claude-vscode", "orca"})
+# Orca가 일을 맡긴 작업자 세션 (사람과 대화하지 않는다): 이 환경 변수가 이 글자로 시작
+WORKER_ENV = "ORCA_TERMINAL_HANDLE"
+WORKER_HANDLE = "structworker_"
 
-STRENGTH = {
-    "A1": MEDIUM,
-    "A2": STRONG,
-    "A3": STRONG,
-    "A4": MEDIUM,
-    "A5": MEDIUM,
-    "A6": STRONG,
-    "B1": MEDIUM,
-    "C1": MEDIUM,
-    "M": STRONG,
-}
-ASK_STRENGTHS = (STRONG, MEDIUM)
+# Orca가 사람 말 앞뒤에 붙이는 묶음
+ORCA_LINE = "[Orca"  # 이 글자로 시작하는 줄 ~ "]"로 끝나는 줄이 Orca의 말
+THEIR_MESSAGE = "[Orca: their message]"  # 바로 뒤 <<< >>> 묶음은 사람(소유자)의 말
+PAYLOAD_LINE = "[Payload"
+OPEN_MARK, CLOSE_MARK = "<<<", ">>>"
+AUTOMATION = "No person sent a new message"  # Orca 자동 실행: 사람이 보낸 말이 없다
 
+MAX_CHARS = 500  # 이보다 길면 붙여넣기로 본다
+MAX_LINES = 12
 
-def _any(*words: str) -> re.Pattern[str]:
-    return re.compile("|".join(words), re.IGNORECASE)
-
-
-# A1 — 무엇인지 · 어떻게 동작하는지 · 왜 그런지 묻는 말
-QUESTION = _any(
-    r"뭐야", r"뭐예요", r"뭔가요", r"뭐지", r"뭔데", r"뭐임", r"무엇(?:인가|이야|이에요|인지)",
-    r"무슨\s*(?:기술|뜻|의미|개념|역할|말)", r"어떤\s*(?:기술|개념|원리|역할)",
-    r"어떻게\s*(?:동작|작동|돌아가|되는|쓰는|구현)", r"원리", r"왜\s*(?:그런|그래|필요|쓰)",
-    r"설명해\s*(?:줘|주세요|줄래)", r"알려\s*(?:줘|주세요|줄래)",
-    r"\bwhat\s+(?:is|are|does)\b", r"\bhow\s+does\b", r"\bexplain\b",
-)  # fmt: skip
-# A2 — 스스로 모른다고 하는 말
-CONFESS = _any(
-    r"잘\s*모르겠", r"모르겠(?:어|다|네|는데)", r"처음\s*들어", r"이해가\s*(?:잘\s*)?안",
-    r"이해\s*안\s*(?:돼|가|됨)", r"감이\s*안", r"모르는\s*개념", r"\bno idea\b",
-    r"\bdon'?t\s+understand\b",
-    # "헷갈리는 개념도 …"처럼 뒤를 꾸미는 말은 고백이 아니다 — 말을 끝맺는 꼴만
-    r"헷갈(?:려|렸|린다|리네|리는데|리고\s*있|림|리기\s*시작)",
-    r"설명[^\n.?!]{0,15}못\s*하겠", r"들어\s*(?:보긴|는\s*봤)", r"정확히는?\s*모르",
-)  # fmt: skip
-# A3 — 방금 들은 말을 되묻는 말
-REASK = _any(
-    r"그게\s*(?:무슨|뭔)\s*(?:말|뜻)", r"무슨\s*말이야", r"쉽게\s*(?:말해|설명)",
-    r"예를\s*들어\s*(?:줘|주세요|설명)", r"예시(?:로|를)", r"다시\s*설명",
-    r"풀어서\s*(?:말해|설명)",
-)  # fmt: skip
-# A4 — 둘의 차이를 묻는 말 (x · y 자리를 잡는다)
-COMPARE = re.compile(
-    r"(?P<x>[^\s,?!.]+(?:\s+[^\s,?!.]+){0,2}?)\s*(?:이랑|랑|와|과|하고|vs\.?|VS)\s*"
-    r"(?P<y>[^\s,?!.]+(?:\s+[^\s,?!.]+){0,2}?)\s*(?:의\s*)?(?:차이|다른\s*점|뭐가\s*달라|비교)",
-)
-# A5 — 맞는지 확인하는 말
-CONFIRM = _any(
-    r"맞(?:지|아|나요|는\s*거지|는\s*건가|죠)\s*\??\s*$", r"이해한\s*게\s*맞", r"라는\s*거지\s*\??",
-    r"(?:인|한|는|운)\s*(?:건가|건가요)\s*\?\s*$",
-    r"라는\s*뜻이지", r"\bright\s*\?\s*$",
-)  # fmt: skip
-# B1 — 오류 글자와 그것을 묻는 말
-ERROR_TEXT = _any(
-    r"Traceback", r"\b\w*(?:Error|Exception)\b", r"\berror:", r"에러", r"오류", r"\bpanic\b",
-    r"\bfailed\b",
-)  # fmt: skip
-ERROR_ASK = _any(
-    r"왜", r"이거\s*뭐", r"어떻게\s*(?:고쳐|해결)", r"무슨\s*(?:뜻|에러|오류)", r"\bwhy\b"
+# 사람이 친 말이 아닌 입력: 에이전트 메일 머리 · 작업 알림 · 슬래시 명령 출력
+MACHINE = re.compile(
+    r"^─{3,}\s*From:|\[Agent mail|<task-notification>|<command-name>|<local-command-",
+    re.MULTILINE,
 )
 
-# 말 판정 순서 (처음 맞은 것 하나)
-SPEECH_ORDER = ("A2", "A3", "A5", "A4", "B1", "A1")
+REASON_MACHINE = "기계 표지"
+REASON_LONG = "너무 김"
 
-# 판정에서 빼는 말 — 질문 말투가 없는 작업 지시
-COMMAND = _any(
-    r"해\s*줘", r"해\s*주세요", r"돌려\s*줘", r"실행해", r"커밋", r"고쳐\s*줘", r"만들어\s*줘",
-    r"바꿔\s*줘", r"지워\s*줘", r"추가해", r"푸시", r"진행해",
-)  # fmt: skip
 # 물은 뒤 남기지 않겠다는 말 (문장 앞)
 DECLINE = re.compile(
     r"^\s*(?:아니|아뇨|괜찮아|괜찮습니다|됐어|안\s*남겨|남기지\s*마|필요\s*없|no\b|nope\b)",
     re.IGNORECASE,
 )
 # 놓쳤다고 알리는 말
-MISSED = _any(
-    r"왜\s*안\s*물어", r"안\s*물어\s*봐", r"물어봤어야", r"기록할지\s*안\s*물", r"남길지\s*안\s*물"
+MISSED = re.compile(
+    r"왜\s*안\s*물어|안\s*물어\s*봐|물어봤어야|기록할지\s*안\s*물|남길지\s*안\s*물", re.IGNORECASE
 )
 
-# 개념 자리를 잡을 때 앞에서 떼는 말
-FILLERS = frozenset(
-    "근데 그런데 그럼 그러면 그래서 혹시 아 음 어 그 저 이 그니까 그러니까 참 또 근데요 혹시나 "
-    "여기서 저기서 지금 방금 이번에 그게 그건 이게 이건 저게 저건 그거 이거 저거 "
-    "이렇게 그렇게 저렇게 우선 일단 먼저 사실".split()
-)
-# 개념 자리가 이것뿐이면 이름이 없는 것 ("이 부분 헷갈려")
-VAGUE = frozenset("부분 거 것 내용 개념 말 얘기 이야기 뜻 코드 설명 답".split())
-# 개념 자리 끝에서 떼는 꾸밈말 ("양자화 잘 모르겠어" → "양자화")
-TRAILING = frozenset("잘 좀 너무 아직 전혀 정말 진짜 많이 조금 제대로 정확히 도대체 대체".split())
-# 이 조사로 끝나는 낱말 뒤는 개념 자리가 아니다 ("X를 풀어서 설명해" → "X")
-CUT_AFTER = re.compile(r"(?:을|를|은|는|이|가|란|이란)$")
-# 개념 자리 끝에서 떼는 조사
-PARTICLE = re.compile(r"(?:이란|란|이라는|라는|이랑|랑|은|는|이|가|을|를|의|에서|에|와|과|도)$")
-# 질문 말투 앞이 개념 자리 — "X는 무슨 기술", "X가 뭐야"
-SLOT_BEFORE = _any(
-    r"무슨", r"어떤", r"뭐야", r"뭐예요", r"뭔가요", r"뭐지", r"뭔데", r"무엇", r"어떻게", r"원리",
-    r"설명해", r"알려", r"헷갈", r"모르겠", r"이해가", r"맞지", r"맞아", r"왜", r"들어\s*보",
-    r"정확히",
-)  # fmt: skip
-SLOT_WORDS = 4  # 개념 자리는 이 낱말 수까지만
+LIST_MAX = 30  # 지시문에 붙이는 목록 하나의 개수 상한 (입력마다 붙으므로 길이를 묶는다)
+KNOWN_MAX = 100  # 이미 앎 목록 상한 (프로젝트의 아는 기술이 먼저 들어간다)
 
-# 코드 이름으로 보는 모양 (저장소 안 이름 — 개념이 아니다). 낙타 표기는 MoE · KeyError ·
-# postMessage처럼 개념 이름에도 흔해 모양으로 빼지 않고, 저장소 안 이름과 같을 때만 뺀다
-CODE_LIKE = re.compile(
-    r"[/\\]|\(\)|_|\.(?:py|ts|tsx|js|jsx|md|json|toml|yaml|yml|sh|rs|go|java|kt|swift)$"
-)
+# 물음 세 가지. 끝내기 훅은 "남길까요" 줄에서 「개념」을 뽑으므로 셋 다 "남길까요?"로 끝난다
+ASK_HERE = "「개념」을 이 프로젝트의 모름으로 남길까요?"
+ASK_NAMED = "「개념」을 〈이름〉 프로젝트의 모름으로 남길까요?"
+ASK_LEARNING = "「개념」을 학습 목록에 남길까요?"
 
-DIRECTIVE_PROJECT = "이 프로젝트의 모름으로"
-DIRECTIVE_LEARNING = "학습 목록에"
+DIRECTIVE = (
+    "[Brainware] 사용자가 개념 · 기술 · 용어가 무엇인지, 어떻게 동작하는지, 왜 그런지 물었거나 "
+    "구현 중 이해가 막힌 말이고 그 개념이 무엇인지 확실할 때만, 답을 다 한 뒤 맨 끝에 한 줄로 "
+    "묻습니다. 작업 지시 · 잡담이거나 확실하지 않으면 묻지 않습니다.\n"
+    f'- 작업 폴더 프로젝트의 이야기면: "{ASK_HERE}"\n'
+    "- 사용자가 다른 등록 프로젝트 이름을 직접 말했고 그 프로젝트의 개념이 확실하면, 또는 "
+    "작업 폴더 프로젝트가 없고 이 말이나 바로 앞 대화에 등록 프로젝트 이름이 하나만 나왔으면: "
+    f'"{ASK_NAMED}"\n'
+    f'- 작업 폴더 프로젝트가 없고 어느 프로젝트인지 확실하지 않으면: "{ASK_LEARNING}"\n'
+    "애매하면 작업 폴더 프로젝트로 묻습니다 (없으면 학습 목록). 사용자가 남기라고 할 때만 "
+    'dashboard(known=개념, yes=false, where=…)로 남깁니다 — where는 "이 프로젝트"면 작업 폴더의 '
+    "절대 경로, 프로젝트 이름으로 물었으면 그 이름, 학습 목록이면 비웁니다. "
+    "묻지 않고 남기지 않습니다."
+)

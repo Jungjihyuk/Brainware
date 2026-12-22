@@ -1,4 +1,5 @@
-"""brainware hooks install · uninstall · status: 승인 뒤에만, Brainware 줄만, 원본 보관."""
+"""brainware hooks install · uninstall · status: 전역 ~/.claude/settings.json에, 승인 뒤에만,
+Brainware 줄만, 원본 보관. 등록 프로젝트 settings.local.json의 옛 줄은 빼기만 한다."""
 
 from __future__ import annotations
 
@@ -22,61 +23,69 @@ OTHER: dict[str, Any] = {
     },
 }
 CMD = "/opt/bin/brainware"
+OURS = {"UserPromptSubmit": f"{CMD} hook prompt", "Stop": f"{CMD} hook stop"}
 
 
 @pytest.fixture
-def paths(tmp_path: Path) -> tuple[Path, Path]:
-    f = tmp_path / "user" / ".claude" / "settings.json"
-    f.parent.mkdir(parents=True)
-    f.write_text(json.dumps(OTHER, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return tmp_path / "home", f
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
+    """가짜 HOME(전역 설정에 다른 앱 훅)과 등록 프로젝트 둘 (하나는 옛 Brainware 줄)."""
+    user = tmp_path / "user"
+    (user / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(user))
+    cs.default_path().write_text(json.dumps(OTHER, ensure_ascii=False, indent=2) + "\n",
+                                 encoding="utf-8")  # fmt: skip
+    old = tmp_path / "old"
+    local = cs.project_path(old)
+    local.parent.mkdir(parents=True)
+    local.write_text(json.dumps(cs.plan_install({"model": "x"}, CMD).settings), encoding="utf-8")
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text(f'[projects]\npaths = ["{old}", "{clean}"]\n',
+                                      encoding="utf-8")  # fmt: skip
+    return {"home": home, "user": user, "old": old, "clean": clean}
 
 
-def _others(data: dict[str, Any]) -> dict[str, Any]:
-    """Brainware 줄을 뺀 나머지 (비교용)."""
-    return cs.plan_uninstall(data).settings
-
-
-def test_install_needs_approval_and_keeps_other_hooks(paths: tuple[Path, Path]) -> None:
-    home, f = paths
-    before = f.read_text(encoding="utf-8")
+def test_install_needs_approval_and_keeps_other_hooks(world: dict[str, Path]) -> None:
+    """승인 전에는 아무것도 안 쓰고, 승인 뒤 전역 설정에 Brainware 줄 · 옛 프로젝트 줄은 뺀다."""
+    home, old = world["home"], world["old"]
+    before = cs.default_path().read_text(encoding="utf-8")
     asked: list[str] = []
-    out = hooks.install(home, f, command=CMD, confirm=lambda q: asked.append(q) or False)
-    assert f.read_text(encoding="utf-8") == before and "쓰지 않았습니다" in out
-    assert (
-        f"UserPromptSubmit: {CMD} hook prompt" in asked[0] and f"Stop: {CMD} hook stop" in asked[0]
-    )
-    out = hooks.install(home, f, command=CMD, confirm=lambda _: True)
-    data = json.loads(f.read_text(encoding="utf-8"))
-    assert cs.installed(data) == {
-        "UserPromptSubmit": f"{CMD} hook prompt",
-        "Stop": f"{CMD} hook stop",
-    }
-    assert _others(data) == OTHER  # 다른 키 · 다른 훅은 값 그대로
-    assert data["hooks"]["UserPromptSubmit"][0] == OTHER["hooks"]["UserPromptSubmit"][0]
-    [backup] = list((home / "backup").iterdir())
-    assert backup.read_text(encoding="utf-8") == before and "원본 보관" in out
+    out = hooks.install(home, command=CMD, confirm=lambda q: asked.append(q) or False)
+    assert "쓰지 않았습니다" in out and len(asked) == 1
+    assert cs.default_path().read_text(encoding="utf-8") == before
+    assert f"+ UserPromptSubmit: {CMD} hook prompt" in asked[0]
+    assert f"프로젝트 {old} (옛 Brainware 줄 빼기)" in asked[0] and f"- Stop: {CMD}" in asked[0]
+    out = hooks.install(home, command=CMD, confirm=lambda _: True)
+    data = cs.read(cs.default_path())
+    assert cs.installed(data) == OURS
+    assert cs.plan_uninstall(data).settings == OTHER  # 다른 키 · 다른 훅은 값 그대로
+    assert cs.read(cs.project_path(old)) == {"model": "x"}
+    assert not cs.project_path(world["clean"]).exists()
+    assert len(list((home / "backup").iterdir())) == 2 and "원본 보관" in out
 
 
 def test_install_twice_changes_nothing_and_uninstall_removes_only_ours(
-    paths: tuple[Path, Path],
+    world: dict[str, Path],
 ) -> None:
-    home, f = paths
-    hooks.install(home, f, command=CMD, yes=True)
-    once = f.read_text(encoding="utf-8")
-    assert "이미 설치돼 있습니다" in hooks.install(home, f, command=CMD, yes=True)
-    assert f.read_text(encoding="utf-8") == once
-    hooks.uninstall(home, f, yes=True)
-    assert json.loads(f.read_text(encoding="utf-8")) == OTHER
-    assert "설치돼 있지 않습니다" in hooks.uninstall(home, f, yes=True)
+    home = world["home"]
+    hooks.install(home, command=CMD, yes=True)
+    once = cs.default_path().read_text(encoding="utf-8")
+    assert "이미 설치돼 있습니다" in hooks.install(home, command=CMD, yes=True)
+    assert cs.default_path().read_text(encoding="utf-8") == once
+    hooks.uninstall(home, yes=True)
+    assert cs.read(cs.default_path()) == OTHER
+    assert "설치돼 있지 않습니다" in hooks.uninstall(home, yes=True)
 
 
-def test_uninstall_drops_empty_groups(tmp_path: Path) -> None:
-    f = tmp_path / ".claude" / "settings.json"
-    hooks.install(tmp_path / "home", f, command="uvx --from brainware brainware", yes=True)
-    assert set(json.loads(f.read_text(encoding="utf-8"))["hooks"]) == {"UserPromptSubmit", "Stop"}
-    hooks.uninstall(tmp_path / "home", f, yes=True)
-    assert json.loads(f.read_text(encoding="utf-8")) == {}
+def test_status_shows_global_state_and_project_leftovers(world: dict[str, Path]) -> None:
+    home, old = world["home"], world["old"]
+    out = hooks.status(home)
+    assert f"전역 {cs.default_path()}: 꺼짐" in out and str(cs.project_path(old)) in out
+    hooks.install(home, command=CMD, yes=True)
+    out = hooks.status(home)
+    assert f"전역 {cs.default_path()}: 켜짐" in out and "옛 Brainware 훅 줄" not in out
 
 
 def test_refuses_other_files_and_knowledge_roots(tmp_path: Path) -> None:
@@ -85,7 +94,7 @@ def test_refuses_other_files_and_knowledge_roots(tmp_path: Path) -> None:
         cs.write(tmp_path / "notes.json", plan, tmp_path / "home")
     vault = tmp_path / "vault"
     with pytest.raises(UnsafeHomeError):
-        cs.write(vault / ".claude" / "settings.json", plan, tmp_path / "home", (vault,))
+        cs.write(vault / ".claude" / "settings.local.json", plan, tmp_path / "home", (vault,))
 
 
 def test_is_ours_only_matches_brainware_hook_commands() -> None:
@@ -96,12 +105,15 @@ def test_is_ours_only_matches_brainware_hook_commands() -> None:
 
 
 def test_cli_status_and_install_without_tty_needs_yes(
-    paths: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+    world: dict[str, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    home, f = paths
-    before = f.read_text(encoding="utf-8")
-    main(["--home", str(home), "hooks", "install", "--settings", str(f), "--command", CMD])
-    assert "--yes" in capsys.readouterr().out and f.read_text(encoding="utf-8") == before
-    main(["--home", str(home), "hooks", "install", "--settings", str(f), "--command", CMD, "--yes"])
-    main(["--home", str(home), "hooks", "status", "--settings", str(f)])
-    assert f"Stop: {CMD} hook stop" in capsys.readouterr().out
+    home = world["home"]
+    before = cs.default_path().read_text(encoding="utf-8")
+    main(["--home", str(home), "hooks", "install", "--command", CMD])
+    assert "--yes" in capsys.readouterr().out
+    assert cs.default_path().read_text(encoding="utf-8") == before
+    main(["--home", str(home), "hooks", "install", "--command", CMD, "--yes"])
+    capsys.readouterr()
+    main(["--home", str(home), "hooks", "status"])
+    out = capsys.readouterr().out
+    assert ": 켜짐" in out and "최근 7일: 게이트 지남 0" in out
