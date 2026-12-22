@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -263,11 +264,97 @@ def uninstall(
     return _apply(targets, home, roots, yes, confirm, "설치돼 있지 않습니다")
 
 
+ADD_MCP = f"claude mcp add {cs.MCP_NAME} -s user -- ~/.local/bin/brainware-mcp"
+
+
+def version_of(exe: str) -> str:
+    """실행 파일에 `--version`을 물어 판을 읽는다 (5초, 못 읽으면 빈 글)."""
+    try:
+        done = subprocess.run(
+            [exe, "--version"], capture_output=True, text=True, timeout=5, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    words = done.stdout.split()
+    return words[-1] if done.returncode == 0 and len(words) == 2 else ""
+
+
+def _pinned(words: list[str]) -> str:
+    """`uvx --from brainware==0.3.0 …`처럼 명령에 적힌 판."""
+    return next((w.split("==", 1)[1] for w in words if w.startswith("brainware==")), "")
+
+
+def _where(words: list[str], exe: Path | None) -> tuple[str, Path | None]:
+    """명령이 부르는 판과, 작업 폴더 판이면 그 폴더."""
+    if "--directory" in words[:-1]:  # uv run --directory <폴더> — 그 폴더의 지금 브랜치
+        root = Path(words[words.index("--directory") + 1]).expanduser()
+        return "", root
+    root = worktree_of(" ".join(words))
+    return (_pinned(words) or (version_of(str(exe)) if exe else "")), root
+
+
+def _label(version: str, root: Path | None) -> str:
+    return f"작업 폴더 {root}" if root else (f"판 {version}" if version else "판 모름")
+
+
+def _hook_line(home: Path) -> tuple[list[str], str]:
+    have = cs.installed(cs.read(cs.default_path()))
+    if not have:
+        return [], ""
+    exe = next(iter(have.values())).rsplit(" hook ", 1)[0]
+    words = exe.split()
+    version, root = _where(words, Path(words[0]) if Path(words[0]).is_absolute() else None)
+    lines = [f"훅 명령: {exe} ({_label(version, root)})"]
+    if root:
+        lines.append(worktree_note(exe) or f"! 훅이 작업 폴더 {root}의 판을 부릅니다")
+    return lines, "" if root else version
+
+
+def _mcp_lines(home: Path) -> tuple[list[str], str]:
+    try:
+        found = cs.mcp_commands(cs.user_mcp_path())
+    except (OSError, ValueError):
+        return [f"Claude Code 등록: {cs.user_mcp_path()}를 읽지 못했습니다"], ""
+    lines: list[str] = []
+    version = ""
+    argv = found.get(cs.MCP_NAME)
+    if argv:
+        exe = Path(argv[0]).expanduser()
+        sibling = exe.with_name("brainware") if exe.name == "brainware-mcp" else None
+        version, root = _where(argv, sibling if exe.is_absolute() else None)
+        lines.append(f"Claude Code 등록 {cs.MCP_NAME}: {' '.join(argv)} ({_label(version, root)})")
+        if root:
+            lines.append(f"! {cs.MCP_NAME} 등록이 작업 폴더 {root}의 판을 돌립니다 — "
+                         f"claude mcp remove {cs.MCP_NAME} -s user 뒤 {ADD_MCP}")  # fmt: skip
+            version = ""
+    else:
+        lines.append(f"! Claude Code에 {cs.MCP_NAME} 등록이 없습니다 — {ADD_MCP}")
+    for old in cs.OLD_MCP_NAMES:
+        if old in found:
+            lines.append(f"! Claude Code에 옛 {old} 등록이 남아 있습니다 — "
+                         f"claude mcp remove {old} -s user")  # fmt: skip
+    for r in registered_projects(home):
+        path = cs.project_mcp_path(Path(r))
+        try:
+            olds = [n for n in cs.mcp_commands(path) if n in cs.OLD_MCP_NAMES]
+        except (OSError, ValueError):
+            continue
+        lines += [f"! {path}에 옛 {n} 등록이 남아 있습니다 — 그 파일에서 {n} 항목을 지우세요"
+                  for n in olds]  # fmt: skip
+    return lines, version
+
+
 def status(home: Path) -> str:
-    """전역 설치 여부, 등록 프로젝트에 남은 옛 줄, 최근 7일 한 줄."""
+    """전역 설치 여부 · 훅 명령과 판 · Claude Code 등록과 판 · 남은 옛 줄 · 최근 7일 한 줄."""
     have = cs.installed(cs.read(cs.default_path()))
     on = "켜짐" if len(have) == len(cs.EVENTS) else ("일부만" if have else "꺼짐")
     lines = [f"전역 {cs.default_path()}: {on}"]
+    hook, hook_v = _hook_line(home)
+    mcp, mcp_v = _mcp_lines(home)
+    lines += hook + mcp
+    if hook_v and mcp_v and hook_v != mcp_v:
+        lines.append(f"! 훅(판 {hook_v})과 MCP(판 {mcp_v})의 판이 다릅니다 — "
+                     "MCP와 같은 설치본으로 brainware hooks install을 다시 하세요")  # fmt: skip
     lines += [
         f"! {t.path}에 옛 Brainware 훅 줄이 남아 있습니다 — hooks install이 빼자고 합니다"
         for t in _leftovers(home)

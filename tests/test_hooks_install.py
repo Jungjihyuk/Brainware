@@ -136,3 +136,59 @@ def test_cli_status_and_install_without_tty_needs_yes(
     main(["--home", str(home), "hooks", "status"])
     out = capsys.readouterr().out
     assert ": 켜짐" in out and "최근 7일: 게이트 지남 0" in out
+
+
+def _fake_brainware(folder: Path, version: str) -> Path:
+    """`--version`에 `brainware <판>`을 답하는 가짜 실행 파일과 옆의 brainware-mcp."""
+    folder.mkdir(parents=True, exist_ok=True)
+    exe = folder / "brainware"
+    exe.write_text(f"#!/bin/sh\necho 'brainware {version}'\n", encoding="utf-8")
+    exe.chmod(0o755)
+    (folder / "brainware-mcp").write_text("#!/bin/sh\n", encoding="utf-8")
+    return exe
+
+
+def test_status_shows_hook_and_mcp_versions_and_what_to_fix(
+    world: dict[str, Path], tmp_path: Path
+) -> None:
+    """훅 · Claude Code brainware 등록의 명령과 판, 남은 bw, 판 차이를 고칠 명령과 함께 보인다."""
+    home, user, old = world["home"], world["user"], world["old"]
+    secret = "ctx7sk-secret-token"
+    tool = _fake_brainware(user / ".local" / "bin", "0.3.0")
+    hook_exe = _fake_brainware(tmp_path / "older", "0.2.0")
+    claude_json: dict[str, Any] = {
+        "mcpServers": {
+            "context7": {"command": "npx", "args": ["--api-key", secret], "env": {"K": secret}},
+            "bw": {"command": "uv", "args": ["run", "--directory", "/repo", "brainware-mcp"]},
+            "brainware": {"command": str(tool.with_name("brainware-mcp")), "args": [],
+                          "env": {"TOKEN": secret}},
+        },
+        "projects": {"/x": {"mcpServers": {"other": {"command": secret}}}},
+    }  # fmt: skip
+    (user / ".claude.json").write_text(json.dumps(claude_json), encoding="utf-8")
+    cs.project_mcp_path(old).write_text(json.dumps({"mcpServers": claude_json["mcpServers"]}),
+                                        encoding="utf-8")  # fmt: skip
+    hooks.install(home, command=str(hook_exe), yes=True)
+    out = hooks.status(home)
+    assert secret not in out
+    assert f"훅 명령: {hook_exe} (판 0.2.0)" in out
+    assert f"Claude Code 등록 brainware: {tool.with_name('brainware-mcp')} (판 0.3.0)" in out
+    assert "! Claude Code에 옛 bw 등록이 남아 있습니다 — claude mcp remove bw -s user" in out
+    assert f"! {cs.project_mcp_path(old)}에 옛 bw 등록이 남아 있습니다" in out
+    assert "! 훅(판 0.2.0)과 MCP(판 0.3.0)의 판이 다릅니다" in out
+    hooks.uninstall(home, yes=True)
+    hooks.install(home, command=str(tool), yes=True)
+    (user / ".claude.json").write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
+    out = hooks.status(home)
+    assert "판이 다릅니다" not in out and f"훅 명령: {tool} (판 0.3.0)" in out
+    assert "! Claude Code에 brainware 등록이 없습니다 — claude mcp add brainware -s user --" in out
+
+
+def test_status_names_a_worktree_registration(world: dict[str, Path]) -> None:
+    """uv run --directory로 등록한 brainware는 작업 폴더 판이라고 알린다."""
+    reg = {"brainware": {"command": "uv", "args": ["run", "--directory", "/repo", "brainware-mcp"]}}
+    (world["user"] / ".claude.json").write_text(json.dumps({"mcpServers": reg}), encoding="utf-8")
+    out = hooks.status(world["home"])
+    assert (
+        "(작업 폴더 /repo)" in out and "! brainware 등록이 작업 폴더 /repo의 판을 돌립니다" in out
+    )

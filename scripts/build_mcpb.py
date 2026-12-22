@@ -6,7 +6,7 @@
     - `assets/`의 아이콘 원본으로 크기별 PNG 만들기
     - 공식 도구(`npx @anthropic-ai/mcpb`)로 검사하고 `dist/brainware-<버전>.mcpb`로 묶기
     - Desktop 이름이 Claude Code 등록 `brainware`와 같은 이름 열쇠가 되면 멈추기 (Desktop Code 탭이
-      같은 열쇠의 CLI 서버 화면을 그리지 않는다 — ADR-028)
+      같은 열쇠의 CLI 서버 화면을 그리지 않는다)
 
 하지 않는 일:
     - 서명 · 배포 · Desktop에 설치하기 (사람이 파일을 연다)
@@ -71,7 +71,7 @@ def manifest() -> dict[str, Any]:
         raise SystemExit(
             f"✖ Desktop 이름 {m['display_name']!r}이 Claude Code 등록 {CLAUDE_CODE_NAME!r}와 "
             "겹칩니다 "
-            "— Code 탭에서 화면이 사라집니다 (ADR-028)"
+            "— Desktop Code 탭에서 화면이 사라집니다"
         )
     m["version"] = version()
     m["author"] = author()

@@ -11,6 +11,9 @@
 - 쓰기 전 원본을 기록 폴더 `backup/`에 남긴다
 - 대상은 `.claude` 폴더 안의 `settings.json` · `settings.local.json`뿐이며, 지식 저장소 안이면
   거부한다
+
+MCP 등록(`~/.claude.json` · 프로젝트 `.mcp.json`)은 읽기만 한다 — `brainware` · 옛 `bw` 두 이름의
+명령만 꺼내고, 다른 서버 · `env` 값은 꺼내지 않는다 (`hooks status`가 고칠 명령을 알려 줄 때).
 """
 
 from __future__ import annotations
@@ -21,21 +24,26 @@ import os
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from brainware.config import UnsafeHomeError, check_home_safe
 
 __all__ = [
     "EVENTS",
     "LOCAL_REL",
+    "MCP_NAME",
+    "OLD_MCP_NAMES",
     "Plan",
     "default_path",
     "installed",
     "is_ours",
+    "mcp_commands",
     "plan_install",
     "plan_uninstall",
+    "project_mcp_path",
     "project_path",
     "read",
+    "user_mcp_path",
     "write",
 ]
 
@@ -45,6 +53,34 @@ BACKUP_DIR = "backup"
 
 
 LOCAL_REL = ".claude/settings.local.json"  # 프로젝트 뿌리에서 본 옛 훅 설정 파일
+MCP_NAME = "brainware"  # Claude Code에 등록하는 MCP 서버 이름
+OLD_MCP_NAMES = ("bw",)  # 예전 등록 이름 — 남아 있으면 지우라고 알린다
+
+
+def user_mcp_path() -> Path:
+    """Claude Code 사용자 등록(`claude mcp add -s user`)이 사는 파일."""
+    return Path.home() / ".claude.json"
+
+
+def project_mcp_path(root: Path) -> Path:
+    """프로젝트 등록(`.mcp.json`)."""
+    return root / ".mcp.json"
+
+
+def mcp_commands(path: Path) -> dict[str, list[str]]:
+    """`brainware` · 옛 이름 등록의 명령(command + args)만. 다른 서버 · `env`는 읽지 않는다."""
+    raw: object = read(path).get("mcpServers")
+    servers = cast("dict[str, object]", raw) if isinstance(raw, dict) else {}
+    out: dict[str, list[str]] = {}
+    for name in (MCP_NAME, *OLD_MCP_NAMES):
+        entry = servers.get(name)
+        if not isinstance(entry, dict):
+            continue
+        e = cast("dict[str, object]", entry)
+        args = e.get("args")
+        rest = [str(a) for a in cast("list[object]", args)] if isinstance(args, list) else []
+        out[name] = [str(e.get("command", "")), *rest]
+    return out
 
 
 def default_path() -> Path:
