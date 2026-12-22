@@ -129,6 +129,12 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
     from brainware.status.gaps import Gap, Mark
 
     cfg = start(Path(args.home).expanduser() if args.home else None)
+    if value := getattr(args, "set_open", None):
+        from brainware.interfaces.surface import save_open
+
+        path = save_open(cfg.home, value, cfg.knowledge_roots)
+        print(f"🖼 화면 대시보드 열기: {value} ({path} [dashboard] open)")
+        return 0
     on = date.fromisoformat(args.on) if getattr(args, "on", None) else None
     bs, gaps = dashboard.pages(cfg.home, on)
     b = bs[0] if bs else None
@@ -648,6 +654,12 @@ def main(argv: list[str] | None = None) -> int:
     p_dashboard.add_argument("--on", help="이 날을 오늘로 보고 계산 (YYYY-MM-DD)")
     p_dashboard.add_argument(
         "--line", action="store_true", help="한 줄만 (할 일이 끝날 때 hook · 자동화에서 부른다)"
+    )
+    p_dashboard.add_argument(
+        "--set-open",
+        choices=["ask", "always", "never"],
+        help="화면이 뜨지 않는 곳(터미널 등)에서 화면 대시보드를 기본 브라우저로 열지: "
+        "ask 대화마다 처음 한 번 묻기 · always 늘 열기 · never 열지 않기 (config.toml [dashboard])",
     )
     p_dashboard.set_defaults(func=_cmd_dashboard)
     p_link = sub.add_parser("link", help="💡 연결 제안 보기 · 승인(--yes) · 거절(--no)")

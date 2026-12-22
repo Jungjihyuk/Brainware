@@ -19,6 +19,10 @@ from brainware.sources.readonly import Scope, ScopeError, check_rel
 DEFAULT_ALLOW: tuple[str, ...] = ()
 DEFAULT_DENY: tuple[str, ...] = ()
 CONFIG_NAME = "config.toml"
+# 화면을 그리지 못하는 로컬 세션에서 화면 대시보드를 기본 브라우저로 열지 (`[dashboard] open`)
+# ask = 대화마다 처음 한 번 묻는다 (기본) · always = 묻지 않고 처음 한 번 연다 · never = 열지 않는다
+OPEN_ASK, OPEN_ALWAYS, OPEN_NEVER = "ask", "always", "never"
+OPEN_VALUES = (OPEN_ASK, OPEN_ALWAYS, OPEN_NEVER)
 INIT_HINT = "터미널에서 `brainware init`을 실행해 볼트 경로와 읽을 폴더를 골라 주세요"
 
 
@@ -70,6 +74,7 @@ class Config:
     home: Path
     vault: VaultConfig | None = None
     knowledge_roots: tuple[Path, ...] = field(default_factory=tuple)
+    dashboard_open: str = OPEN_ASK
 
 
 def default_home() -> Path:
@@ -143,9 +148,50 @@ def load_config(home: Path | None = None) -> Config:
         if isinstance(k, dict):
             kd: dict[str, object] = k  # pyright: ignore[reportUnknownVariableType]
             extra = tuple(Path(r).expanduser() for r in _str_tuple(kd.get("roots"), ()))
+        opened = dashboard_open_in(data)
+    else:
+        opened = OPEN_ASK
     roots = ((vault.path,) if vault else ()) + extra
     check_home_safe(home, roots)
-    return Config(home=home, vault=vault, knowledge_roots=roots)
+    return Config(home=home, vault=vault, knowledge_roots=roots, dashboard_open=opened)
+
+
+def dashboard_open_in(data: dict[str, object]) -> str:
+    """읽은 설정의 `[dashboard] open`. 없거나 모르는 값이면 ask."""
+    d = data.get("dashboard")
+    if not isinstance(d, dict):
+        return OPEN_ASK
+    dd: dict[str, object] = d  # pyright: ignore[reportUnknownVariableType]
+    v = str(dd.get("open", "")).strip().lower()
+    return v if v in OPEN_VALUES else OPEN_ASK
+
+
+DASHBOARD_COMMENT = (
+    "# open = 터미널 등 화면이 뜨지 않는 곳에서 화면 대시보드를 기본 브라우저로 열지"
+    " (ask 대화마다 처음 한 번 묻기 · always 늘 열기 · never 열지 않기)"
+)
+
+
+def with_dashboard_open(text: str, value: str) -> str:
+    """설정 글의 `[dashboard] open` 줄만 바꾼다 (없으면 표를 끝에 더함). 다른 줄 · 주석은 그대로."""
+    if value not in OPEN_VALUES:
+        raise ValueError(f"open은 {' · '.join(OPEN_VALUES)} 중 하나입니다: {value!r}")
+    line = f"open = {_toml(value)}"
+    lines = text.splitlines()
+    head = next((i for i, x in enumerate(lines) if x.strip() == "[dashboard]"), None)
+    if head is None:
+        body = text.rstrip("\n")
+        return (body + "\n\n" if body else "") + f"[dashboard]\n{DASHBOARD_COMMENT}\n{line}\n"
+    end = next(
+        (i for i in range(head + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines)
+    )
+    for i in range(head + 1, end):
+        if lines[i].split("=", 1)[0].strip() == "open" and "=" in lines[i]:
+            lines[i] = line
+            break
+    else:
+        lines.insert(head + 1, line)
+    return "\n".join(lines) + "\n"
 
 
 def start(home: Path | None = None, vault_override: Path | None = None) -> Config:
@@ -193,7 +239,10 @@ def _toml_list(items: tuple[str, ...] | list[str]) -> str:
 
 
 def render(
-    vault: VaultConfig, projects: list[str] | None = None, knowledge: list[str] | None = None
+    vault: VaultConfig,
+    projects: list[str] | None = None,
+    knowledge: list[str] | None = None,
+    dashboard_open: str = "",
 ) -> str:
     """설정 파일 글 (TOML). `brainware init`이 쓴다. 프로젝트 · 지식 저장소 경로는 그대로 옮긴다."""
     lines = [
@@ -214,4 +263,6 @@ def render(
         lines += ["", "[projects]", f"paths = {_toml_list(projects)}"]
     if knowledge:
         lines += ["", "[knowledge]", f"roots = {_toml_list(knowledge)}"]
+    if dashboard_open in (OPEN_ALWAYS, OPEN_NEVER):  # 고른 값은 init을 다시 해도 남는다
+        lines += ["", "[dashboard]", DASHBOARD_COMMENT, f"open = {_toml(dashboard_open)}"]
     return "\n".join(lines) + "\n"

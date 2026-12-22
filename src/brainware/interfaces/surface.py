@@ -1,6 +1,6 @@
 """이 세션은 화면 대시보드를 어떻게 다루나 (한 곳에서 가른다).
 
-판단 순서 (W-024 기획 "세션 종류" 표):
+판단 순서 (기획의 "세션 종류" 표):
 
 1. 앱이 MCP Apps 화면을 그린다 → `APP` (채팅 안 화면, 열지도 묻지도 않음)
 2. Orca가 일을 맡긴 작업자 → `WORKER` (사람이 보지 않음)
@@ -18,7 +18,10 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from enum import Enum
+from pathlib import Path
 
+from brainware import store
+from brainware.config import CONFIG_NAME, with_dashboard_open
 from brainware.status import signal_rules
 
 REMOTE_ENV = ("SSH_CONNECTION", "SSH_TTY", "CLAUDE_CODE_REMOTE")
@@ -56,3 +59,10 @@ def conversation(env: Mapping[str, str] | None = None) -> str:
     """대화 열쇠: 세션 id, 없으면 이 프로세스 하나를 한 대화로 본다."""
     env = os.environ if env is None else env
     return env.get(SESSION_ENV, "").strip() or "process"
+
+
+def save_open(home: Path, value: str, roots: tuple[Path, ...] = ()) -> Path:
+    """`config.toml`의 `[dashboard] open`만 바꿔 저장한다 (기록 폴더 안, 다른 줄은 그대로)."""
+    f = home / CONFIG_NAME
+    text = f.read_text(encoding="utf-8") if f.is_file() else ""
+    return store.save_record(home, CONFIG_NAME, with_dashboard_open(text, value), roots)
