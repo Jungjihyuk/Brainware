@@ -433,7 +433,9 @@ def build_server(home: Path | None = None) -> MCPServer:
             "사용자가 고를 때만 부른다 — "
             "where=지금 작업 폴더의 절대 경로 또는 등록 프로젝트 이름을 주면 그 프로젝트의 모름, "
             "없거나 밖이면 학습 목록 · "
-            "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다."
+            "organize=[{concept, title, group, aliases}]로 개념에 쉬운 제목 · 묶음을 붙인다. "
+            "open=true는 사용자가 화면 대시보드를 (다시) 열어 달라고 할 때만 — Brainware가 "
+            "직접 연다. 파일을 여는 다른 명령 · 도구는 쓰지 않는다."
         ),
     )
     async def dashboard_tool(
@@ -445,6 +447,7 @@ def build_server(home: Path | None = None) -> MCPServer:
         yes: bool = True,
         where: str = "",
         organize: list[dict[str, Any]] | None = None,
+        open: bool = False,  # noqa: A002 — 사람이 보는 인자 이름
         ctx: Context[Any] | None = None,
     ) -> CallToolResult:
         if need := setup_text(cfg.home):
@@ -545,7 +548,7 @@ def build_server(home: Path | None = None) -> MCPServer:
 
         outcome = await opening.decide(
             surface.kind(apps=apps_on), cfg.home, path, surface.conversation(), seen,
-            ask_open, roots=cfg.knowledge_roots,
+            ask_open, want=open, roots=cfg.knowledge_roots,
         )  # fmt: skip
         first, last = opening.lines(outcome, path)
         text = redact(

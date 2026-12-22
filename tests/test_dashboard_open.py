@@ -239,3 +239,58 @@ def test_each_conversation_opens_once(
     got = asyncio.run(go())
     assert got == [dashboard_open.OPENED, dashboard_open.ALREADY, dashboard_open.OPENED]
     assert len(browser.urls) == 2
+
+
+# --- 말로 다시 열기: dashboard(open=true) ----------------------------------------
+
+
+def test_open_true_reopens_without_asking_or_changing_setting(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """열지 않기로 했어도, 이 대화에서 이미 열었어도, 사용자가 말하면 서버가 연다."""
+    _env(monkeypatch, LOCAL)
+    (shut, said, said_again), asked = _calls(
+        home, [{}, {"open": True}, {"open": True}], [{"choice": "never"}]
+    )
+    assert len(asked) == 1 and _last(shut) == dashboard_open.NOT_OPENED
+    assert _last(said) == dashboard_open.OPENED == _last(said_again)
+    assert len(browser.urls) == 2 and load_config(home).dashboard_open == "never"
+    _clean(said)
+
+
+def test_open_true_without_brainware_command_on_path(
+    home: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """플러그인만 깐 사람(PATH에 brainware 명령 없음)도 말로 연다 — 명령을 부르지 않는다."""
+    _env(monkeypatch, {**LOCAL, "PATH": "/nonexistent"})
+    (text,), asked = _calls(home, [{"open": True}], None)
+    assert asked == [] and len(browser.urls) == 1 and _last(text) == dashboard_open.OPENED
+
+
+@pytest.mark.parametrize(
+    ("env", "apps", "want_tail"),
+    [
+        ({"CLAUDE_CODE_ENTRYPOINT": "cli", "SSH_TTY": "/dev/ttys9"}, False, "remote"),
+        ({"CLAUDE_CODE_ENTRYPOINT": "orca", "ORCA_TERMINAL_HANDLE": "structworker_1"}, False, ""),
+        ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}, False, ""),
+        ({"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}, True, ""),
+    ],
+    ids=["원격", "작업자", "SDK", "화면이 뜨는 앱"],
+)
+def test_open_true_respects_sessions_that_must_not_open(
+    home: Path,
+    browser: Browser,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    apps: bool,
+    want_tail: str,
+) -> None:
+    _env(monkeypatch, env)
+    if apps:
+        monkeypatch.setattr(mcp_server, "client_supports_apps", lambda _ctx: True)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    (text,), _ = _calls(home, [{"open": True}], [])
+    assert browser.urls == []
+    if want_tail == "remote":
+        assert _last(text) == dashboard_open.REMOTE.format(path=home / "dashboard.html")
+    else:
+        assert "🖼" not in text

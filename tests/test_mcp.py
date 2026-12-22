@@ -78,15 +78,17 @@ def test_five_tools_or_fewer(home: Path) -> None:
 
 
 def test_dashboard_args_are_grouped(home: Path) -> None:
-    """dashboard의 짝 인자를 묶어 8개를 넘지 않는다 (작업 폴더 where를 더해 8개)."""
+    """dashboard의 짝 인자를 묶어 9개를 넘지 않는다 (작업 폴더 where, 말로 다시 여는 open)."""
 
     async def body(c: Any) -> dict[str, Any]:
         tools = {t.name: t for t in (await c.list_tools()).tools}
         return dict(tools["dashboard"].input_schema["properties"])
 
     props = run(home, body)
-    assert set(props) == {"defer", "why", "until", "link", "known", "yes", "where", "organize"}
-    assert len(props) <= 8
+    assert set(props) == {
+        "defer", "why", "until", "link", "known", "yes", "where", "organize", "open",
+    }  # fmt: skip
+    assert len(props) <= 9
 
 
 def test_map_has_ui_but_text_is_enough(home: Path) -> None:
