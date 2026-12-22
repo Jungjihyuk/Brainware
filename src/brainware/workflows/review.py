@@ -58,6 +58,29 @@ def read_log(home: Path) -> list[dict[str, Any]]:
     return store.read_lines(log_path(home))
 
 
+class _Same(Exception):
+    def __init__(self, question: dict[str, Any]) -> None:
+        super().__init__(question["id"])
+        self.question = question
+
+
+def _unanswered(events: list[dict[str, Any]], concept: str, fixed: str) -> dict[str, Any] | None:
+    """개념과 고정값이 같고 아직 판정이 없는 질문 (가장 최근 것)."""
+    judged = {e["qid"] for e in events if e["type"] == "verdict"}
+    key = concept_key(concept)
+    return next(
+        (
+            e
+            for e in reversed(events)
+            if e["type"] == "question"
+            and e["id"] not in judged
+            and e["fixed"] == fixed
+            and concept_key(e["concept"]) == key
+        ),
+        None,
+    )
+
+
 def start_question(
     home: Path,
     concept: str,
@@ -68,10 +91,16 @@ def start_question(
     asked_by: str = "ai",
     surface: str = "cli",
     knowledge_roots: tuple[Path, ...] = (),
+    reuse: bool = False,
 ) -> dict[str, Any]:
+    """질문과 채점 기준을 고정한다.
+
+    `reuse`면 판정이 없는 같은 질문이 있을 때 새로 쓰지 않고 그것을 돌려준다 (앱이 입력 창의 답을
+    들고 도구를 처음부터 다시 부를 때 같은 질문이 두 번 남지 않게).
+    """
     if not question.strip() or not [r for r in rubric if r.strip()]:
         raise ReviewError("질문과 채점 기준이 모두 있어야 고정할 수 있다")
-    ev = {
+    ev: dict[str, Any] = {
         "type": "question",
         "id": "q-" + uuid.uuid4().hex[:12],
         "concept": concept,
@@ -83,8 +112,16 @@ def start_question(
         "surface": surface,
         "at": _now(),
     }
-    store.append_record(home, LOG_REL, ev, knowledge_roots)
-    return ev
+
+    def build(events: list[dict[str, Any]]) -> dict[str, Any]:
+        if reuse and (same := _unanswered(events, concept, ev["fixed"])) is not None:
+            raise _Same(same)
+        return ev
+
+    try:
+        return store.append_record(home, LOG_REL, build, knowledge_roots)
+    except _Same as same:
+        return same.question
 
 
 def _effective(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
