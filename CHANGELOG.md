@@ -14,7 +14,7 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ### 바뀜
 
-- **학습 대시보드 도구 이름 `checkpoint` → `dashboard`** — MCP 도구와 슬래시 명령(`/mcp__bw__dashboard`)은 옛 이름 없이 바뀌었다. 도구마다 "항상 허용"을 눌러 두었으면 새 이름에 다시 허용한다. Claude Desktop 묶음(`.mcpb`)은 다시 만들어 설치한다. 서버 안내문 첫머리와 두 도구 설명이 "학습 대시보드 · 대시보드 · 오늘 뭐 공부" 요청은 `dashboard`, "뇌 지도 · 지도" 요청은 `brain_map`으로 가른다 (전에는 학습 대시보드를 달라고 하면 뇌 지도가 열리곤 했다)
+- **학습 대시보드 도구 이름 `checkpoint` → `dashboard`** — MCP 도구와 슬래시 명령(`/mcp__brainware__dashboard`)은 옛 이름 없이 바뀌었다. 도구마다 "항상 허용"을 눌러 두었으면 새 이름에 다시 허용한다. Claude Desktop 묶음(`.mcpb`)은 다시 만들어 설치한다. 서버 안내문 첫머리와 두 도구 설명이 "학습 대시보드 · 대시보드 · 오늘 뭐 공부" 요청은 `dashboard`, "뇌 지도 · 지도" 요청은 `brain_map`으로 가른다 (전에는 학습 대시보드를 달라고 하면 뇌 지도가 열리곤 했다)
 - **모름 훅은 사람의 말에만, 판정은 AI가** — 입력 훅이 말투 규칙표로 개념을 뽑던 것을 없앴다. 이제 훅은 터미널 `claude` · Desktop Code 탭 · VS Code · Orca 봇 대화 세션(`claude -p` · SDK · Orca 작업자는 뺌)에서, Orca가 붙인 안내 묶음을 걷어 낸 사람의 말이 기계 표지 없이 500자 · 12줄 이하일 때만 "개념 질문이고 확실할 때만 답 끝에 한 줄로 묻는다" 지시와 묻지 않을 개념(거절 · 이미 앎 · 이 대화에서 이미 물음) 목록, 등록 프로젝트 이름 · 작업 폴더 프로젝트를 건넨다. 등록 프로젝트 밖에서도 동작한다. 묻는 말은 "이 프로젝트의 모름" · "〈이름〉 프로젝트의 모름" · "학습 목록" 셋이고, 남길 때 `dashboard`의 `where`에 등록 프로젝트 이름도 줄 수 있다. 질문이 빠져도 다시 쓰게 하지 않는다(`decision: block` 없앰). 거절은 다른 대화에서도 지켜진다. `hooks status`는 최근 7일의 게이트 지남 · 물음(게이트를 지난 입력 바로 뒤의 물음만) · 비율 · 멈춤 · 거절을 한 줄로 보여 준다
 - **훅 설치 위치** — `brainware hooks install`은 전역 `~/.claude/settings.json`에 쓴다 (Orca 봇처럼 작업 폴더가 프로젝트가 아닌 세션에도 닿게). 등록 프로젝트 `.claude/settings.local.json`에 남은 옛 Brainware 줄은 빼자고 함께 보여 준다. `--settings`는 없어졌다. 전에 훅을 켰다면 `hooks install`을 다시 실행한다
 - **서버 안내문의 모름 문단** — "맨 끝에 한 줄로 꼭"을 "확실할 때만 한 줄로 제안하고, Brainware 훅 지시가 있으면 그것을 따른다"로 바꿨다. 사람이 직접 한 말에만 묻고(에이전트 메일 · 자동 알림에는 묻지 않음), 묻는 말 셋과 등록 프로젝트 이름 한 줄이 들어간다. Claude Desktop 묶음(`.mcpb`)은 다시 만들어 설치한다
@@ -22,6 +22,13 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **터미널 `brainware dashboard`** — `brainware checkpoint`(`--line` · `--on`)는 표준 오류에 바뀌었다는 경고 한 줄을 내고 같은 결과를 낸다. 0.3.0에서 없어진다
 - **템플릿 폴더 하나는 보호할 폴더 안이어도 읽는다** — 사람이 허락한 `[vault] templates` 폴더 바로 안의 `.md`만 읽기만 한다 (하위 폴더 · 링크는 따라가지 않음, 파일마다 64KB · 30개까지). `.obsidian`은 `templates.json` 하나만 읽는다. 템플릿 원문은 초안을 만들 때 AI에게 간다
 - **저장할 때 Obsidian 변수를 채운다** — `{{date}}` · `{{date:형식}}` · `{{time}}` · `{{title}}`은 저장한 날짜 · 시각 · 제목으로 바뀐다. 사람이 채울 자리(`{{핵심 특징}}` 등)와 Templater(`<% %>`)는 글자 그대로 둔다. `notes.jsonl`의 만듦 해시는 채운 뒤의 글이고, 초안 줄에 추천 · 형식 · 템플릿 · 고르기 값 칸이 더해졌다 (옛 줄은 그대로 읽힌다)
+- **Claude Code 등록 이름 `bw` → `brainware`, 설치는 `uv tool install`** — README는 `uv tool install brainware` 뒤 `claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp`로 등록한다. MCP 서버와 훅이 고정된 설치본 하나를 같이 써서 판이 같고, 저장소 작업 폴더의 브랜치를 따라 바뀌지 않는다. 도구 이름은 `mcp__brainware__*`, 슬래시 명령은 `/mcp__brainware__…`가 된다. 예전 `bw` 등록은 `claude mcp remove bw -s user`로 뺀다 (도구마다 "항상 허용"을 눌러 두었으면 새 이름에 다시 허용한다)
+- **Claude Desktop 확장 이름 "Brainware" → "Brainware Chat"** — Desktop Chat 탭용이다. Desktop은 확장을 Code 탭 세션에도 넘기는데, Code 탭은 확장과 이름이 같은 Claude Code 서버(`brainware`)의 화면을 그리지 않아서 이름을 비켰다. `make mcpb`는 Desktop 이름이 `brainware`와 겹치면 멈춘다. 같은 확장이라 다시 설치하면 새 판으로 바뀐다
+- **`brainware hooks install` · `status`** — `install`은 적을 명령이 git 작업 폴더 안의 판이면 브랜치를 따라 바뀐다고 먼저 알린다. `status`는 훅 명령과 그 판, Claude Code `brainware` 등록과 그 판을 보여 주고, 남은 `bw` 등록(사용자 · 등록 프로젝트 `.mcp.json`) · 없는 `brainware` 등록 · 훅과 MCP의 판 차이를 고칠 명령과 함께 알린다. `~/.claude.json`은 `brainware` · `bw` 두 항목만 읽고 다른 값은 출력하지 않는다
+
+### 제거
+
+- **터미널 대시보드 `brainware tui`와 `textual` 의존성** — 쓰지 않는 TUI를 걷어 내 설치가 가벼워졌다 (`textual` · `rich` 등 7개 패키지가 빠짐). 복습은 MCP `review` · `brainware review` · `brainware web`으로 계속 된다. 기록에 남은 `surface: tui`는 그대로 읽힌다
 
 ## [0.1.2] - 2026-12-20
 

@@ -44,20 +44,20 @@ Brainware는 **당신의 노트를 고치지도, 지우지도 않는다.**
 [uv](https://docs.astral.sh/uv/)만 있으면 된다. 저장소를 받지 않아도 된다.
 
 ```sh
-uvx --from brainware brainware init                                   # 처음 설정 (~/.brainware/config.toml)
-claude mcp add bw -s user -- uvx --from brainware brainware-mcp      # Claude Code에 MCP 서버 등록
+uv tool install brainware                                          # brainware · brainware-mcp를 ~/.local/bin에 설치
+brainware init                                                     # 처음 설정 (~/.brainware/config.toml)
+claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp     # Claude Code에 MCP 서버 등록
 ```
 
-- **`uvx --from brainware …`** — PyPI에서 `brainware` 패키지를 받아 임시 환경에 두고 그 안의 명령(`brainware` · `brainware-mcp`)을 실행한다. 따로 설치하거나 가상 환경을 만들 필요가 없다.
+- **`uv tool install brainware`** — PyPI의 `brainware` 패키지를 따로 둔 환경 하나에 설치하고 명령(`brainware` · `brainware-mcp`)을 `~/.local/bin`에 놓는다. MCP 서버와 훅이 이 설치본 하나를 같이 쓰므로 판이 늘 같고, `uv tool upgrade`를 하기 전에는 바뀌지 않는다.
 - **`brainware init`** — 볼트 경로를 묻고, 볼트 맨 위 폴더를 번호로 보여 준다. 읽을 폴더 · 보호할 폴더(Brainware가 열지 않을 폴더)를 번호로 고르고, 승인한 새 노트를 만들 쓰기 폴더를 넣는다 (볼트 안 경로나 폴더를 끌어다 놓기, 비우면 노트 만들기는 꺼진다). 쓰기 폴더가 읽을 폴더 안에 있어야 거기 만든 노트도 읽혀서, 정리한 개념이 이해한 개념에 들어간다. 이어서 템플릿 폴더 후보(Obsidian 설정 `.obsidian/templates.json`의 폴더, 없으면 이름에 Template · 템플릿이 든 폴더)를 보여 주고 읽어도 될지 묻는다 — 허락하면 보호할 폴더 안이어도 그 폴더 바로 안의 `.md`만 읽는다. 볼트에는 아무것도 쓰지 않는다. 설정이 이미 있으면 보여 주고 덮어쓸지 묻는다.
-- **`claude mcp add bw -s user -- …`** — 서버 이름을 `bw`로 Claude Code에 등록한다. `-s user`면 어느 폴더에서 `claude`를 열어도 쓴다. `--` 뒤는 Claude Code가 서버를 띄울 때 실행할 명령이다.
+- **`claude mcp add brainware -s user -- …`** — 서버 이름을 `brainware`로 Claude Code에 등록한다. `-s user`면 어느 폴더에서 `claude`를 열어도(터미널 · Desktop Code 탭 · Orca) 쓴다. `--` 뒤는 Claude Code가 서버를 띄울 때 실행할 명령이다.
 
 설정이 없거나 읽을 폴더가 없으면 MCP 도구는 `brainware init`을 하라고 안내한다.
 
-터미널 명령(`index` · `dashboard` · `tui` …)을 자주 쓰면 한 번 설치해 두고 `brainware …`로 바로 쓴다:
+설치한 명령은 터미널에서 바로 쓴다:
 
 ```sh
-uv tool install brainware        # brainware 명령을 PATH에 설치
 brainware index                  # 두 번째부터는 바뀐 파일만 다시 읽는다
 brainware dashboard              # 학습 대시보드: 지금 · 따라가나 · 오늘 (최대 3) · 언제까지
 brainware show "Checkpoint"
@@ -66,17 +66,26 @@ brainware --version              # 설치된 버전 (예: brainware 0.2.0)
 
 설치하지 않고 한 번만 쓰려면 `uvx --from brainware brainware <명령>`.
 
+**예전에 `bw`로 등록했다면** — 같은 도구가 두 이름으로 보이지 않게 바꾼다:
+```sh
+claude mcp remove bw -s user                                       # 옛 등록 빼기 (프로젝트 .mcp.json에 넣었으면 그 항목도 지운다)
+claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp
+brainware hooks install                                            # 훅을 켰다면 설치본 경로로 다시
+brainware hooks status                                             # 훅 · 등록 · 판을 보여 주고, 남은 bw나 판 차이를 고칠 명령을 알려 준다
+```
+
 ### 새 버전 받기
 
 바뀐 점은 [CHANGELOG](https://github.com/Jungjihyuk/Brainware/blob/main/CHANGELOG.md)에 있다. 설정 · 기록(`~/.brainware/`)은 그대로 남는다.
 
 | 쓰는 방법 | 새 버전으로 |
 |---|---|
-| MCP (`uvx --from brainware brainware-mcp`) | `uvx`는 한 번 받은 판을 캐시에 두고 계속 쓴다. `uvx --refresh --from brainware brainware --help`로 한 번 새로 받은 뒤, Claude Code에서 `/mcp` → `bw` → 다시 연결 (다른 앱은 앱을 다시 연다) |
-| `uv tool install`로 설치한 명령 | `uv tool upgrade brainware` |
-| 판 하나에 고정 | `uvx --from brainware==0.1.0 brainware-mcp`처럼 판을 적는다 (등록할 때도 같은 꼴) |
+| `uv tool install`로 설치 (Claude Code MCP · 훅 · 명령) | `uv tool upgrade brainware` — MCP와 훅이 같은 설치본이라 함께 바뀐다. 열린 세션은 `/mcp` → `brainware` → 다시 연결 |
+| 판 하나에 고정 | `uv tool install --force brainware==0.3.0` |
+| `uvx`로 등록한 앱 (Codex 등) | `uvx`는 한 번 받은 판을 캐시에 두고 계속 쓴다. `uvx --refresh --from brainware brainware --help`로 한 번 새로 받은 뒤 앱을 다시 연다 |
+| Claude Desktop 확장 (Brainware Chat) | 새 묶음을 `make mcpb`로 만들어 다시 설치한다 |
 
-지금 판 보기: `uvx --from brainware python -c "import importlib.metadata as m; print(m.version('brainware'))"` · 설치했다면 `uv tool list`.
+지금 판 보기: `brainware --version` · 훅과 MCP 등록이 같은 판인지는 `brainware hooks status`.
 
 ### Notion (선택)
 1. Notion에서 Brainware 전용 통합을 **콘텐츠 읽기만** 켜서 만들고, 읽힐 페이지에 연결한다
@@ -98,32 +107,34 @@ MCP 서버는 `brainware-mcp`(stdio)이고, 도구는 다섯 개다:
 `document`는 이해한 것을 노트로 남기자고 내미는 도구다. 두 단계로 부른다 — 먼저 본문 없이 부르면 이웃 노트가 많이 모인 추천 위치와 템플릿 후보 · 사용 가이드(템플릿이 없으면 같은 폴더 이웃 노트의 속성 · 소제목 형식)를 돌려주고, AI가 내용에 맞는 템플릿을 골라 그 틀대로 본문을 채워 다시 부르면 초안이 생긴다. Claude Desktop처럼 화면을 그리는 앱이면 채팅 안에, 아니면 브라우저에 초안 확인 화면이 열린다. 화면에서 속성 표(이웃 노트에서 본 값 고르기) · 추천 위치와 이유 · 고른 템플릿과 이유를 보고, 위치 · 속성 · 템플릿을 바꿀 수 있다. 노트는 사용자가 그 화면에서 저장할 때만 생기고, 템플릿의 날짜 · 시각 · 제목 칸(`{{date}}` · `{{time}}` · `{{title}}`)은 저장할 때 채워진다 (다시 열기: `brainware note <번호>`).
 화면을 못 띄우는 앱에서도 도구의 글 결과만으로 복습까지 끝낼 수 있다.
 
-### 1. Claude Code
-서버 이름은 짧게 **`bw`** (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
+### 1. Claude Code (터미널 · Desktop Code 탭 · Orca)
+서버 이름은 **`brainware`** 하나 (`-s user`면 어느 폴더에서 `claude`를 열어도 쓴다):
 ```sh
-claude mcp add bw -s user -- uvx --from brainware brainware-mcp
+claude mcp add brainware -s user -- ~/.local/bin/brainware-mcp
 ```
-`claude mcp list`에 `bw`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `bw` → 다시 연결.
+`claude mcp list`에 `brainware`가 보이면 연결된 것이다. 이미 열린 세션에서는 `/mcp` → `brainware` → 다시 연결.
+Desktop Code 탭은 이 등록을 쓰고 학습 대시보드 · 뇌 지도 · 노트 초안을 채팅 안 화면으로 띄운다. 터미널 · Orca는 글로 나온다 (노트 초안은 브라우저 확인 화면).
 
 슬래시 명령 (MCP 프롬프트, 도구 수에 들지 않는다):
 
 | 명령 | 하는 일 |
 |---|---|
-| `/mcp__bw__dashboard` | 학습 대시보드 (따라가나 · 오늘 · 언제까지) |
-| `/mcp__bw__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
-| `/mcp__bw__defer <개념> <이유> [날짜]` | 미룸(이유) |
+| `/mcp__brainware__dashboard` | 학습 대시보드 (따라가나 · 오늘 · 언제까지) |
+| `/mcp__brainware__review [개념]` | 복습: 질문 고정 → 답 → 판정 → 다음 날짜 (개념을 비우면 오늘 첫 항목) |
+| `/mcp__brainware__defer <개념> <이유> [날짜]` | 미룸(이유) |
 
 말로 해도 된다: "오늘 뭐 해야 해?", "D-002 복습하자", "이거 이번 주는 미룰게".
 
 **모름을 사람의 말에만 묻기 (훅, 선택)** — 사람이 직접 Claude Code(터미널 `claude` · Desktop Code 탭 · VS Code · Orca 봇 대화)에 개념을 물으면, AI가 확실할 때만 답 끝에 한 줄로 남길지 묻게 한다. 물을지 · 어떤 개념인지 · 어느 프로젝트에 남길지는 AI가 정하고, 훅은 사람 말이 아닌 입력을 거르고 묻지 않을 개념 목록과 등록 프로젝트 이름을 건넨다:
 ```sh
 brainware hooks install    # 바꿀 내용을 보여 주고 승인하면 전역 ~/.claude/settings.json에 Brainware 훅 두 줄만 더한다
-brainware hooks status     # 전역 설치 여부와 최근 7일 (게이트 지남 · 물음 · 비율 · 멈춤 · 거절)
+brainware hooks status     # 전역 설치 · 훅 명령과 판 · Claude Code brainware 등록과 판 · 최근 7일 (게이트 지남 · 물음 · 비율 · 멈춤 · 거절)
 brainware hooks uninstall  # Brainware 줄만 뺀다
 ```
 - 묻는 말은 셋이다: 작업 폴더가 든 등록 프로젝트 이야기면 "「X」를 이 프로젝트의 모름으로 남길까요?", 다른 등록 프로젝트 이야기거나 작업 폴더가 등록 밖이면 "「X」를 Lantern 프로젝트의 모름으로 남길까요?", 어느 프로젝트인지 확실하지 않으면 "「X」를 학습 목록에 남길까요?". 남기면 그 말대로 그 프로젝트(또는 학습 목록)에 들어간다.
 - 등록 프로젝트의 git 작업 폴더(worktree)는 그 프로젝트로 본다. 예전에 등록 프로젝트의 `.claude/settings.local.json`에 넣은 Brainware 줄이 있으면 빼자고 함께 보여 준다.
 - 다른 훅 · 설정은 그대로 두고, 쓰기 전 원본을 `~/.brainware/backup/`에 남긴다. 새로 여는 세션부터 적용된다.
+- 훅은 `hooks install`을 실행한 그 `brainware`를 부른다. git 작업 폴더 안의 판(예: 받은 저장소의 `.venv`)이면 브랜치를 따라 바뀐다고 먼저 알린다 — 설치본(`~/.local/bin/brainware hooks install`)으로 실행한다.
 - `claude -p` · SDK 세션, Orca 작업자 세션, 에이전트 메일 · 작업 알림 · Orca 자동 실행 같은 기계 입력, 500자 또는 12줄이 넘는 붙여넣기에는 아무것도 하지 않는다. Orca 봇 대화는 Orca가 붙인 안내 묶음을 걷어 낸 사람의 말로 잰다.
 - 이미 아는 개념 · 이 대화에서 이미 물은 개념 · 거절한 개념(다른 대화 포함)은 묻지 않게 목록으로 건넨다. 질문을 빼먹어도 다시 쓰게 하지 않는다.
 - 게이트 · 물음 · 거절은 `~/.brainware/signals.jsonl`에 남는다 — 입력 문장은 적지 않는다.
@@ -136,34 +147,24 @@ command = "uvx"
 args = ["--from", "brainware", "brainware-mcp"]
 ```
 
-### 3. Claude Desktop
-**채팅**에서 쓴다 — Desktop의 Code 탭은 Claude Code와 같아 위 1번 설정을 쓰고 글만 나온다.
+### 3. Claude Desktop (Chat 탭)
+**Chat 탭에서 쓸 때만** 설치한다. Desktop Code 탭은 Claude Code와 같아서 위 1번 등록(`brainware`)을 쓰고, 화면도 그쪽에서 뜬다.
 
-**묶음(.mcpb)으로 설치 (추천)** — 플러그인 화면에 이름 "Brainware" · 설명 · 아이콘이 보인다.
+**묶음(.mcpb)으로 설치** — 확장 프로그램 화면에 이름 "Brainware Chat" · 설명 · 아이콘이 보인다.
 받은 저장소에서 묶음을 만들고 (Node.js의 `npx`가 필요하다. 묶음을 만들 때만):
 ```sh
 make mcpb        # → dist/brainware-<버전>.mcpb
 ```
-만든 파일을 Finder에서 열거나, Desktop **설정 → 확장 프로그램**에 끌어다 놓고 설치한다.
+만든 파일을 Finder에서 열거나, Desktop **설정 → 확장 프로그램**에 끌어다 놓고 설치한다 (전에 "Brainware"로 깐 확장은 같은 확장이라 새 판으로 바뀐다).
 Python과 의존성은 Desktop이 uv로 알아서 준비한다 (처음 켤 때 몇십 초 걸릴 수 있다).
-- 채팅에서는 "Brainware 학습 대시보드 보여 줘"처럼 말로 부른다 (Desktop 안에서 서버 이름은 `Brainware`).
+- 이름이 "Brainware Chat"인 까닭: Desktop은 자기 확장을 Code 탭 세션에도 함께 넘기는데, Code 탭은 그 확장과 이름이 같은(대소문자 · `-` · `_`를 가리지 않음) Claude Code 서버의 화면을 그리지 않는다. 이름을 비켜 Code 탭의 `brainware` 화면을 지킨다. 그래서 `make mcpb`는 Desktop 이름이 `brainware`와 겹치면 멈춘다.
+- Code 탭 도구 목록에 "Brainware Chat"이 함께 보이면, Code 탭에서는 `brainware` 쪽만 화면이 뜬다 (Brainware Chat 쪽은 글로만 나온다).
+- 채팅에서는 "Brainware 학습 대시보드 보여 줘"처럼 말로 부른다.
 - 설명은 영어로 보인다 — 묶음에 한국어 설명도 넣었지만 Desktop이 아직 언어별 설명을 읽지 않는다.
 - 제작자는 "알 수 없는 개발자"로 보인다 — 서명하지 않은 묶음이라서다 (지금 Desktop은 서명한 묶음을 열지 못한다).
-- 아래 설정 파일로 `bw`를 더해 둔 적이 있으면 그 항목을 지운다. 둘 다 있으면 같은 서버가 두 번 뜬다.
-- 새 버전은 `make mcpb`로 다시 만들어 같은 방법으로 설치한다.
+- 설정 파일(`claude_desktop_config.json`)에 `bw`를 더해 둔 적이 있으면 그 항목을 지운다. 둘 다 있으면 같은 서버가 두 번 뜬다.
+- Desktop은 훅이 없어서, 모름은 서버 안내문대로 AI가 확실할 때만 묻는다.
 
-**설정 파일로** — `~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 더한다 (이름은 `bw`).
-Desktop은 셸의 PATH를 모를 수 있어 `uvx`를 **절대 경로**로 적는다 (`which uvx`):
-```json
-{
-  "mcpServers": {
-    "bw": {
-      "command": "/opt/homebrew/bin/uvx",
-      "args": ["--from", "brainware", "brainware-mcp"]
-    }
-  }
-}
-```
 채팅 안 화면(MCP Apps)을 지원하는 판이면 `brain_map`이 점과 선 지도를 함께 띄운다 (점을 누르면 그 개념이 확대된다). 이름을 주면 그 개념(`brain_map("LangGraph")`)이나 그 분야만 본다. 안 떠도 글과 로컬 화면으로 끝낼 수 있다.
 
 ### 로컬 화면 (브라우저 · Hide)
@@ -172,16 +173,8 @@ brainware web     # 출력된 http://127.0.0.1:<포트>/?key=… 를 연다
 ```
 첫 화면은 학습 대시보드, "깊이 보기"(`/deep`)에 지도 → 개념 → 복습 카드. AI가 없으므로 판정은 "내 판정"으로 남고, 다음에 MCP로 AI가 채점하면 따로 보인다.
 
-### 터미널 대시보드 (`brainware tui`)
-```sh
-brainware tui     # 터미널 칸 하나에 띄워 둔다 (Hide · tmux · 새 탭)
-```
-칸 나뉜 학습 대시보드: 따라가고 있나(근거 셋) · 오늘 · 개념 지도 · 고른 개념(정리된 곳 · 지나온 길) · 언제까지(💡 연결 제안). 기록이나 프로젝트 문서가 바뀌면 저절로 다시 그린다. 키: ↑↓ · Enter 고르기 · `v` 그 자리에서 복습(내 판정, AI 채점 대기) · `r` 새로 고침 · `q` 끝.
-
-Claude Code 대화창은 MCP 결과를 글로만 보여 준다 (칸 · 그림은 그릴 수 없다). 그래서 터미널에서 그림을 보려면 이 TUI를 옆 칸에 띄우거나 `dashboard.html`을 연다.
-
 ### 학습 대시보드 (서버 없이)
-`brainware dashboard` · MCP `dashboard`가 돌 때마다 `~/.brainware/dashboard.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/dashboard.html`). 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `dashboard`를 부르면 같은 학습 대시보드이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 학습 대시보드은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
+`brainware dashboard` · MCP `dashboard`가 돌 때마다 `~/.brainware/dashboard.html` 한 파일을 다시 쓴다. 브라우저로 열거나 ADE 탭에 띄워 두면 된다 (Hide: `hide browser open ~/.brainware/dashboard.html`). 터미널 Claude Code 대화창은 MCP 결과를 글로만 보여 주므로, 터미널에서 그림을 보려면 이 파일을 연다. 채팅 안 화면을 띄우는 앱(MCP Apps)에서는 `dashboard`를 부르면 같은 학습 대시보드이 채팅 안에 뜬다. 프로젝트를 2개 이상 등록했으면 오른쪽 위 `‹ n / N ›`로 프로젝트마다 넘겨 본다 (글 학습 대시보드은 가장 최근 프로젝트 하나와 다른 프로젝트 이름 한 줄).
 
 | 칸 | 보이는 것 |
 |---|---|
@@ -222,10 +215,9 @@ AI에게 "Checkpoint로 10분 만들기 하자"라고 하면 `review(make=true)`
 | `brainware notion` | Notion 색인 (읽기 전용 통합) |
 | `brainware dashboard [--on 날짜]` · `gaps` | 학습 대시보드 (+ `~/.brainware/dashboard.html`) · 부족한 곳 일곱 가지 |
 | `brainware link [--yes · --no · --undo 번호]` | 💡 연결 제안: 노트 초안이 (이름을 바꿔도) 지식 저장소로 옮겨지면 알아채 제안, 승인하면 Brainware 기록(`links.jsonl`)에만 남는다. 정한 것은 `--undo`로 되돌린다 |
-| `brainware tui [--on 날짜]` | 터미널 대시보드 (칸 나뉨, 저절로 다시 그림, `v` 복습) |
 | `brainware known <개념> [--undo]` | 이미 아는 개념: 숙지할 것에서 뺀다 |
 | `brainware unknown <개념>` | 모르는 개념을 남긴다 (지금 폴더가 든 등록 프로젝트 몫, 밖이면 학습 목록): 남긴 날 + 7일이 마감 |
-| `brainware hooks install · uninstall · status [--yes] [--command …]` | Claude Code 훅 켜기 · 끄기 · 보기: 사람이 개념을 물으면 AI가 확실할 때만 답 끝에 남길지 묻게 한다. 승인 뒤 전역 `~/.claude/settings.json`에 Brainware 줄만 쓴다 |
+| `brainware hooks install · uninstall · status [--yes] [--command …]` | Claude Code 훅 켜기 · 끄기 · 보기: 사람이 개념을 물으면 AI가 확실할 때만 답 끝에 남길지 묻게 한다. 승인 뒤 전역 `~/.claude/settings.json`에 Brainware 줄만 쓴다. `status`는 훅 · MCP 등록의 판과 남은 옛 `bw` 등록도 보여 준다 |
 | `brainware defer <개념> --why …` | 미룸(이유): 판정은 그대로, 그날까지 오늘에서 뺀다 |
 | `brainware find <용어> [--alias <별칭> …] [--json]` | 용어에 닿는 노트와 이은 근거 (`same_title` · `same_concept` · `linked` · `title_has` · `heading_has`). `--json`은 다른 도구가 읽는 형식이고 `schema` 값(`brainware.find/1`)이 붙는다 — 칸을 더할 때는 번호가 그대로, 빼거나 뜻을 바꾸면 큰 번호가 오른다 |
 | `brainware evidence <개념> [--alias <별칭> …] [--json]` | 개념의 이해 증거: 노트 · 복습 기록(날짜 · 결과) · 🔁 기억함(생긴 다음 날 이후 힌트 없이 맞힘)과 그날 · 10분 만들기 기록 · Brainware에 남긴 모름(`unknown`, 남긴 날). `--json`은 `brainware.evidence/1`. 카드를 닫을지는 적지 않는다 — 카드 주인(사람 · LanternSpec)이 정한다 |
@@ -248,5 +240,5 @@ uv run brainware init            # 받은 코드로 실행할 때는 uv run을 �
 uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest
 ```
 
-받은 코드로 MCP를 등록하려면 `claude mcp add bw -s user -- uv run --directory <받은 폴더> brainware-mcp`.
+받은 코드를 앱에서 써 보려면 설치본을 그 코드의 사본으로 바꾼다: `uv tool install --force --reinstall --from <받은 폴더> brainware` (`--reinstall`은 같은 판 번호여도 코드를 새로 짓게 한다. MCP · 훅이 함께 바뀐다, 이후 받은 폴더의 브랜치를 바꿔도 설치본은 그대로). 배포판으로 되돌리기: `uv tool install --force brainware`.
 테스트는 실제 볼트 · Notion · 네트워크 없이 돈다 (가짜 볼트 · 가짜 Notion API).
