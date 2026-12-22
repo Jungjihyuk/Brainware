@@ -205,3 +205,58 @@ def test_status_names_a_worktree_registration(world: dict[str, Path]) -> None:
     assert (
         "(작업 폴더 /repo)" in out and "! brainware 등록이 작업 폴더 /repo의 판을 돌립니다" in out
     )
+
+
+def _turn_on_plugin(user: Path, version: str = "0.3.1") -> str:
+    """가짜 HOME에 플러그인 brainware@market을 설치하고 켠다."""
+    key = "brainware@market"
+    settings = cs.read(cs.default_path())
+    settings["enabledPlugins"] = {key: True, "other@market": True}
+    cs.default_path().write_text(json.dumps(settings), encoding="utf-8")
+    listing = {"version": 2, "plugins": {key: [{"scope": "user", "version": version}]}}
+    cs.installed_plugins_path().parent.mkdir(parents=True)
+    cs.installed_plugins_path().write_text(json.dumps(listing), encoding="utf-8")
+    return key
+
+
+def test_install_writes_nothing_when_the_plugin_is_on(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """플러그인이 켜져 있으면 hooks install은 설정을 쓰지 않고 status를 안내한다."""
+    monkeypatch.chdir(world["clean"])
+    key = _turn_on_plugin(world["user"])
+    before = cs.default_path().read_text(encoding="utf-8")
+    out = hooks.install(world["home"], command=CMD, yes=True)
+    assert f"플러그인 {key}이 켜져 있어" in out and "brainware hooks status" in out
+    assert cs.default_path().read_text(encoding="utf-8") == before
+
+
+def test_status_with_the_plugin_names_each_overlap_and_how_to_remove_it(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """플러그인이 켜졌으면 수동 등록 · 전역 훅 줄을 겹침으로 알리고, 없으면 플러그인 한 줄만."""
+    home, user, old = world["home"], world["user"], world["old"]
+    monkeypatch.chdir(world["clean"])
+    hooks.install(home, command=CMD, yes=True)
+    secret = "ctx7sk-secret-token"
+    reg = {
+        "context7": {"command": "npx", "args": ["--api-key", secret]},
+        "bw": {"command": "uv", "args": ["run", "--directory", "/repo", "brainware-mcp"]},
+        "brainware": {"command": "/x/brainware-mcp", "env": {"TOKEN": secret}},
+    }
+    (user / ".claude.json").write_text(json.dumps({"mcpServers": reg}), encoding="utf-8")
+    key = _turn_on_plugin(user)
+    out = hooks.status(home)
+    assert secret not in out
+    assert out.splitlines()[0] == f"플러그인 {key}: 켜짐 (판 0.3.1)"
+    assert f"! 플러그인과 겹침: 전역 훅 줄 ({CMD}) — brainware hooks uninstall" in out
+    assert "! 플러그인과 겹침: Claude Code 사용자 등록 brainware — " \
+           "claude mcp remove brainware -s user" in out  # fmt: skip
+    assert "! 플러그인과 겹침: Claude Code 사용자 등록 bw — claude mcp remove bw -s user" in out
+    assert "등록이 없습니다" not in out and "판이 다릅니다" not in out
+    cs.write(cs.default_path(), cs.plan_uninstall(cs.read(cs.default_path())), home)
+    (user / ".claude.json").write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
+    cs.project_path(old).unlink()
+    lines = hooks.status(home).splitlines()
+    assert lines[0] == f"플러그인 {key}: 켜짐 (판 0.3.1)"
+    assert not [line for line in lines if line.startswith("!")]

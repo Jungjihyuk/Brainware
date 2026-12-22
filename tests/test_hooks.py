@@ -19,10 +19,14 @@ from vault_defaults import ALLOW, DENY, NOTES, TOML
 
 
 @pytest.fixture(autouse=True)
-def human_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """기본은 터미널에서 사람이 띄운 세션 (이 시험을 Orca 작업자 안에서 돌려도 같게)."""
+def human_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """기본은 터미널에서 사람이 띄운 세션 (이 시험을 Orca 작업자 안에서 돌려도 같게).
+    HOME은 빈 가짜 폴더 — 이 컴퓨터에 플러그인 brainware가 켜져 있어도 결과가 같게."""
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
     monkeypatch.delenv(signal_rules.WORKER_ENV, raising=False)
+    monkeypatch.delenv("BRAINWARE_HOOK", raising=False)
+    (tmp_path / "user").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
 
 
 @pytest.fixture
@@ -368,3 +372,49 @@ def test_unknown_goes_to_the_project_named_in_the_question(
     )
     assert set_known(home, "CRDT", yes=False, who="mcp", where=Path("없는이름")).project == ""
     assert set_known(home, "MoE", yes=False, who="mcp", where=tmp_path).project == ""
+
+
+def _enable_plugin(where: Path, key: str = "brainware@market", on: bool = True) -> None:
+    path = where / ".claude" / "settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"enabledPlugins": {key: on}}), encoding="utf-8")
+
+
+def test_settings_hook_is_silent_when_the_plugin_is_on(
+    setup: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """플러그인 훅과 전역 설정 훅이 함께 돌아도 지시는 한 번, 물음 기록은 한 건."""
+    h, app = setup
+    _enable_plugin(Path.home())
+    q = _prompt("MoE가 뭐야?", app)
+    said = "답.\n\n「MoE」를 이 프로젝트의 모름으로 남길까요?"
+    answer = {"session_id": "s1", "cwd": str(app), "last_assistant_message": said}
+    outs: list[str] = []
+    for source in ("", "plugin"):  # 전역 설정 줄 · 플러그인 줄
+        if source:
+            monkeypatch.setenv("BRAINWARE_HOOK", source)
+        else:
+            monkeypatch.delenv("BRAINWARE_HOOK", raising=False)
+        outs.append(_run(h, q))
+        assert hooks.on_stop(h, answer) == {}
+    assert outs[0] == "" and "MoE" not in outs[0]
+    assert _context(outs[1])
+    sigs = signal_log.read(h)
+    assert [s.kind for s in sigs].count(ASKED) == 1
+    assert [s.kind for s in sigs if s.kind == GATE] == [GATE]
+
+
+def test_plugin_turned_off_or_on_in_the_project_decides_the_settings_hook(
+    setup: tuple[Path, Path],
+) -> None:
+    """프로젝트 설정이 사용자 설정을 이긴다: 사용자가 켜도 프로젝트가 끄면 전역 줄이 일한다."""
+    h, app = setup
+    _enable_plugin(Path.home())
+    _enable_plugin(app, on=False)
+    assert _context(_run(h, _prompt("MoE가 뭐야?", app)))
+    _enable_plugin(Path.home(), on=False)
+    _enable_plugin(app)
+    assert _run(h, _prompt("양자화가 뭐야?", app, "s2")) == ""
+    assert not hooks.shadowed({"cwd": str(app)}, {"BRAINWARE_HOOK": "plugin"})
+    assert hooks.shadowed({"cwd": str(app)}, {})
+    assert not hooks.shadowed({}, {})  # 다른 이름의 플러그인 · 사용자 설정 꺼짐

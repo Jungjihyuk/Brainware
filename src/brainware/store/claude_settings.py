@@ -14,6 +14,11 @@
 
 MCP 등록(`~/.claude.json` · 프로젝트 `.mcp.json`)은 읽기만 한다 — `brainware` · 옛 `bw` 두 이름의
 명령만 꺼내고, 다른 서버 · `env` 값은 꺼내지 않는다 (`hooks status`가 고칠 명령을 알려 줄 때).
+
+Claude Code 플러그인 `brainware`가 켜져 있는지도 읽기만 한다 — 설정의 `enabledPlugins`
+(사용자 · 프로젝트 · 프로젝트 로컬, 뒤가 앞을 이긴다)와
+`~/.claude/plugins/installed_plugins.json`의 판.
+플러그인이 켜져 있으면 MCP 서버와 훅은 플러그인이 붙이므로, 수동 등록 · 전역 훅 줄은 겹침이다.
 """
 
 from __future__ import annotations
@@ -33,13 +38,19 @@ __all__ = [
     "LOCAL_REL",
     "MCP_NAME",
     "OLD_MCP_NAMES",
+    "PLUGIN_HOOK_ENV",
+    "PLUGIN_NAME",
     "Plan",
     "default_path",
+    "enabled_plugin",
     "installed",
+    "installed_plugins_path",
     "is_ours",
     "mcp_commands",
     "plan_install",
     "plan_uninstall",
+    "plugin_settings_paths",
+    "plugin_version",
     "project_mcp_path",
     "project_path",
     "read",
@@ -55,6 +66,52 @@ BACKUP_DIR = "backup"
 LOCAL_REL = ".claude/settings.local.json"  # 프로젝트 뿌리에서 본 옛 훅 설정 파일
 MCP_NAME = "brainware"  # Claude Code에 등록하는 MCP 서버 이름
 OLD_MCP_NAMES = ("bw",)  # 예전 등록 이름 — 남아 있으면 지우라고 알린다
+PLUGIN_NAME = "brainware"  # Claude Code 플러그인 이름 (설치 id는 `brainware@<마켓>`)
+PLUGIN_HOOK_ENV = "BRAINWARE_HOOK"  # 플러그인 훅 명령이 `BRAINWARE_HOOK=plugin`으로 자기를 밝힌다
+
+
+def plugin_settings_paths(cwd: Path | None = None) -> list[Path]:
+    """플러그인 켜짐(`enabledPlugins`)을 읽는 설정 파일 — 뒤가 앞을 이긴다."""
+    paths = [default_path()]
+    if cwd is not None:
+        paths += [cwd / ".claude" / "settings.json", cwd / LOCAL_REL]
+    return paths
+
+
+def enabled_plugin(paths: list[Path]) -> str:
+    """켜진 `brainware@<마켓>` 설치 id (없으면 빈 글). 못 읽는 파일은 건너뛴다."""
+    state: dict[str, bool] = {}
+    for path in paths:
+        try:
+            raw: object = read(path).get("enabledPlugins")
+        except (OSError, ValueError):
+            continue
+        if not isinstance(raw, dict):
+            continue
+        for key, on in cast("dict[str, object]", raw).items():
+            if key.split("@", 1)[0] == PLUGIN_NAME and "@" in key:
+                state[key] = on is True
+    return next((k for k, on in state.items() if on), "")
+
+
+def installed_plugins_path() -> Path:
+    """Claude Code가 설치한 플러그인 목록."""
+    return Path.home() / ".claude" / "plugins" / "installed_plugins.json"
+
+
+def plugin_version(key: str) -> str:
+    """설치된 플러그인의 판 (모르면 빈 글)."""
+    try:
+        raw: object = read(installed_plugins_path()).get("plugins")
+    except (OSError, ValueError):
+        return ""
+    entries = cast("dict[str, object]", raw).get(key) if isinstance(raw, dict) else None
+    if not isinstance(entries, list) or not entries:
+        return ""
+    first: object = cast("list[object]", entries)[0]
+    return (
+        str(cast("dict[str, object]", first).get("version", "")) if isinstance(first, dict) else ""
+    )
 
 
 def user_mcp_path() -> Path:
