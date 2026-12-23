@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
@@ -173,3 +174,36 @@ def test_cli_review_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert (
         main(["--home", str(home), "review", "없는것", "--answer", "a", "--result", "wrong"]) == 4
     )
+
+
+def test_reuse_returns_unanswered_same_question(home: Path) -> None:
+    """판정 없는 같은 질문은 다시 쓰고, 질문 · 기준 · 개념이 다르면 새로 고정한다."""
+
+    def ask(concept: str = "Checkpoint", question: str = "무엇?", rubric: str = "상태") -> str:
+        return start_question(home, concept, question, [rubric], reuse=True)["id"]
+
+    first = ask()
+    assert ask() == first
+    assert len(review.read_log(home)) == 1
+    others = {ask(question="왜?"), ask(rubric="다른 기준"), ask("Command")}
+    assert first not in others and len(others) == 3
+    assert start_question(home, "Checkpoint", "무엇?", ["상태"])["id"] != first  # 기본은 늘 새로
+
+
+def test_reuse_starts_again_after_verdict(home: Path) -> None:
+    first = start_question(home, "Checkpoint", "무엇?", ["상태"], reuse=True)
+    record_answer(home, first["id"], "상태 저장", "correct", on=D0)
+    again = start_question(home, "Checkpoint", "무엇?", ["상태"], reuse=True)
+    assert again["id"] != first["id"]
+    assert start_question(home, "Checkpoint", "무엇?", ["상태"], reuse=True)["id"] == again["id"]
+
+
+def test_reuse_is_one_line_when_called_together(home: Path) -> None:
+    """동시에 불러도 찾기와 쓰기가 같은 잠금 안이라 한 줄만 남는다."""
+
+    def ask(_: int) -> str:
+        return start_question(home, "Checkpoint", "무엇?", ["상태"], reuse=True)["id"]
+
+    with ThreadPoolExecutor(8) as pool:
+        ids = set(pool.map(ask, range(16)))
+    assert len(ids) == 1 and len(review.read_log(home)) == 1
