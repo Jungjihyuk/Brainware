@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "BRAINWARE_HOOK=plugin uvx --from brainware==0.3.1 brainware hook prompt",
+            "command": "BRAINWARE_HOOK=plugin uvx --from brainware==0.3.2 brainware hook prompt",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "BRAINWARE_HOOK=plugin uvx --from brainware==0.3.1 brainware hook stop",
+            "command": "BRAINWARE_HOOK=plugin uvx --from brainware==0.3.2 brainware hook stop",
             "timeout": 10
           }
         ]

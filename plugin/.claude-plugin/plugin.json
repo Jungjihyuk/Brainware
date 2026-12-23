@@ -1,6 +1,6 @@
 {
   "name": "brainware",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Second Brain 노트를 읽기만 하며 학습 대시보드 · 뇌 지도 · 복습을 돕는 MCP 서버와, 개념을 물으면 모름으로 남길지 묻게 하는 훅",
   "author": {
     "name": "Jungjihyuk",

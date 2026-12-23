@@ -5,6 +5,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-24
+
 ### 고침
 
 - **최신 Claude Code에서 입력 창이 다시 뜬다** — MCP 2026-07-28로 붙는 Claude Code(2.1.292부터 기본)에서 복습 답 · 연결 승인 · 미루는 이유를 받는 입력 창이 뜨지 않고 대화나 터미널 안내로 넘어가던 것을 고쳤다. 옛 프로토콜로 붙는 앱에서도 전과 같이 뜬다
@@ -102,7 +104,8 @@ Brainware의 버전별 변경 사항을 기록합니다.
 - **LanternSpec 프로젝트 읽기** — 부채 카드 · 할 일 문서로 프로젝트에서 쓰는 개념을 모은다 (없어도 된다).
 - **원천이 바뀌지 않았는지 확인** — `brainware audit snapshot` · `compare`.
 
-[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Jungjihyuk/Brainware/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.2...v0.3.0
 [0.1.2]: https://github.com/Jungjihyuk/Brainware/compare/v0.1.1...v0.1.2
