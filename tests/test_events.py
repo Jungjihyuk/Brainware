@@ -228,12 +228,19 @@ def vault_home(tmp_path: Path) -> Path:
     return home
 
 
+# 파일이 생긴 시각은 macOS만 알려 준다. 모르는 OS(리눅스)에서는 그 사건을 만들지 않는다
+KNOWS_BORN = hasattr(Path(__file__).stat(), "st_birthtime")
+
+
 def test_note_born_time_only_in_open_scope(vault_home: Path) -> None:
     docs = [
         Doc(f"{NOTES}/Checkpoint.md", "Checkpoint", "노트", NOTES),
         Doc(f"{PRIVATE}/비밀.md", "비밀", "노트", PRIVATE),  # 닫힌 범위: 보지도 않는다
     ]
     out = obsidian.born_events(vault_home, docs)
+    if not KNOWS_BORN:
+        assert out == []
+        return
     assert {e.dst for e in out} == {f"{NOTES}/Checkpoint.md"}
     assert {e.kind for e in out} == {k.DOC_BORN, k.PLACED}
 
@@ -253,5 +260,6 @@ def test_load_events_end_to_end(vault_home: Path, tmp_path: Path) -> None:
     c, _ = find(g, "Checkpoint")
     assert c is not None
     kinds = {e.kind for e in ev.for_concept(g, c.key, events)}
-    assert {k.BORN, k.ASKED, k.LINKED} <= kinds  # 같은 이름의 노트와 한 점 → 연결
+    assert {k.BORN, k.ASKED} <= kinds
+    assert (k.LINKED in kinds) == KNOWS_BORN  # 같은 이름의 노트와 한 점 → 연결
     assert all("비밀" not in e.what for e in events)

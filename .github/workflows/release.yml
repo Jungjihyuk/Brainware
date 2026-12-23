@@ -8,7 +8,7 @@ on:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest  # macOS 확인은 태그를 만들기 전에 `make release`가 맥에서 한다
     environment: pypi
     permissions:
       contents: read
